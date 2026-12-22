@@ -5,13 +5,15 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "prebuild": "prisma contract emit",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma skills sync || exit 0",
     "prepare": "husky",
     "test": "vitest run",
     "test:watch": "vitest",
-    "contract:emit": "prisma contract emit",
+    "db:emit": "prisma contract emit",
+    "db:migrate": "prisma db migrate",
     "test:db": "vitest run --config vitest.db.config.mts"
   },
   "dependencies": {

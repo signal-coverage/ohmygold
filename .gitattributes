@@ -1,0 +1,6 @@
+# Migrations and the emitted contract are hashed: line endings must never depend on the checkout platform.
+server/db/migrations/** text eol=lf
+server/db/contract.* text eol=lf
+server/db/contract.json linguist-generated
+server/db/contract.d.ts linguist-generated
+server/db/migrations/snapshots/** linguist-generated
