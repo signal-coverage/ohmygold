@@ -62,20 +62,59 @@ The application connects as `ohmygold_app` (`NOLOGIN`, no superuser, no `BYPASSR
 ALTER ROLE ohmygold_app WITH LOGIN PASSWORD '...';
 ```
 
-The policies read `app.ledger_id` and `app.user_id`, so each request must open a transaction and set both with `SET LOCAL` (Plan 3 wires this). Migrations run as the owner role, never as `ohmygold_app`.
+The policies read `app.ledger_id` and `app.user_id`, so each request must open a transaction and set both with `SET LOCAL` (the unit of work does this, see "Write side"). Migrations run as the owner role, never as `ohmygold_app`.
 
 ## Tests
 
 | Command | Scope |
 | --- | --- |
-| `npm test` | Domain only. Fast, no database. Runs in the pre-commit hook. |
-| `npm run test:db` | Every `*.db.test.ts`: constraints, triggers, RLS, grants, migration hygiene. |
+| `npm test` | Domain and application (use cases over the in-memory store). Fast, no database. Runs in the pre-commit hook. |
+| `npm run test:db` | Every `*.db.test.ts`: constraints, triggers, RLS, grants, migration hygiene, the Prisma store, the use cases end to end. |
+| `TEST_DATABASE_URL=... npm run test:db` | Tier 2: also runs the concurrency tests, which need a real server (see "Write side"). |
 
 By default `test:db` uses an embedded Postgres (`@prisma/dev`, PGlite). It is a single-connection superuser server, so tests switch roles with `SET LOCAL ROLE` inside a transaction (never session-level `SET ROLE`), and the harness grants the dev server's own bookkeeping schema to `ohmygold_app`. That shim is embedded-only.
 
 Set `TEST_DATABASE_URL` to run against a real Postgres. The harness creates a random database and drops it afterwards. Run it that way before the first deploy.
 
 `migrations.db.test.ts` checks that the migrations apply cleanly and `prisma db verify --strict` finds no drift, that `contract.json`/`contract.d.ts` equal a fresh emit, that migrations form one chain, and that no snapshot is orphaned.
+
+## Write side
+
+Use cases (`server/application/use-cases`) talk to persistence only through the `UnitOfWork` port. `server/infrastructure/prisma` implements it; `server/application/testing/memory-store.ts` is a fake that passes the same contract suite (`runStoreContract`), so a use case test is a real statement about behaviour, not about a mock.
+
+### Unit of work
+
+`uow.run({ ledgerId, actor, mode }, fn, opts?)` is one database transaction:
+
+1. Assume the application role and set `app.user_id` / `app.ledger_id`, so RLS applies exactly as in production.
+2. Check the actor is a member (`NotAMemberError`); a VIEWER cannot `write` (`ForbiddenError`).
+3. `write` locks the ledger row (`FOR NO KEY UPDATE`), so writes to one ledger are serialized (R16). `create` is for a ledger that does not exist yet: nobody is a member, so it takes an advisory lock on the id instead. `read` locks nothing and writes nothing.
+4. `opts.isolation: "REPEATABLE_READ_READ_ONLY"` gives a read one consistent snapshot; the integrity check uses it.
+
+Deadlocks and serialization failures (40P01, 40001) re-run the whole unit, up to three more times. A constraint failure is mapped to `StoreConstraintError` (`sqlState` attached), including the ones a deferred trigger raises at COMMIT.
+
+### Lock and sequence protocol
+
+The ledger row is the only lock. Under it a use case reads what it needs, plans in the pure domain, and writes. `ledgers.bumpSeq()` moves `lastSeq` by one and returns the new value; the entry must be inserted with that `seq` (a trigger enforces `entry.seq = ledger.lastSeq`), so seq has no gaps. The audit chain head is read under the same lock, so the hash chain is linear. The deferred triggers (entry balance, at least two postings) are checked at COMMIT: a use case that gets it wrong fails there and leaves nothing behind.
+
+`operation.recordedAt` is set by a trigger from the database clock (R17); the application cannot backdate it. The audit row's `at` comes from the injected application clock.
+
+### Idempotency contract
+
+- Every posting carries an `idempotencyKey`, unique per ledger. Sending the same key and payload again returns the original result with `replayed: true` and writes nothing. The same key with another payload is an `IdempotencyConflictError`.
+- `createLedger` is keyed by the client-chosen ledger id. A replay needs membership.
+- `reverseOperation` takes its own key. `correctOperation` posts the replacement under the key it was given and the reversal under `reversal:<key>`; a replay must match the operation it supersedes.
+- Replays are decided inside the unit, under the lock, so ten concurrent identical calls create one operation.
+
+### Test tiers
+
+| Tier | How | Covers |
+| --- | --- | --- |
+| 0 | `npm test` | Domain and every use case over the in-memory store. |
+| 1 | `npm run test:db` | The store contract and the use cases end to end (`end-to-end.db.test.ts`) on the embedded Postgres, as `ohmygold_app`. |
+| 2 | `TEST_DATABASE_URL=postgres://... npm run test:db` | `concurrency.db.test.ts`: overlapping transactions (20 concurrent postings, 10 identical keys, two expenses on one lot) and the lock test in `spike.db.test.ts`. The embedded server serves one connection, so these are skipped without a real server. |
+
+Tier 2 needs a role that can `CREATE DATABASE`: the harness creates a uniquely named database, migrates it, and drops it afterwards. Run it before the first deploy.
 
 ## Conventions
 
