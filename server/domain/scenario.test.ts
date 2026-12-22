@@ -25,7 +25,8 @@ class Harness {
   private step = 0;
 
   private ctx(rates: Record<string, string>) {
-    return makeContext({ rates, lots: this.lots, idPrefix: `s${++this.step}` }).ctx;
+    const balances = Object.fromEntries([...computeBalances(this.entries)].map(([id, b]) => [id, b.native.toString()]));
+    return makeContext({ rates, lots: this.lots, balances, idPrefix: `s${++this.step}` }).ctx;
   }
 
   private apply(id: string, planned: PlannedEntry, when: string, extra: Partial<Parameters<typeof postEntry>[1]> = {}) {
@@ -75,6 +76,8 @@ class Harness {
       consumptionsByOriginal: planned.consumptions,
       lotsCreatedByOriginal: planned.lotsCreated.map((l) => l.id),
       lots: this.lots,
+      functionalCode: "ARS",
+      balances: new Map([...computeBalances(this.entries)].map(([id, b]) => [id, b.native])),
       now: at(now),
       timezone: TZ,
       ledgerStatus: "ACTIVE",

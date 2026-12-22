@@ -3,7 +3,7 @@ import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lo
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planAdjustment } from "@/server/domain/rules/adjustment";
-import { InvalidOperationError } from "@/server/domain/rules/types";
+import { InsufficientBalanceError, InvalidOperationError } from "@/server/domain/rules/types";
 import { ARS, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
 
 const lotA = (): Lot =>
@@ -61,5 +61,12 @@ describe("planAdjustment", () => {
     expect(() =>
       planAdjustment(ctx, { accountId: "income-salary", direction: "INCREASE", amount: Money.of("1", ARS), reason: "x" }),
     ).toThrow(InvalidOperationError);
+  });
+
+  it("rejects decreasing an account below zero even when other accounts hold the currency", () => {
+    const { ctx } = makeContext({ lots: [lotA()], balances: { "bank-usdc": "5", "wallet-usdc-2": "995" } });
+    expect(() =>
+      planAdjustment(ctx, { accountId: "bank-usdc", direction: "DECREASE", amount: Money.of("10", USDC), reason: "x" }),
+    ).toThrow(InsufficientBalanceError);
   });
 });

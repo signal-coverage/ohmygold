@@ -60,10 +60,10 @@ export function balanceEntry(postings: readonly PlannedPosting[], opts: BalanceO
   }
 
   const residue = postings.reduce((sum, posting) => sum.plus(posting.functionalAmount), d("0"));
-  if (residue.isZero()) return [...postings];
-
   const minorUnit = new Decimal(10).pow(-opts.functional.scale);
   const limit = minorUnit.times(postings.length);
+  if (!residue.isFinite()) throw new UnbalancedEntryError(residue, limit);
+  if (residue.isZero()) return [...postings];
   if (residue.abs().greaterThan(limit)) throw new UnbalancedEntryError(residue, limit);
 
   const rounding: PlannedPosting = {

@@ -43,6 +43,8 @@ function cleanSnapshot(): IntegritySnapshot {
     consumptionsByOriginal: conv.consumptions,
     lotsCreatedByOriginal: conv.lotsCreated.map((l) => l.id),
     lots: conv.lotsAfter,
+    functionalCode: "ARS",
+    balances: new Map([...computeBalances([e1, e2])].map(([id, b]) => [id, b.native])),
     now: at("2026-03-11T13:00:00Z"),
     timezone: "America/Argentina/Buenos_Aires",
     ledgerStatus: "ACTIVE",
@@ -130,6 +132,13 @@ describe("checkIntegrity", () => {
 
   it("flags a closed account that still has a balance", () => {
     expect(codes(withAccount(cleanSnapshot(), "bank-usdc", { status: "CLOSED" }))).toContain("CLOSED_ACCOUNT_NONZERO");
+  });
+
+  it("judges a closed foreign account by its native balance only (lots are ledger-wide)", () => {
+    const base = cleanSnapshot();
+    const e1 = base.entries[0].postings[0];
+    const drifted = withPosting({ ...base, entries: base.entries.slice(0, 2) }, "E1", 0, { functionalAmount: e1.functionalAmount.plus("100000") });
+    expect(codes(withAccount(drifted, "bank-usdc", { status: "CLOSED" }))).not.toContain("CLOSED_ACCOUNT_NONZERO");
   });
 
   it("flags a balance assertion that disagrees with the derived balance as of its date", () => {

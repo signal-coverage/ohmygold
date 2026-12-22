@@ -13,6 +13,12 @@ describe("canonicalJson", () => {
     expect(canonicalJson({ b: 1, a: 2 })).toBe(canonicalJson({ a: 2, b: 1 }));
   });
 
+  it("prints decimals in plain notation, never exponent form", () => {
+    expect(canonicalJson({ a: d("0.00000001"), b: d("123456789012345678901234"), c: d("-0.5") })).toBe(
+      '{"a":"0.00000001","b":"123456789012345678901234","c":"-0.5"}',
+    );
+  });
+
   it("serialises nested objects, null, booleans and bigint", () => {
     expect(canonicalJson({ z: { y: null, x: true }, n: BigInt(10) })).toBe('{"n":"10","z":{"x":true,"y":null}}');
   });

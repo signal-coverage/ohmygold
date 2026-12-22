@@ -11,6 +11,7 @@ import {
   planReversal,
   type ReversalInput,
 } from "@/server/domain/reversal/reverse";
+import { InsufficientBalanceError } from "@/server/domain/rules/types";
 import { planConversion } from "@/server/domain/rules/conversion";
 import { planExpense } from "@/server/domain/rules/expense";
 import { planIncome } from "@/server/domain/rules/income";
@@ -33,9 +34,18 @@ function conversion() {
   return planned;
 }
 
+/** Native balances as if only the original had been posted. */
+function balancesAfter(planned: PlannedEntry) {
+  const balances = new Map<string, ReturnType<typeof d>>();
+  for (const p of planned.postings) balances.set(p.accountId, (balances.get(p.accountId) ?? d("0")).plus(p.amount));
+  return balances;
+}
+
 function inputFor(planned: PlannedEntry, over: Partial<ReversalInput> = {}): ReversalInput {
   return {
     original: postEntry(planned, { id: "E1", seq: 1, effectiveAt: at("2026-03-10T12:00:00Z") }),
+    functionalCode: "ARS",
+    balances: balancesAfter(planned),
     originalIsReversal: false,
     alreadyReversed: false,
     consumptionsByOriginal: planned.consumptions,
@@ -118,5 +128,18 @@ describe("planReversal", () => {
     accounts.set("bank-usdc", { ...bank, status: "CLOSED" });
     expect(() => planReversal(inputFor(conversion(), { accounts }))).toThrow(AccountClosedError);
     expect(() => planReversal(inputFor(conversion(), { ledgerStatus: "ARCHIVED" }))).toThrow(LedgerArchivedError);
+  });
+
+  it("rejects a reversal that would overdraw an account whose tokens moved elsewhere", () => {
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" } });
+    const salary = planIncome(ctx, { assetAccountId: "bank-usdc", incomeLines: [{ accountId: "income-salary", amount: Money.of("1000", USDC) }] });
+    const balances = new Map([["bank-usdc", d("0")]]);
+    expect(() => planReversal(inputFor(salary, { balances }))).toThrow(InsufficientBalanceError);
+  });
+
+  it("lets system accounts such as FX Clearing hold any balance", () => {
+    const planned = conversion();
+    const balances = balancesAfter(planned);
+    expect(() => planReversal(inputFor(planned, { balances }))).not.toThrow();
   });
 });

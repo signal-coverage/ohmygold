@@ -16,7 +16,7 @@ export interface AuditRow {
  */
 export function canonicalJson(value: unknown): string {
   if (value === null) return "null";
-  if (Decimal.isDecimal(value)) return JSON.stringify(value.toString());
+  if (Decimal.isDecimal(value)) return JSON.stringify(value.toFixed());
   if (value instanceof Date) return JSON.stringify(value.toISOString());
   switch (typeof value) {
     case "string":

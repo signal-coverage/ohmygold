@@ -64,17 +64,21 @@ export function newLot(input: {
   };
 }
 
-/** R20: consumes the oldest lots first. A full consumption takes exactly the lot's remaining cost. */
+/**
+ * R20: consumes the oldest lots first, only among lots acquired at or before `at`. A full consumption takes
+ * exactly the lot's remaining cost.
+ */
 export function consumeFifo(
   lots: readonly Lot[],
   currency: string,
   qty: Decimal,
   functional: Currency,
+  at: Date,
 ): { consumptions: LotConsumption[]; totalCost: Decimal; lots: Lot[] } {
   if (!qty.greaterThan(0)) throw new InvalidQuantityError(qty);
 
   const usable = lots
-    .filter((l) => l.currency === currency && !l.voided && l.qtyRemaining.greaterThan(0))
+    .filter((l) => l.currency === currency && !l.voided && l.qtyRemaining.greaterThan(0) && l.acquiredAt.getTime() <= at.getTime())
     .sort((a, b) => a.acquiredAt.getTime() - b.acquiredAt.getTime() || a.id.localeCompare(b.id));
   const available = usable.reduce((sum, l) => sum.plus(l.qtyRemaining), qty.minus(qty));
   if (available.lessThan(qty)) throw new InsufficientLotsError(currency, qty, available);
@@ -102,8 +106,8 @@ export function consumeFifo(
   return { consumptions, totalCost, lots: lots.map((l) => updated.get(l.id) ?? l) };
 }
 
-export function peekFifoCost(lots: readonly Lot[], currency: string, qty: Decimal, functional: Currency): Decimal {
-  return consumeFifo(lots, currency, qty, functional).totalCost;
+export function peekFifoCost(lots: readonly Lot[], currency: string, qty: Decimal, functional: Currency, at: Date): Decimal {
+  return consumeFifo(lots, currency, qty, functional, at).totalCost;
 }
 
 export function restoreConsumptions(lots: readonly Lot[], consumptions: readonly LotConsumption[]): Lot[] {

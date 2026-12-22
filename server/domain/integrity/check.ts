@@ -60,7 +60,10 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
   const balances = computeBalances(s.entries);
   for (const account of s.accounts) {
     const balance = balances.get(account.id);
-    if (account.status === "CLOSED" && balance && (!balance.native.isZero() || !balance.functional.isZero())) {
+    // Lots are ledger-wide, so a foreign-currency holding is judged by its native balance only.
+    const nativeOnly = (account.kind === "ASSET" || account.kind === "LIABILITY") && account.currency !== s.functional.code;
+    const leftover = balance && (!balance.native.isZero() || (!nativeOnly && !balance.functional.isZero()));
+    if (account.status === "CLOSED" && leftover) {
       add({ code: "CLOSED_ACCOUNT_NONZERO", accountId: account.id, message: `Closed account ${account.id} still has a balance` });
     }
   }

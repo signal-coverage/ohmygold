@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { InsufficientBalanceError } from "@/server/domain/rules/types";
 import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lots";
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
@@ -72,5 +73,20 @@ describe("planExpense", () => {
     expect(() =>
       planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("1001", USDC) }] }),
     ).toThrow(InsufficientLotsError);
+  });
+
+  it("cannot consume a lot acquired after the expense date", () => {
+    const later = newLot({ id: "L", currency: "USDC", acquiredAt: at("2026-03-10T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots: [later], effectiveAt: at("2026-03-01T12:00:00Z") });
+    expect(() =>
+      planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] }),
+    ).toThrow(InsufficientLotsError);
+  });
+
+  it("rejects spending from an account that does not hold the amount, even if other accounts do", () => {
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots: [lotA()], balances: { "wallet-usdc-2": "1000", "bank-usdc": "0" } });
+    expect(() =>
+      planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("500", USDC) }] }),
+    ).toThrow(InsufficientBalanceError);
   });
 });

@@ -3,7 +3,7 @@ import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lo
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planConversion } from "@/server/domain/rules/conversion";
-import { InvalidOperationError, type PlannedEntry } from "@/server/domain/rules/types";
+import { InsufficientBalanceError, InvalidOperationError, type PlannedEntry } from "@/server/domain/rules/types";
 import { ARS, USD, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
 
 const lotA = (): Lot =>
@@ -102,8 +102,8 @@ describe("planConversion", () => {
     expect(entry.lotsCreated).toEqual([]);
   });
 
-  it("disposes of a fee after the principal, with its own FX result", () => {
-    const { ctx } = makeContext({ rates: { "USDC/ARS": "1250" }, lots: [lotA()] });
+  it("values a fee in the converted currency at the executed rate, without a table lookup", () => {
+    const { ctx, rateCalls } = makeContext({ rates: {}, lots: [lotA()] });
     const entry = planConversion(ctx, {
       fromAccountId: "bank-usdc",
       toAccountId: "bank-usd",
@@ -112,8 +112,9 @@ describe("planConversion", () => {
       executedFunctional: Money.of("1188000.00", ARS),
       fee: { amount: Money.of("10", USDC), expenseAccountId: "expense-fees" },
     });
-    expect(entry.postings.find((p) => p.accountId === "expense-fees")?.functionalAmount.toString()).toBe("12500");
-    expect(entry.postings.find((p) => p.accountId === "sys-fx-gain")?.functionalAmount.toString()).toBe("-500");
+    expect(entry.postings.find((p) => p.accountId === "expense-fees")?.functionalAmount.toString()).toBe("12000");
+    expect(entry.postings.find((p) => p.accountId === "sys-fx-gain")).toBeUndefined();
+    expect(rateCalls).toEqual([]);
     expect(entry.consumptions.map((c) => c.qty.toString())).toEqual(["990", "10"]);
     expect(entry.lotsAfter.find((l) => l.id === "A")?.costRemainingFunctional.isZero()).toBe(true);
   });
@@ -135,5 +136,30 @@ describe("planConversion", () => {
     expect(() =>
       planConversion(ctx, { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", from: Money.of("1", USDC), to: Money.of("1", USDC) }),
     ).toThrow(InvalidOperationError);
+  });
+
+  it("converts into the functional currency with a fee and no rate table entry", () => {
+    const { ctx, rateCalls } = makeContext({ rates: {}, lots: [lotA()] });
+    const entry = planConversion(ctx, {
+      fromAccountId: "bank-usdc",
+      toAccountId: "bank-ars",
+      from: Money.of("990", USDC),
+      to: Money.of("1237500.00", ARS),
+      fee: { amount: Money.of("10", USDC), expenseAccountId: "expense-fees" },
+    });
+    expect(entry.postings.find((p) => p.accountId === "expense-fees")?.functionalAmount.toString()).toBe("12500");
+    expect(rateCalls).toEqual([]);
+  });
+
+  it("rejects a fee in a currency other than the one converted from", () => {
+    const { ctx } = makeContext({ lots: [lotA()] });
+    expect(() =>
+      planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS), fee: { amount: Money.of("1", USD), expenseAccountId: "expense-fees" } }),
+    ).toThrow(InvalidOperationError);
+  });
+
+  it("rejects converting more than the source account holds", () => {
+    const { ctx } = makeContext({ lots: [lotA()], balances: { "bank-usdc": "500" } });
+    expect(() => planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS) })).toThrow(InsufficientBalanceError);
   });
 });

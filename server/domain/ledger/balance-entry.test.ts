@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { d } from "@/server/domain/money/decimal";
+import { Decimal, d } from "@/server/domain/money/decimal";
 import { identityRate } from "@/server/domain/rates/rates";
 import {
   AccountCurrencyMismatchError,
@@ -54,6 +54,11 @@ describe("balanceEntry", () => {
   it("rejects a posting in a currency other than the asset account's currency", () => {
     const input = [p("bank-ars", USD, "10", "12000"), p("income-salary", USD, "-10", "-12000")];
     expect(() => balanceEntry(input, opts)).toThrow(AccountCurrencyMismatchError);
+  });
+
+  it("rejects a non-finite functional amount instead of letting it through", () => {
+    const bad = { ...p("bank-ars", ARS, "10", "10"), functionalAmount: new Decimal(Number.NaN) };
+    expect(() => balanceEntry([bad, p("income-salary", ARS, "-10", "-10")], opts)).toThrow(UnbalancedEntryError);
   });
 
   it("lets income accounts take any currency", () => {

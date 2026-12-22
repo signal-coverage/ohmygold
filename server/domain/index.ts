@@ -1,7 +1,7 @@
 // Public surface of the domain layer. Everything else under server/domain is internal.
 export { DomainError } from "@/server/domain/errors";
 
-export { Decimal, d, roundHalfEven, type DecimalInput } from "@/server/domain/money/decimal";
+export { Decimal, InvalidDecimalError, d, roundHalfEven, type DecimalInput } from "@/server/domain/money/decimal";
 export { AmountPrecisionError, CurrencyMismatchError, Money, type Currency } from "@/server/domain/money/money";
 
 export { InvalidTimezoneError, defaultReversalDate, toLocalDate } from "@/server/domain/time/local-date";
@@ -51,6 +51,7 @@ export {
 } from "@/server/domain/lots/lots";
 
 export {
+  InsufficientBalanceError,
   InvalidOperationError,
   RULE_VERSION,
   type PlannedEntry,

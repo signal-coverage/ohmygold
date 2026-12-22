@@ -3,7 +3,8 @@ import { assertPostable } from "@/server/domain/guards/postable";
 import { UnknownAccountError } from "@/server/domain/ledger/balance-entry";
 import type { Account, PlannedPosting, PostedEntry } from "@/server/domain/ledger/types";
 import { type Lot, type LotConsumption, LotNotFoundError, restoreConsumptions } from "@/server/domain/lots/lots";
-import { d } from "@/server/domain/money/decimal";
+import { type Decimal, d } from "@/server/domain/money/decimal";
+import { InsufficientBalanceError } from "@/server/domain/rules/types";
 
 export class AlreadyReversedError extends DomainError {
   constructor(entryId: string) {
@@ -41,6 +42,10 @@ export interface ReversalInput {
   ledgerStatus: "ACTIVE" | "ARCHIVED";
   lockedThrough?: string;
   accounts: ReadonlyMap<string, Account>;
+  /** Code of the ledger functional currency. */
+  functionalCode: string;
+  /** Native balance per account right now; a reversal may not overdraw a non-functional asset account. */
+  balances: ReadonlyMap<string, Decimal>;
 }
 
 export interface ReversalPlan {
@@ -85,6 +90,16 @@ export function planReversal(input: ReversalInput): ReversalPlan {
   const lotsAfter = restored.map((l) =>
     toVoid.has(l.id) ? { ...l, qtyRemaining: d("0"), costRemainingFunctional: d("0"), voided: true } : l,
   );
+
+  const delta = new Map<string, Decimal>();
+  for (const p of original.postings) delta.set(p.accountId, (delta.get(p.accountId) ?? d("0")).minus(p.amount));
+  for (const account of touched) {
+    const holdsForeign = account.kind === "ASSET" && !account.isSystem && account.currency !== input.functionalCode;
+    if (!holdsForeign) continue;
+    const available = input.balances.get(account.id) ?? d("0");
+    const after = available.plus(delta.get(account.id) ?? d("0"));
+    if (after.isNegative()) throw new InsufficientBalanceError(account.id, delta.get(account.id)?.abs() ?? d("0"), available);
+  }
 
   const mirror = original.postings.map((p) => ({
     accountId: p.accountId,

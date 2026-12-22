@@ -2,7 +2,7 @@ import { valuePosting } from "@/server/domain/ledger/valuation";
 import { consumeFifo, newLot } from "@/server/domain/lots/lots";
 import type { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
-import { exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
+import { assertCanSpend, exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
 import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
 
 /**
@@ -40,7 +40,8 @@ export function planAdjustment(
     return finishEntry(ctx, [asset, counter], lotsCreated, [], [...ctx.lots, ...lotsCreated]);
   }
 
-  const fifo = inFunctional ? undefined : consumeFifo(ctx.lots, currency.code, qty, ctx.functional);
+  const fifo = inFunctional ? undefined : consumeFifo(ctx.lots, currency.code, qty, ctx.functional, ctx.effectiveAt);
+  assertCanSpend(ctx, account.id, p.amount);
   const cost = fifo ? fifo.totalCost : qty;
   const rate = fifo ? impliedRate(cost, qty, ctx.effectiveAt, "LOT_COST") : identityRate(ctx.effectiveAt);
   const postings = [

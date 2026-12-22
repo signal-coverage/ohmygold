@@ -3,8 +3,8 @@ import { newLot, type Lot } from "@/server/domain/lots/lots";
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planTransfer } from "@/server/domain/rules/transfer";
-import { InvalidOperationError } from "@/server/domain/rules/types";
-import { USDC, at, makeContext } from "@/server/domain/testing/fixtures";
+import { InsufficientBalanceError, InvalidOperationError } from "@/server/domain/rules/types";
+import { USD, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
 
 const lot = (id: string, qty: string, cost: string, when: string): Lot =>
   newLot({ id, currency: "USDC", acquiredAt: at(when), qty: d(qty), costFunctional: d(cost), sourcePostingRef: "p" });
@@ -55,5 +55,32 @@ describe("planTransfer", () => {
     const { ctx } = makeContext();
     expect(() => planTransfer(ctx, { fromAccountId: "bank-usdc", toAccountId: "expense-food", amount: Money.of("1", USDC) })).toThrow(InvalidOperationError);
     expect(() => planTransfer(ctx, { fromAccountId: "income-salary", toAccountId: "bank-usdc", amount: Money.of("1", USDC) })).toThrow(InvalidOperationError);
+  });
+
+  it("rejects moving more than the source account holds, fee included", () => {
+    const lots = [lot("A", "1000", "1200000.00", "2026-01-01T00:00:00Z")];
+    const empty = makeContext({ lots, balances: { "bank-usdc": "0" } }).ctx;
+    expect(() => planTransfer(empty, { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: Money.of("1", USDC) })).toThrow(InsufficientBalanceError);
+    const tight = makeContext({ lots, rates: { "USDC/ARS": "1200" }, balances: { "bank-usdc": "100" } }).ctx;
+    expect(() =>
+      planTransfer(tight, {
+        fromAccountId: "bank-usdc",
+        toAccountId: "wallet-usdc-2",
+        amount: Money.of("100", USDC),
+        fee: { amount: Money.of("1", USDC), expenseAccountId: "expense-fees" },
+      }),
+    ).toThrow(InsufficientBalanceError);
+  });
+
+  it("rejects a fee in a currency other than the transferred one", () => {
+    const { ctx } = makeContext({ lots: [lot("A", "1000", "1200000.00", "2026-01-01T00:00:00Z")] });
+    expect(() =>
+      planTransfer(ctx, {
+        fromAccountId: "bank-usdc",
+        toAccountId: "wallet-usdc-2",
+        amount: Money.of("10", USDC),
+        fee: { amount: Money.of("1", USD), expenseAccountId: "expense-fees" },
+      }),
+    ).toThrow(InvalidOperationError);
   });
 });

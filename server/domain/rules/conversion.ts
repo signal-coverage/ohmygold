@@ -6,6 +6,7 @@ import type { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
 import { disposeAtCost } from "@/server/domain/rules/disposal";
 import {
+  assertCanSpend,
   exactPosting,
   finishEntry,
   impliedRate,
@@ -40,6 +41,9 @@ export function planConversion(
   }
   requirePositive(p.from, "Converted amount");
   requirePositive(p.to, "Received amount");
+  if (p.fee && p.fee.amount.currency.code !== fromCurrency.code) {
+    throw new InvalidOperationError("A conversion fee must be in the currency converted from");
+  }
 
   const functionalCode = ctx.functional.code;
   const rateOf = spotRates(ctx);
@@ -59,12 +63,12 @@ export function planConversion(
   if (p.fee) {
     requireAccount(ctx, p.fee.expenseAccountId, ["EXPENSE"]);
     requirePositive(p.fee.amount, "Fee amount");
-    const expense = valuePosting({
-      accountId: p.fee.expenseAccountId,
-      amount: p.fee.amount,
-      functional: ctx.functional,
-      rate: rateOf(p.fee.amount.currency.code),
-    });
+    // R5: the fee is valued at the rate this conversion actually executed at, not at a table rate.
+    const feeRate =
+      fromCurrency.code === functionalCode
+        ? identityRate(ctx.effectiveAt)
+        : impliedRate(executed, p.from.amount, ctx.effectiveAt, "EXECUTED");
+    const expense = valuePosting({ accountId: p.fee.expenseAccountId, amount: p.fee.amount, functional: ctx.functional, rate: feeRate });
     const feeDisposal = disposeAtCost(ctx, lots, from.id, p.fee.amount, expense.functionalAmount);
     postings.push(expense, feeDisposal.creditPosting);
     if (feeDisposal.fxPosting) postings.push(feeDisposal.fxPosting);
@@ -72,6 +76,7 @@ export function planConversion(
     lots = feeDisposal.lots;
   }
 
+  assertCanSpend(ctx, from.id, p.fee ? p.from.plus(p.fee.amount) : p.from);
   const lotsCreated =
     toCurrency.code === functionalCode
       ? []
