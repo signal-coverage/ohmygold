@@ -46,6 +46,35 @@ const hardening = [
       ],
     ]),
   ),
+
+  // Append-only tables (spec section 6): UPDATE, DELETE and TRUNCATE are rejected for every role, the owner
+  // included. TRUNCATE ... CASCADE from a parent fires the statement trigger of each cascaded table too.
+  hardeningStep('function.ledger_reject_mutation', 'Create function ledger_reject_mutation()', 'operation', [
+    [
+      'create or replace the mutation guard',
+      `CREATE OR REPLACE FUNCTION public.ledger_reject_mutation() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP
+    USING ERRCODE = 'check_violation', TABLE = TG_TABLE_NAME;
+END
+$fn$`,
+    ],
+  ]),
+  ...(['operation', 'journal_entry', 'posting', 'audit_log', 'exchange_rate', 'lot_consumption'] as const).map((table) =>
+    hardeningStep(`trigger.${table}.${table}_append_only`, `Make ${table} append-only`, table, [
+      ['drop any previous row trigger', `DROP TRIGGER IF EXISTS ${table}_no_update_delete ON public.${table}`],
+      [
+        'reject UPDATE and DELETE',
+        `CREATE TRIGGER ${table}_no_update_delete BEFORE UPDATE OR DELETE ON public.${table} FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation()`,
+      ],
+      ['drop any previous statement trigger', `DROP TRIGGER IF EXISTS ${table}_no_truncate ON public.${table}`],
+      [
+        'reject TRUNCATE',
+        `CREATE TRIGGER ${table}_no_truncate BEFORE TRUNCATE ON public.${table} FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_mutation()`,
+      ],
+    ]),
+  ),
 ];
 
 export default class M extends Migration<Start, End> {

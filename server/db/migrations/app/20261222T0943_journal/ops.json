@@ -3242,5 +3242,224 @@
       }
     ],
     "postcheck": []
+  },
+  {
+    "id": "function.ledger_reject_mutation",
+    "label": "Create function ledger_reject_mutation()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "operation"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the mutation guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_reject_mutation() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nBEGIN\n  RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP\n    USING ERRCODE = 'check_violation', TABLE = TG_TABLE_NAME;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.operation.operation_append_only",
+    "label": "Make operation append-only",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "operation"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous row trigger",
+        "sql": "DROP TRIGGER IF EXISTS operation_no_update_delete ON public.operation"
+      },
+      {
+        "description": "reject UPDATE and DELETE",
+        "sql": "CREATE TRIGGER operation_no_update_delete BEFORE UPDATE OR DELETE ON public.operation FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation()"
+      },
+      {
+        "description": "drop any previous statement trigger",
+        "sql": "DROP TRIGGER IF EXISTS operation_no_truncate ON public.operation"
+      },
+      {
+        "description": "reject TRUNCATE",
+        "sql": "CREATE TRIGGER operation_no_truncate BEFORE TRUNCATE ON public.operation FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_mutation()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.journal_entry.journal_entry_append_only",
+    "label": "Make journal_entry append-only",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "journal_entry"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous row trigger",
+        "sql": "DROP TRIGGER IF EXISTS journal_entry_no_update_delete ON public.journal_entry"
+      },
+      {
+        "description": "reject UPDATE and DELETE",
+        "sql": "CREATE TRIGGER journal_entry_no_update_delete BEFORE UPDATE OR DELETE ON public.journal_entry FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation()"
+      },
+      {
+        "description": "drop any previous statement trigger",
+        "sql": "DROP TRIGGER IF EXISTS journal_entry_no_truncate ON public.journal_entry"
+      },
+      {
+        "description": "reject TRUNCATE",
+        "sql": "CREATE TRIGGER journal_entry_no_truncate BEFORE TRUNCATE ON public.journal_entry FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_mutation()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.posting.posting_append_only",
+    "label": "Make posting append-only",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "posting"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous row trigger",
+        "sql": "DROP TRIGGER IF EXISTS posting_no_update_delete ON public.posting"
+      },
+      {
+        "description": "reject UPDATE and DELETE",
+        "sql": "CREATE TRIGGER posting_no_update_delete BEFORE UPDATE OR DELETE ON public.posting FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation()"
+      },
+      {
+        "description": "drop any previous statement trigger",
+        "sql": "DROP TRIGGER IF EXISTS posting_no_truncate ON public.posting"
+      },
+      {
+        "description": "reject TRUNCATE",
+        "sql": "CREATE TRIGGER posting_no_truncate BEFORE TRUNCATE ON public.posting FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_mutation()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.audit_log.audit_log_append_only",
+    "label": "Make audit_log append-only",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "audit_log"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous row trigger",
+        "sql": "DROP TRIGGER IF EXISTS audit_log_no_update_delete ON public.audit_log"
+      },
+      {
+        "description": "reject UPDATE and DELETE",
+        "sql": "CREATE TRIGGER audit_log_no_update_delete BEFORE UPDATE OR DELETE ON public.audit_log FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation()"
+      },
+      {
+        "description": "drop any previous statement trigger",
+        "sql": "DROP TRIGGER IF EXISTS audit_log_no_truncate ON public.audit_log"
+      },
+      {
+        "description": "reject TRUNCATE",
+        "sql": "CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON public.audit_log FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_mutation()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.exchange_rate.exchange_rate_append_only",
+    "label": "Make exchange_rate append-only",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "exchange_rate"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous row trigger",
+        "sql": "DROP TRIGGER IF EXISTS exchange_rate_no_update_delete ON public.exchange_rate"
+      },
+      {
+        "description": "reject UPDATE and DELETE",
+        "sql": "CREATE TRIGGER exchange_rate_no_update_delete BEFORE UPDATE OR DELETE ON public.exchange_rate FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation()"
+      },
+      {
+        "description": "drop any previous statement trigger",
+        "sql": "DROP TRIGGER IF EXISTS exchange_rate_no_truncate ON public.exchange_rate"
+      },
+      {
+        "description": "reject TRUNCATE",
+        "sql": "CREATE TRIGGER exchange_rate_no_truncate BEFORE TRUNCATE ON public.exchange_rate FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_mutation()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.lot_consumption.lot_consumption_append_only",
+    "label": "Make lot_consumption append-only",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot_consumption"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous row trigger",
+        "sql": "DROP TRIGGER IF EXISTS lot_consumption_no_update_delete ON public.lot_consumption"
+      },
+      {
+        "description": "reject UPDATE and DELETE",
+        "sql": "CREATE TRIGGER lot_consumption_no_update_delete BEFORE UPDATE OR DELETE ON public.lot_consumption FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation()"
+      },
+      {
+        "description": "drop any previous statement trigger",
+        "sql": "DROP TRIGGER IF EXISTS lot_consumption_no_truncate ON public.lot_consumption"
+      },
+      {
+        "description": "reject TRUNCATE",
+        "sql": "CREATE TRIGGER lot_consumption_no_truncate BEFORE TRUNCATE ON public.lot_consumption FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_mutation()"
+      }
+    ],
+    "postcheck": []
   }
 ]
