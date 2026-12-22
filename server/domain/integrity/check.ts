@@ -17,6 +17,7 @@ export type IntegrityCode =
   | "ASSERTION_MISMATCH"
   | "CURRENCY_INVARIANT"
   | "LOT_BALANCE_MISMATCH"
+  | "LOT_CONSUMPTION_MISMATCH"
   | "AUDIT_CHAIN_BROKEN";
 
 export interface IntegrityFinding {
@@ -35,6 +36,11 @@ export interface IntegritySnapshot {
   audit?: readonly AuditRow[];
   /** Current lots; when given, each foreign asset account's open lots must reconcile with its balances. */
   lots?: readonly Lot[];
+  /**
+   * Every stored lot consumption and the entry that made it; when given (with `lots`), each live lot's drawdown must equal what
+   * was consumed from it. Consumptions of a reversed entry are ignored: its reversal restored the lots in place.
+   */
+  consumptions?: readonly { lotId: string; entryId: string; qty: Decimal; costFunctional: Decimal }[];
 }
 
 /** Read-only verification of the ledger invariants (spec section 9). An empty result means clean. */
@@ -84,6 +90,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
 
   checkCurrencyInvariant(s, balances, add);
   if (s.lots) checkLots(s, s.lots, balances, add);
+  if (s.lots && s.consumptions) checkConsumptions(s, s.lots, s.consumptions, add);
 
   if (s.audit && !verifyChain(s.audit).ok) {
     add({ code: "AUDIT_CHAIN_BROKEN", message: "The audit hash chain does not verify" });
@@ -205,5 +212,32 @@ function checkLots(
         message: `Account ${account.id}: lots hold ${t.qty.toString()} at cost ${t.cost.toString()}, balances are ${balance.native.toString()} and ${balance.functional.toString()}`,
       });
     }
+  }
+}
+
+/** Per live lot: `qtyInitial - qtyRemaining` and the cost drawn down equal the quantity consumed from it by entries still in force (cost is covered by the account-level lot check: a lot keeps no exact initial cost). */
+function checkConsumptions(
+  s: IntegritySnapshot,
+  lots: readonly Lot[],
+  consumptions: NonNullable<IntegritySnapshot["consumptions"]>,
+  add: (f: IntegrityFinding) => void,
+): void {
+  const reversed = new Set(s.entries.filter((e) => e.kind === "REVERSAL" && e.reversesEntryId).map((e) => e.reversesEntryId));
+  const byLot = new Map<string, Decimal>();
+  for (const c of consumptions) {
+    if (reversed.has(c.entryId)) continue;
+    byLot.set(c.lotId, (byLot.get(c.lotId) ?? d("0")).plus(c.qty));
+  }
+  const liveLots = new Map(lots.filter((l) => !l.voided).map((l) => [l.id, l]));
+  const knownLots = new Set(lots.map((l) => l.id));
+  for (const lot of liveLots.values()) {
+    const taken = byLot.get(lot.id) ?? d("0");
+    const qtyDrawn = lot.qtyInitial.minus(lot.qtyRemaining);
+    if (!qtyDrawn.equals(taken)) {
+      add({ code: "LOT_CONSUMPTION_MISMATCH", accountId: lot.accountId, message: `Lot ${lot.id}: ${qtyDrawn.toString()} drawn down but ${taken.toString()} consumed` });
+    }
+  }
+  for (const lotId of byLot.keys()) {
+    if (!knownLots.has(lotId)) add({ code: "LOT_CONSUMPTION_MISMATCH", message: `A consumption points at lot ${lotId}, which does not exist` });
   }
 }
