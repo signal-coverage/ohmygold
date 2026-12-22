@@ -48,6 +48,7 @@ export {
   restoreConsumptions,
   type Lot,
   type LotConsumption,
+  type LotTake,
 } from "@/server/domain/lots/lots";
 
 export {

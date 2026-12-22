@@ -2,7 +2,7 @@ import { valuePosting } from "@/server/domain/ledger/valuation";
 import { consumeFifo, newLot } from "@/server/domain/lots/lots";
 import type { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
-import { exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
+import { consumptionsFor, exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
 import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
 
 /**
@@ -48,5 +48,5 @@ export function planAdjustment(
     exactPosting(account.id, currency, qty.negated(), cost.negated(), rate),
     exactPosting(unreconciled, currency, qty, cost, rate),
   ];
-  return finishEntry(ctx, postings, [], fifo?.consumptions ?? [], fifo ? fifo.lots : [...ctx.lots]);
+  return finishEntry(ctx, postings, [], fifo ? consumptionsFor(postings, postings[0], fifo.consumptions) : [], fifo ? fifo.lots : [...ctx.lots]);
 }

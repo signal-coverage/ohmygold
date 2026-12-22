@@ -2,7 +2,7 @@ import { valuePosting } from "@/server/domain/ledger/valuation";
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { disposeAtCost } from "@/server/domain/rules/disposal";
-import { currencyOf, finishEntry, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
+import { consumptionsFor, currencyOf, finishEntry, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
 import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
 
 /**
@@ -33,5 +33,5 @@ export function planExpense(
 
   const disposal = disposeAtCost(ctx, ctx.lots, asset.id, total, spot);
   const postings = [...expensePostings, disposal.creditPosting, ...(disposal.fxPosting ? [disposal.fxPosting] : [])];
-  return finishEntry(ctx, postings, [], disposal.consumptions, disposal.lots);
+  return finishEntry(ctx, postings, [], consumptionsFor(postings, disposal.creditPosting, disposal.consumptions), disposal.lots);
 }

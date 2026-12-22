@@ -9,7 +9,10 @@ export interface Lot {
   /** The account that holds the units; lots never span accounts. */
   accountId: string;
   currency: string;
+  /** When the units were first acquired. Orders FIFO consumption and is kept when a lot moves between accounts. */
   acquiredAt: Date;
+  /** When this account started holding the units: the acquisition date, or the transfer date for a moved lot. */
+  heldSince: Date;
   qtyInitial: Decimal;
   qtyRemaining: Decimal;
   /** Informational (18 dp). Costing uses costRemainingFunctional so no cent is ever left behind. */
@@ -19,10 +22,16 @@ export interface Lot {
   voided: boolean;
 }
 
-export interface LotConsumption {
+/** What a FIFO pass takes from one lot. */
+export interface LotTake {
   lotId: string;
   qty: Decimal;
   costFunctional: Decimal;
+}
+
+/** A take plus the posting of the same entry that drains the account (`posting#<index>`), so it can be persisted with its posting. */
+export interface LotConsumption extends LotTake {
+  postingRef: string;
 }
 
 export class InvalidQuantityError extends DomainError {
@@ -48,6 +57,8 @@ export function newLot(input: {
   accountId: string;
   currency: string;
   acquiredAt: Date;
+  /** Defaults to `acquiredAt`; a lot received by transfer is held since the transfer date. */
+  heldSince?: Date;
   qty: Decimal;
   /** Total functional cost of the whole quantity. */
   costFunctional: Decimal;
@@ -59,6 +70,7 @@ export function newLot(input: {
     accountId: input.accountId,
     currency: input.currency,
     acquiredAt: input.acquiredAt,
+    heldSince: input.heldSince ?? input.acquiredAt,
     qtyInitial: input.qty,
     qtyRemaining: input.qty,
     unitCostFunctional: roundHalfEven(input.costFunctional.dividedBy(input.qty), UNIT_COST_SCALE),
@@ -69,7 +81,7 @@ export function newLot(input: {
 }
 
 /**
- * R20: consumes the oldest lots of one account first, only among lots acquired at or before `at`. A full consumption takes
+ * R20: consumes the oldest lots of one account first, only among lots the account already held at `at`. A full consumption takes
  * exactly the lot's remaining cost.
  */
 export function consumeFifo(
@@ -79,17 +91,17 @@ export function consumeFifo(
   qty: Decimal,
   functional: Currency,
   at: Date,
-): { consumptions: LotConsumption[]; totalCost: Decimal; lots: Lot[] } {
+): { consumptions: LotTake[]; totalCost: Decimal; lots: Lot[] } {
   if (!qty.greaterThan(0)) throw new InvalidQuantityError(qty);
 
   const usable = lots
-    .filter((l) => l.accountId === accountId && l.currency === currency && !l.voided && l.qtyRemaining.greaterThan(0) && l.acquiredAt.getTime() <= at.getTime())
+    .filter((l) => l.accountId === accountId && l.currency === currency && !l.voided && l.qtyRemaining.greaterThan(0) && l.heldSince.getTime() <= at.getTime())
     .sort((a, b) => a.acquiredAt.getTime() - b.acquiredAt.getTime() || a.id.localeCompare(b.id));
   const available = usable.reduce((sum, l) => sum.plus(l.qtyRemaining), qty.minus(qty));
   if (available.lessThan(qty)) throw new InsufficientLotsError(accountId, currency, qty, available);
 
   const updated = new Map<string, Lot>();
-  const consumptions: LotConsumption[] = [];
+  const consumptions: LotTake[] = [];
   let needed = qty;
   let totalCost = qty.minus(qty);
   for (const lot of usable) {
@@ -113,7 +125,8 @@ export function consumeFifo(
 
 /**
  * R20: moves `qty` between own accounts without realizing anything. Consumes the source account's lots FIFO and
- * creates, per consumed lot, a destination lot with the same `acquiredAt` and the exact cost moved.
+ * creates, per consumed lot, a destination lot with the same `acquiredAt` and the exact cost moved. The
+ * destination holds it only since `at`: it cannot be spent before the units arrived.
  */
 export function transferLots(
   lots: readonly Lot[],
@@ -127,7 +140,7 @@ export function transferLots(
     newId: () => string;
     sourcePostingRef: string;
   },
-): { consumptions: LotConsumption[]; created: Lot[]; totalCost: Decimal; lots: Lot[] } {
+): { consumptions: LotTake[]; created: Lot[]; totalCost: Decimal; lots: Lot[] } {
   const fifo = consumeFifo(lots, p.fromAccountId, p.currency, p.qty, p.functional, p.at);
   const byId = new Map(lots.map((l) => [l.id, l]));
   const created = fifo.consumptions.map((c) =>
@@ -136,6 +149,7 @@ export function transferLots(
       accountId: p.toAccountId,
       currency: p.currency,
       acquiredAt: (byId.get(c.lotId) as Lot).acquiredAt,
+      heldSince: p.at,
       qty: c.qty,
       costFunctional: c.costFunctional,
       sourcePostingRef: p.sourcePostingRef,
@@ -148,7 +162,7 @@ export function peekFifoCost(lots: readonly Lot[], accountId: string, currency: 
   return consumeFifo(lots, accountId, currency, qty, functional, at).totalCost;
 }
 
-export function restoreConsumptions(lots: readonly Lot[], consumptions: readonly LotConsumption[]): Lot[] {
+export function restoreConsumptions(lots: readonly Lot[], consumptions: readonly LotTake[]): Lot[] {
   const byId = new Map(lots.map((l) => [l.id, l]));
   for (const c of consumptions) {
     const lot = byId.get(c.lotId);

@@ -193,6 +193,37 @@ describe("transferLots", () => {
     expect(spend.totalCost.toString()).toBe("5000");
   });
 
+  it("a moved lot keeps its acquisition date but cannot be spent before the transfer arrived", () => {
+    const old = lot("OLD", "10", "10000.00", "2026-01-01T00:00:00Z");
+    const moved = move([old], "10", at("2026-03-01T00:00:00Z"));
+    const dest = moved.created[0];
+    expect(dest.acquiredAt.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+    expect(dest.heldSince.toISOString()).toBe("2026-03-01T00:00:00.000Z");
+    expect(() => consumeFifo(moved.lots, "wallet-usdc-2", "USDC", d("5"), ARS, at("2026-02-01T00:00:00Z"))).toThrow(InsufficientLotsError);
+    expect(consumeFifo(moved.lots, "wallet-usdc-2", "USDC", d("5"), ARS, at("2026-03-01T00:00:00Z")).consumptions).toHaveLength(1);
+  });
+
+  it("cannot move a moved lot back in time before it arrived", () => {
+    const old = lot("OLD", "10", "10000.00", "2026-01-01T00:00:00Z");
+    const first = move([old], "10", at("2026-03-01T00:00:00Z"));
+    expect(() =>
+      transferLots(first.lots, {
+        fromAccountId: "wallet-usdc-2",
+        toAccountId: "bank-usdc",
+        currency: "USDC",
+        qty: d("1"),
+        functional: ARS,
+        at: at("2026-02-01T00:00:00Z"),
+        newId: () => "X",
+        sourcePostingRef: "posting#0",
+      }),
+    ).toThrow(InsufficientLotsError);
+  });
+
+  it("a freshly acquired lot is held since its acquisition date", () => {
+    expect(lot("N", "1", "1.00", "2026-05-05T00:00:00Z").heldSince.toISOString()).toBe("2026-05-05T00:00:00.000Z");
+  });
+
   it("is insufficient when the source account holds less, however much others hold", () => {
     const other = lot("O", "500", "600000.00", "2025-01-01T00:00:00Z", "USDC", "wallet-usdc-2");
     expect(() => move([other], "1")).toThrow(InsufficientLotsError);

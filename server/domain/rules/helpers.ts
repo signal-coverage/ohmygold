@@ -1,6 +1,6 @@
 import { balanceEntry } from "@/server/domain/ledger/balance-entry";
 import type { Account, AccountKind, PlannedPosting } from "@/server/domain/ledger/types";
-import type { Lot, LotConsumption } from "@/server/domain/lots/lots";
+import type { Lot, LotConsumption, LotTake } from "@/server/domain/lots/lots";
 import { type Decimal, roundHalfEven } from "@/server/domain/money/decimal";
 import type { Currency, Money } from "@/server/domain/money/money";
 import { type RateSnapshot, identityRate } from "@/server/domain/rates/rates";
@@ -67,6 +67,13 @@ export function exactPosting(
   rate: RateSnapshot,
 ): PlannedPosting {
   return { accountId, currency, amount, functionalAmount, rate };
+}
+
+/** Ties the lots taken for `posting` to its position in `postings` (the same `posting#<index>` scheme lots use for their source). */
+export function consumptionsFor(postings: readonly PlannedPosting[], posting: PlannedPosting, takes: readonly LotTake[]): LotConsumption[] {
+  const index = postings.indexOf(posting);
+  if (index < 0) throw new Error("consumptionsFor: the posting is not part of the entry");
+  return takes.map((t) => ({ ...t, postingRef: "posting#" + index }));
 }
 
 /** Runs the R1/R3 checks and assembles the planned entry. */

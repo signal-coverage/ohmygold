@@ -1,10 +1,11 @@
 import { valuePosting } from "@/server/domain/ledger/valuation";
-import { type Lot, type LotConsumption, transferLots } from "@/server/domain/lots/lots";
+import { type Lot, type LotConsumption, type LotTake, transferLots } from "@/server/domain/lots/lots";
 import { type Decimal } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
 import { disposeAtCost } from "@/server/domain/rules/disposal";
-import { exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
+import { consumptionsFor, exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
+import type { PlannedPosting } from "@/server/domain/ledger/types";
 import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
 
 /**
@@ -36,7 +37,8 @@ export function planTransfer(
 
   const postings = [];
   let lots = ctx.lots;
-  const consumptions: LotConsumption[] = [];
+  let feeTakes: { posting: PlannedPosting; takes: LotTake[] } | undefined;
+  let movedTakes: LotTake[] = [];
   const lotsCreated: Lot[] = [];
 
   if (p.fee) {
@@ -50,7 +52,7 @@ export function planTransfer(
     });
     const disposal = disposeAtCost(ctx, lots, from.id, p.fee.amount, expense.functionalAmount);
     postings.push(expense, disposal.creditPosting, ...(disposal.fxPosting ? [disposal.fxPosting] : []));
-    consumptions.push(...disposal.consumptions);
+    feeTakes = { posting: disposal.creditPosting, takes: disposal.consumptions };
     lots = disposal.lots;
   }
 
@@ -68,14 +70,16 @@ export function planTransfer(
       sourcePostingRef: "posting#" + postings.length,
     });
     cost = moved.totalCost;
-    consumptions.push(...moved.consumptions);
+    movedTakes = moved.consumptions;
     lotsCreated.push(...moved.created);
     lots = moved.lots;
   }
   const rate = isFunctional ? identityRate(ctx.effectiveAt) : impliedRate(cost, p.amount.amount, ctx.effectiveAt, "LOT_COST");
-  postings.push(
-    exactPosting(to.id, currency, p.amount.amount, cost, rate),
-    exactPosting(from.id, currency, p.amount.amount.negated(), cost.negated(), rate),
-  );
+  const fromPosting = exactPosting(from.id, currency, p.amount.amount.negated(), cost.negated(), rate);
+  postings.push(exactPosting(to.id, currency, p.amount.amount, cost, rate), fromPosting);
+  const consumptions: LotConsumption[] = [
+    ...(feeTakes ? consumptionsFor(postings, feeTakes.posting, feeTakes.takes) : []),
+    ...consumptionsFor(postings, fromPosting, movedTakes),
+  ];
   return finishEntry(ctx, postings, lotsCreated, consumptions, [...lots]);
 }

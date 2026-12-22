@@ -2,7 +2,7 @@ import { DomainError } from "@/server/domain/errors";
 import { assertPostable } from "@/server/domain/guards/postable";
 import { UnknownAccountError } from "@/server/domain/ledger/balance-entry";
 import type { Account, PlannedPosting, PostedEntry } from "@/server/domain/ledger/types";
-import { type Lot, type LotConsumption, LotNotFoundError, restoreConsumptions } from "@/server/domain/lots/lots";
+import { type Lot, type LotTake, LotNotFoundError, restoreConsumptions } from "@/server/domain/lots/lots";
 import { d } from "@/server/domain/money/decimal";
 
 export class AlreadyReversedError extends DomainError {
@@ -30,7 +30,7 @@ export interface ReversalInput {
   /** A posting can be reversed once. */
   alreadyReversed: boolean;
   /** Lot consumptions made by the original entry. */
-  consumptionsByOriginal: readonly LotConsumption[];
+  consumptionsByOriginal: readonly LotTake[];
   /** Ids of lots the original entry created. */
   lotsCreatedByOriginal: readonly string[];
   lots: readonly Lot[];
