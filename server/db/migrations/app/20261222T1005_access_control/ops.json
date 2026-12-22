@@ -1,0 +1,1398 @@
+[
+  {
+    "id": "role.ohmygold_app",
+    "label": "Create the application role",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the role when missing",
+        "sql": "DO $do$\nBEGIN\n  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ohmygold_app') THEN\n    CREATE ROLE ohmygold_app NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;\n  END IF;\nEND\n$do$"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "index.ledger_member.ledger_member_userId_idx_a489d58a",
+    "label": "Create index \"ledger_member_userId_idx_a489d58a\" on \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ledger_member_userId_idx_a489d58a",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ledger_member_userId_idx_a489d58a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member_userId_idx_a489d58a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ledger_member_userId_idx_a489d58a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ledger_member_userId_idx_a489d58a\"",
+        "sql": "CREATE INDEX \"ledger_member_userId_idx_a489d58a\" ON \"public\".\"ledger_member\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ledger_member_userId_idx_a489d58a\" exists on \"ledger_member\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member_userId_idx_a489d58a\"",
+          "i",
+          "I",
+          "\"public\".\"ledger_member\"",
+          "btree",
+          "[\"userId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.account",
+    "label": "Enable row-level security on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"account\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "account"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"account\"",
+        "sql": "ALTER TABLE \"public\".\"account\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"account\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "account"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.audit_log",
+    "label": "Enable row-level security on \"audit_log\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"audit_log\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "audit_log"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"audit_log\"",
+        "sql": "ALTER TABLE \"public\".\"audit_log\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"audit_log\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "audit_log"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.balance_assertion",
+    "label": "Enable row-level security on \"balance_assertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "balance_assertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"balance_assertion\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "balance_assertion"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"balance_assertion\"",
+        "sql": "ALTER TABLE \"public\".\"balance_assertion\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"balance_assertion\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "balance_assertion"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.currency",
+    "label": "Enable row-level security on \"currency\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "currency"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"currency\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "currency"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"currency\"",
+        "sql": "ALTER TABLE \"public\".\"currency\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"currency\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "currency"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.exchange_rate",
+    "label": "Enable row-level security on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"exchange_rate\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "exchange_rate"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"exchange_rate\"",
+        "sql": "ALTER TABLE \"public\".\"exchange_rate\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"exchange_rate\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "exchange_rate"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.import_record",
+    "label": "Enable row-level security on \"import_record\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "import_record"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"import_record\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "import_record"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"import_record\"",
+        "sql": "ALTER TABLE \"public\".\"import_record\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"import_record\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "import_record"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.journal_entry",
+    "label": "Enable row-level security on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"journal_entry\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "journal_entry"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"journal_entry\"",
+        "sql": "ALTER TABLE \"public\".\"journal_entry\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"journal_entry\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "journal_entry"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.ledger",
+    "label": "Enable row-level security on \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"ledger\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ledger"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"ledger\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"ledger\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "ledger"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.ledger_member",
+    "label": "Enable row-level security on \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"ledger_member\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ledger_member"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"ledger_member\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_member\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"ledger_member\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "ledger_member"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.lot",
+    "label": "Enable row-level security on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"lot\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "lot"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"lot\"",
+        "sql": "ALTER TABLE \"public\".\"lot\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"lot\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "lot"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.lot_consumption",
+    "label": "Enable row-level security on \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"lot_consumption\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "lot_consumption"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"lot_consumption\"",
+        "sql": "ALTER TABLE \"public\".\"lot_consumption\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"lot_consumption\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "lot_consumption"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.operation",
+    "label": "Enable row-level security on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"operation\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "operation"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"operation\"",
+        "sql": "ALTER TABLE \"public\".\"operation\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"operation\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "operation"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.posting",
+    "label": "Enable row-level security on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"posting\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "posting"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"posting\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"posting\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "posting"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.account.account_isolation_e315beec",
+    "label": "Create RLS policy \"account_isolation_e315beec\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "account_isolation_e315beec",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"account_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "account",
+          "account_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"account_isolation_e315beec\" on \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"account_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"account_isolation_e315beec\" ON \"public\".\"account\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"account_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "account",
+          "account_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.audit_log.audit_log_isolation_e315beec",
+    "label": "Create RLS policy \"audit_log_isolation_e315beec\" on \"audit_log\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "audit_log_isolation_e315beec",
+        "table": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"audit_log_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "audit_log",
+          "audit_log_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"audit_log_isolation_e315beec\" on \"audit_log\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"audit_log_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"audit_log_isolation_e315beec\" ON \"public\".\"audit_log\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"audit_log_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "audit_log",
+          "audit_log_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.balance_assertion.balance_assertion_isolation_e315beec",
+    "label": "Create RLS policy \"balance_assertion_isolation_e315beec\" on \"balance_assertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "balance_assertion_isolation_e315beec",
+        "table": "balance_assertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"balance_assertion_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "balance_assertion",
+          "balance_assertion_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"balance_assertion_isolation_e315beec\" on \"balance_assertion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"balance_assertion_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"balance_assertion_isolation_e315beec\" ON \"public\".\"balance_assertion\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"balance_assertion_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "balance_assertion",
+          "balance_assertion_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.currency.currency_isolation_cc661880",
+    "label": "Create RLS policy \"currency_isolation_cc661880\" on \"currency\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "currency_isolation_cc661880",
+        "table": "currency"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"currency_isolation_cc661880\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "currency",
+          "currency_isolation_cc661880"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"currency_isolation_cc661880\" on \"currency\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"currency_isolation_cc661880\"",
+        "sql": "CREATE POLICY \"currency_isolation_cc661880\" ON \"public\".\"currency\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\" IS NULL OR \"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"currency_isolation_cc661880\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "currency",
+          "currency_isolation_cc661880",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.exchange_rate.exchange_rate_isolation_e315beec",
+    "label": "Create RLS policy \"exchange_rate_isolation_e315beec\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "exchange_rate_isolation_e315beec",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"exchange_rate_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "exchange_rate",
+          "exchange_rate_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"exchange_rate_isolation_e315beec\" on \"exchange_rate\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"exchange_rate_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"exchange_rate_isolation_e315beec\" ON \"public\".\"exchange_rate\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"exchange_rate_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "exchange_rate",
+          "exchange_rate_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.import_record.import_record_isolation_517d602c",
+    "label": "Create RLS policy \"import_record_isolation_517d602c\" on \"import_record\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "import_record_isolation_517d602c",
+        "table": "import_record"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"import_record_isolation_517d602c\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "import_record",
+          "import_record_isolation_517d602c"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"import_record_isolation_517d602c\" on \"import_record\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"import_record_isolation_517d602c\"",
+        "sql": "CREATE POLICY \"import_record_isolation_517d602c\" ON \"public\".\"import_record\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"resultingLedgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"resultingLedgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"import_record_isolation_517d602c\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "import_record",
+          "import_record_isolation_517d602c",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.journal_entry.journal_entry_isolation_e315beec",
+    "label": "Create RLS policy \"journal_entry_isolation_e315beec\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "journal_entry_isolation_e315beec",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"journal_entry_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "journal_entry",
+          "journal_entry_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"journal_entry_isolation_e315beec\" on \"journal_entry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"journal_entry_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"journal_entry_isolation_e315beec\" ON \"public\".\"journal_entry\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"journal_entry_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "journal_entry",
+          "journal_entry_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.ledger.ledger_isolation_eb15289e",
+    "label": "Create RLS policy \"ledger_isolation_eb15289e\" on \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "ledger_isolation_eb15289e",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"ledger_isolation_eb15289e\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "ledger_isolation_eb15289e"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"ledger_isolation_eb15289e\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"ledger_isolation_eb15289e\"",
+        "sql": "CREATE POLICY \"ledger_isolation_eb15289e\" ON \"public\".\"ledger\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (id::text = current_setting('app.ledger_id', true)) WITH CHECK (id::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"ledger_isolation_eb15289e\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "ledger_isolation_eb15289e",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.ledger.member_ledgers_1a5b9cdb",
+    "label": "Create RLS policy \"member_ledgers_1a5b9cdb\" on \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "member_ledgers_1a5b9cdb",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"member_ledgers_1a5b9cdb\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "member_ledgers_1a5b9cdb"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"member_ledgers_1a5b9cdb\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"member_ledgers_1a5b9cdb\"",
+        "sql": "CREATE POLICY \"member_ledgers_1a5b9cdb\" ON \"public\".\"ledger\" AS PERMISSIVE FOR SELECT TO ohmygold_app USING (EXISTS (SELECT 1 FROM public.ledger_member m WHERE m.\"ledgerId\" = ledger.id AND m.\"userId\" = current_setting('app.user_id', true)))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"member_ledgers_1a5b9cdb\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "member_ledgers_1a5b9cdb",
+          "SELECT",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.ledger_member.ledger_member_isolation_e315beec",
+    "label": "Create RLS policy \"ledger_member_isolation_e315beec\" on \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "ledger_member_isolation_e315beec",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"ledger_member_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger_member",
+          "ledger_member_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"ledger_member_isolation_e315beec\" on \"ledger_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"ledger_member_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"ledger_member_isolation_e315beec\" ON \"public\".\"ledger_member\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"ledger_member_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "ledger_member",
+          "ledger_member_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.ledger_member.own_membership_2a64811a",
+    "label": "Create RLS policy \"own_membership_2a64811a\" on \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "own_membership_2a64811a",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"own_membership_2a64811a\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger_member",
+          "own_membership_2a64811a"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"own_membership_2a64811a\" on \"ledger_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"own_membership_2a64811a\"",
+        "sql": "CREATE POLICY \"own_membership_2a64811a\" ON \"public\".\"ledger_member\" AS PERMISSIVE FOR SELECT TO ohmygold_app USING (\"userId\" = current_setting('app.user_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"own_membership_2a64811a\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "ledger_member",
+          "own_membership_2a64811a",
+          "SELECT",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.lot.lot_isolation_e315beec",
+    "label": "Create RLS policy \"lot_isolation_e315beec\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "lot_isolation_e315beec",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"lot_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "lot",
+          "lot_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"lot_isolation_e315beec\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"lot_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"lot_isolation_e315beec\" ON \"public\".\"lot\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"lot_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "lot",
+          "lot_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.lot_consumption.lot_consumption_isolation_e315beec",
+    "label": "Create RLS policy \"lot_consumption_isolation_e315beec\" on \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "lot_consumption_isolation_e315beec",
+        "table": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"lot_consumption_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "lot_consumption",
+          "lot_consumption_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"lot_consumption_isolation_e315beec\" on \"lot_consumption\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"lot_consumption_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"lot_consumption_isolation_e315beec\" ON \"public\".\"lot_consumption\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"lot_consumption_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "lot_consumption",
+          "lot_consumption_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.operation.operation_isolation_e315beec",
+    "label": "Create RLS policy \"operation_isolation_e315beec\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "operation_isolation_e315beec",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"operation_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "operation",
+          "operation_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"operation_isolation_e315beec\" on \"operation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"operation_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"operation_isolation_e315beec\" ON \"public\".\"operation\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"operation_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "operation",
+          "operation_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.posting.posting_isolation_e315beec",
+    "label": "Create RLS policy \"posting_isolation_e315beec\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "posting_isolation_e315beec",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"posting_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "posting_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"posting_isolation_e315beec\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"posting_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"posting_isolation_e315beec\" ON \"public\".\"posting\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"posting_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "posting_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "grant.ohmygold_app",
+    "label": "Grant the application role its privileges",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "revoke everything first so the result is exactly what follows",
+        "sql": "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ohmygold_app"
+      },
+      {
+        "description": "let the role see the public schema",
+        "sql": "GRANT USAGE ON SCHEMA public TO ohmygold_app"
+      },
+      {
+        "description": "let the role see the prisma schema",
+        "sql": "GRANT USAGE ON SCHEMA prisma TO ohmygold_app"
+      },
+      {
+        "description": "revoke prior access to the prisma tables",
+        "sql": "REVOKE ALL ON ALL TABLES IN SCHEMA prisma FROM ohmygold_app"
+      },
+      {
+        "description": "let the runtime verify the contract signature",
+        "sql": "GRANT SELECT ON prisma.signatures TO ohmygold_app"
+      },
+      {
+        "description": "append-only tables: SELECT and INSERT only",
+        "sql": "GRANT SELECT, INSERT ON operation, journal_entry, posting, audit_log, exchange_rate, lot_consumption TO ohmygold_app"
+      },
+      {
+        "description": "mutable tables: SELECT and INSERT",
+        "sql": "GRANT SELECT, INSERT ON ledger, ledger_member, account, lot, balance_assertion, currency, import_record TO ohmygold_app"
+      },
+      {
+        "description": "UPDATE on ledger limited to its mutable columns",
+        "sql": "GRANT UPDATE (name, timezone, \"lockedThrough\", status, \"sourceExportCode\", \"lastSeq\") ON ledger TO ohmygold_app"
+      },
+      {
+        "description": "UPDATE on ledger_member limited to its mutable columns",
+        "sql": "GRANT UPDATE (role, \"displayCurrencyId\") ON ledger_member TO ohmygold_app"
+      },
+      {
+        "description": "UPDATE on account limited to its mutable columns",
+        "sql": "GRANT UPDATE (name, \"parentId\", subtype, status) ON account TO ohmygold_app"
+      },
+      {
+        "description": "UPDATE on lot limited to its mutable columns",
+        "sql": "GRANT UPDATE (\"qtyRemaining\", \"costRemainingFunctional\", voided) ON lot TO ohmygold_app"
+      },
+      {
+        "description": "UPDATE on balance_assertion limited to its mutable columns",
+        "sql": "GRANT UPDATE (\"asOf\", \"nativeAmount\", \"evidenceRef\") ON balance_assertion TO ohmygold_app"
+      },
+      {
+        "description": "UPDATE on currency limited to its mutable columns",
+        "sql": "GRANT UPDATE (name) ON currency TO ohmygold_app"
+      }
+    ],
+    "postcheck": []
+  }
+]

@@ -2975,6 +2975,283 @@
     "namespaces": {
       "public": {
         "entries": {
+          "policy": {
+            "account_isolation": {
+              "kind": "policy",
+              "name": "account_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "account_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "account",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "audit_log_isolation": {
+              "kind": "policy",
+              "name": "audit_log_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "audit_log_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "audit_log",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "balance_assertion_isolation": {
+              "kind": "policy",
+              "name": "balance_assertion_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "balance_assertion_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "balance_assertion",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "currency_isolation": {
+              "kind": "policy",
+              "name": "currency_isolation_cc661880",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "currency_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "currency",
+              "using": "\"ledgerId\" IS NULL OR \"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "exchange_rate_isolation": {
+              "kind": "policy",
+              "name": "exchange_rate_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "exchange_rate_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "exchange_rate",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "import_record_isolation": {
+              "kind": "policy",
+              "name": "import_record_isolation_517d602c",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "import_record_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "import_record",
+              "using": "\"resultingLedgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"resultingLedgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "journal_entry_isolation": {
+              "kind": "policy",
+              "name": "journal_entry_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "journal_entry_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "journal_entry",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "ledger_isolation": {
+              "kind": "policy",
+              "name": "ledger_isolation_eb15289e",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "ledger_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "ledger",
+              "using": "id::text = current_setting('app.ledger_id', true)",
+              "withCheck": "id::text = current_setting('app.ledger_id', true)"
+            },
+            "ledger_member_isolation": {
+              "kind": "policy",
+              "name": "ledger_member_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "ledger_member_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "ledger_member",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "lot_consumption_isolation": {
+              "kind": "policy",
+              "name": "lot_consumption_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "lot_consumption_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "lot_consumption",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "lot_isolation": {
+              "kind": "policy",
+              "name": "lot_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "lot_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "lot",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "member_ledgers": {
+              "kind": "policy",
+              "name": "member_ledgers_1a5b9cdb",
+              "namespaceId": "public",
+              "operation": "select",
+              "permissive": true,
+              "prefix": "member_ledgers",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "ledger",
+              "using": "EXISTS (SELECT 1 FROM public.ledger_member m WHERE m.\"ledgerId\" = ledger.id AND m.\"userId\" = current_setting('app.user_id', true))"
+            },
+            "operation_isolation": {
+              "kind": "policy",
+              "name": "operation_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "operation_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "operation",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
+            "own_membership": {
+              "kind": "policy",
+              "name": "own_membership_2a64811a",
+              "namespaceId": "public",
+              "operation": "select",
+              "permissive": true,
+              "prefix": "own_membership",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "ledger_member",
+              "using": "\"userId\" = current_setting('app.user_id', true)"
+            },
+            "posting_isolation": {
+              "kind": "policy",
+              "name": "posting_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "posting_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "posting",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            }
+          },
+          "rls": {
+            "account": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "account"
+            },
+            "audit_log": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "audit_log"
+            },
+            "balance_assertion": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "balance_assertion"
+            },
+            "currency": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "currency"
+            },
+            "exchange_rate": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "exchange_rate"
+            },
+            "import_record": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "import_record"
+            },
+            "journal_entry": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "journal_entry"
+            },
+            "ledger": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "ledger"
+            },
+            "ledger_member": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "ledger_member"
+            },
+            "lot": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "lot"
+            },
+            "lot_consumption": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "lot_consumption"
+            },
+            "operation": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "operation"
+            },
+            "posting": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "posting"
+            }
+          },
           "table": {
             "account": {
               "checks": [
@@ -4342,6 +4619,14 @@
                   "name": "ledger_member_ledgerId_idx_71c79e76",
                   "prefix": "ledger_member_ledgerId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "ledger_member_userId_idx_a489d58a",
+                  "prefix": "ledger_member_userId_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -5406,7 +5691,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "761c767f812f5161a9178226d64d07dcc4a2a20528d507556e2fc43af3a6b33d"
+    "storageHash": "07d8b70f33e491338e9e3adba7b9e6fcb7762041d341a0084d1d486f70fa86fc"
   },
   "execution": {
     "executionHash": "90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d",

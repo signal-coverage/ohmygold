@@ -85,6 +85,7 @@ model Ledger {
   auditLogs          AuditLog[]
   importRecords      ImportRecord[]
 
+  @@rls
   @@map("ledger")
 }
 
@@ -101,6 +102,8 @@ model LedgerMember {
   displayCurrency Currency? @relation(fields: [displayCurrencyId], references: [id], onDelete: Restrict)
 
   @@unique([ledgerId, userId])
+  @@index([userId])
+  @@rls
   @@map("ledger_member")
 }
 
@@ -127,6 +130,7 @@ model Currency {
   @@index([code], unique: true, where: sql`"ledgerId" IS NULL`, name: "currency_system_code_key")
   @@check(expression: sql`"scale" >= 0 AND "scale" <= 18`, name: "currency_scale_range")
   @@check(expression: sql`btrim("code") <> ''`, name: "currency_code_present")
+  @@rls
   @@map("currency")
 }
 
@@ -153,6 +157,7 @@ model ExchangeRate {
   @@unique([ledgerId, id])
   @@check(expression: sql`"rate" > 0`, name: "exchange_rate_positive")
   @@check(expression: sql`"baseCurrencyId" <> "quoteCurrencyId"`, name: "exchange_rate_distinct_pair")
+  @@rls
   @@map("exchange_rate")
 }
 
@@ -181,6 +186,7 @@ model Account {
   @@unique([ledgerId, id])
   @@check(expression: sql`"kind" NOT IN ('ASSET', 'LIABILITY') OR "currencyId" IS NOT NULL`, name: "account_currency_required")
   @@check(expression: sql`"parentId" IS NULL OR "parentId" <> "id"`, name: "account_not_own_parent")
+  @@rls
   @@map("account")
 }
 
@@ -216,6 +222,7 @@ model Operation {
   @@index([reversesOperationId], unique: true, where: sql`"reversesOperationId" IS NOT NULL`, name: "operation_reverses_key")
   @@index([ledgerId, externalRef], unique: true, where: sql`"externalRef" IS NOT NULL`, name: "operation_external_ref_key")
   @@check(expression: sql`btrim("type") <> ''`, name: "operation_type_present")
+  @@rls
   @@map("operation")
 }
 
@@ -240,6 +247,7 @@ model JournalEntry {
   @@unique([ledgerId, id])
   @@unique([ledgerId, seq])
   @@check(expression: sql`"seq" > 0`, name: "journal_entry_seq_positive")
+  @@rls
   @@map("journal_entry")
 }
 
@@ -269,6 +277,7 @@ model Posting {
 
   @@unique([ledgerId, id])
   @@check(expression: sql`"rate" > 0`, name: "posting_rate_positive")
+  @@rls
   @@map("posting")
 }
 
@@ -300,6 +309,7 @@ model Lot {
   @@check(expression: sql`"costRemainingFunctional" >= 0`, name: "lot_cost_non_negative")
   @@check(expression: sql`"qtyRemaining" > 0 OR "costRemainingFunctional" = 0`, name: "lot_empty_has_no_cost")
   @@check(expression: sql`NOT "voided" OR "qtyRemaining" = 0`, name: "lot_voided_is_empty")
+  @@rls
   @@map("lot")
 }
 
@@ -319,6 +329,7 @@ model LotConsumption {
 
   @@unique([ledgerId, id])
   @@check(expression: sql`"qty" > 0`, name: "lot_consumption_qty_positive")
+  @@rls
   @@map("lot_consumption")
 }
 
@@ -336,6 +347,7 @@ model BalanceAssertion {
   account Account @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
 
   @@index([ledgerId, accountId, asOf])
+  @@rls
   @@map("balance_assertion")
 }
 
@@ -357,6 +369,7 @@ model AuditLog {
 
   @@unique([ledgerId, seq])
   @@check(expression: sql`"prevHash" ~ '^[0-9a-f]{64}$' AND "hash" ~ '^[0-9a-f]{64}$'`, name: "audit_log_hash_format")
+  @@rls
   @@map("audit_log")
 }
 
@@ -371,5 +384,114 @@ model ImportRecord {
 
   resultingLedger Ledger @relation(fields: [resultingLedgerId], references: [id], onDelete: Restrict)
 
+  @@rls
   @@map("import_record")
+}
+
+// Row-level security (spec section 6). The application role ohmygold_app sees and writes only the ledger named by
+// `SET LOCAL app.ledger_id`; the table owner (migrations, seeding) is not subject to it. The role itself and its
+// grants are created by hand-authored rawSql in the access_control migration.
+
+policy_all ledger_isolation {
+  target    = Ledger
+  roles     = [ohmygold_app]
+  using     = sql`id::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`id::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all ledger_member_isolation {
+  target    = LedgerMember
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all account_isolation {
+  target    = Account
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all exchange_rate_isolation {
+  target    = ExchangeRate
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all operation_isolation {
+  target    = Operation
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all journal_entry_isolation {
+  target    = JournalEntry
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all posting_isolation {
+  target    = Posting
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all lot_isolation {
+  target    = Lot
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all lot_consumption_isolation {
+  target    = LotConsumption
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all balance_assertion_isolation {
+  target    = BalanceAssertion
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all audit_log_isolation {
+  target    = AuditLog
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all import_record_isolation {
+  target    = ImportRecord
+  roles     = [ohmygold_app]
+  using     = sql`"resultingLedgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"resultingLedgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all currency_isolation {
+  target    = Currency
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId" IS NULL OR "ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+// Discovery before a ledger is chosen: app.user_id (the Clerk user id) exposes only that user's memberships and ledgers.
+policy_select own_membership {
+  target = LedgerMember
+  roles  = [ohmygold_app]
+  using  = sql`"userId" = current_setting('app.user_id', true)`
+}
+
+policy_select member_ledgers {
+  target = Ledger
+  roles  = [ohmygold_app]
+  using  = sql`EXISTS (SELECT 1 FROM public.ledger_member m WHERE m."ledgerId" = ledger.id AND m."userId" = current_setting('app.user_id', true))`
 }
