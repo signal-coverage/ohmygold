@@ -1,0 +1,62 @@
+import { StoreInvariantError } from "@/server/application/errors";
+import type { LedgerTx } from "@/server/application/ports";
+import type { Account } from "@/server/domain";
+import type { CurrencyCatalog } from "@/server/infrastructure/prisma/store/currencies";
+import type { DbTx, StoreEnv } from "@/server/infrastructure/prisma/types";
+
+export function createAccounts(tx: DbTx, env: StoreEnv, currencies: CurrencyCatalog): LedgerTx["accounts"] {
+  const { ledgerId, actor } = env;
+
+  const toAccount = async (row: { id: string; ledgerId: string; kind: Account["kind"]; name: string; currencyId: string | null; status: Account["status"]; openedAt: string; isSystem: boolean }): Promise<Account> => {
+    const code = row.currencyId === null ? undefined : (await currencies.byId()).get(row.currencyId)?.code;
+    if (row.currencyId !== null && code === undefined) throw new StoreInvariantError(`account ${row.id} has an unknown currency`);
+    return {
+      id: row.id,
+      ledgerId: row.ledgerId,
+      kind: row.kind,
+      name: row.name,
+      ...(code !== undefined && { currency: code }),
+      status: row.status,
+      openedAt: row.openedAt,
+      isSystem: row.isSystem,
+    };
+  };
+
+  return {
+    async all() {
+      const rows = await tx.orm.public.Account.where({ ledgerId }).orderBy((a) => a.createdAt.asc()).all();
+      return Promise.all(rows.map(toAccount));
+    },
+
+    async create(a) {
+      const currencyId = a.currency === undefined ? undefined : await currencies.repo.idOf(a.currency);
+      const row = await tx.orm.public.Account.create({
+        id: a.id,
+        ledgerId,
+        kind: a.kind,
+        name: a.name,
+        subtype: a.subtype,
+        isSystem: a.systemKey !== undefined,
+        openedAt: a.openedAt,
+        createdBy: actor.userId,
+        ...(currencyId !== undefined && { currencyId }),
+        ...(a.parentId !== undefined && { parentId: a.parentId }),
+        ...(a.systemKey !== undefined && { systemKey: a.systemKey }),
+      });
+      return toAccount(row);
+    },
+
+    async update(id, patch) {
+      const updated = await tx.orm.public.Account.where({ ledgerId, id }).updateFirst({
+        ...(patch.status !== undefined && { status: patch.status }),
+        ...(patch.name !== undefined && { name: patch.name }),
+      });
+      if (!updated) throw new StoreInvariantError(`account ${id} does not exist`);
+    },
+
+    async systemKeys() {
+      const rows = await tx.orm.public.Account.where({ ledgerId }).all();
+      return new Map(rows.flatMap((r) => (r.systemKey === null ? [] : [[r.systemKey, r.id] as const])));
+    },
+  };
+}
