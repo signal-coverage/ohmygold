@@ -1,0 +1,38 @@
+import type { Account } from "@/server/domain/ledger/types";
+import type { Currency } from "@/server/domain/money/money";
+
+export const ARS: Currency = { code: "ARS", kind: "FIAT", scale: 2 };
+export const USD: Currency = { code: "USD", kind: "FIAT", scale: 2 };
+export const USDC: Currency = { code: "USDC", kind: "CRYPTO", scale: 6 };
+export const BTC: Currency = { code: "BTC", kind: "CRYPTO", scale: 8 };
+
+export const LEDGER_ID = "L1";
+
+export const at = (iso: string): Date => new Date(iso);
+
+function account(id: string, kind: Account["kind"], currency?: string, isSystem = false): Account {
+  return { id, ledgerId: LEDGER_ID, kind, name: id, currency, status: "OPEN", openedAt: "2026-01-01", isSystem };
+}
+
+/** One account per role used across the domain tests. Functional currency in tests is ARS. */
+export function makeAccounts(): Map<string, Account> {
+  const list: Account[] = [
+    account("bank-ars", "ASSET", "ARS"),
+    account("bank-usdc", "ASSET", "USDC"),
+    account("bank-usd", "ASSET", "USD"),
+    account("wallet-usdc-2", "ASSET", "USDC"),
+    account("income-salary", "INCOME"),
+    account("expense-food", "EXPENSE"),
+    account("expense-fees", "EXPENSE"),
+    account("expense-taxes", "EXPENSE"),
+    account("sys-opening", "EQUITY", undefined, true),
+    account("sys-fx-gain", "INCOME", undefined, true),
+    account("sys-fx-loss", "EXPENSE", undefined, true),
+    account("sys-rounding", "EXPENSE", undefined, true),
+    account("sys-unreconciled", "EXPENSE", undefined, true),
+    account("sys-fxclr-usdc", "ASSET", "USDC", true),
+    account("sys-fxclr-usd", "ASSET", "USD", true),
+    account("sys-fxclr-ars", "ASSET", "ARS", true),
+  ];
+  return new Map(list.map((a) => [a.id, a]));
+}
