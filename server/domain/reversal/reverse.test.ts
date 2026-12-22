@@ -11,16 +11,16 @@ import {
   planReversal,
   type ReversalInput,
 } from "@/server/domain/reversal/reverse";
-import { InsufficientBalanceError } from "@/server/domain/rules/types";
 import { planConversion } from "@/server/domain/rules/conversion";
 import { planExpense } from "@/server/domain/rules/expense";
+import { planTransfer } from "@/server/domain/rules/transfer";
 import { planIncome } from "@/server/domain/rules/income";
 import type { PlannedEntry } from "@/server/domain/rules/types";
 import { ARS, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/server/domain/testing/fixtures";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const lotA = (): Lot =>
-  newLot({ id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
+  newLot({ accountId: "bank-usdc", id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
 
 function conversion() {
   const { ctx } = makeContext({ lots: [lotA()] });
@@ -34,18 +34,9 @@ function conversion() {
   return planned;
 }
 
-/** Native balances as if only the original had been posted. */
-function balancesAfter(planned: PlannedEntry) {
-  const balances = new Map<string, ReturnType<typeof d>>();
-  for (const p of planned.postings) balances.set(p.accountId, (balances.get(p.accountId) ?? d("0")).plus(p.amount));
-  return balances;
-}
-
 function inputFor(planned: PlannedEntry, over: Partial<ReversalInput> = {}): ReversalInput {
   return {
     original: postEntry(planned, { id: "E1", seq: 1, effectiveAt: at("2026-03-10T12:00:00Z") }),
-    functionalCode: "ARS",
-    balances: balancesAfter(planned),
     originalIsReversal: false,
     alreadyReversed: false,
     consumptionsByOriginal: planned.consumptions,
@@ -130,16 +121,35 @@ describe("planReversal", () => {
     expect(() => planReversal(inputFor(conversion(), { ledgerStatus: "ARCHIVED" }))).toThrow(LedgerArchivedError);
   });
 
-  it("rejects a reversal that would overdraw an account whose tokens moved elsewhere", () => {
+  it("refuses to reverse an income whose lot was moved to another account", () => {
     const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" } });
     const salary = planIncome(ctx, { assetAccountId: "bank-usdc", incomeLines: [{ accountId: "income-salary", amount: Money.of("1000", USDC) }] });
-    const balances = new Map([["bank-usdc", d("0")]]);
-    expect(() => planReversal(inputFor(salary, { balances }))).toThrow(InsufficientBalanceError);
+    const { ctx: ctx2 } = makeContext({ lots: salary.lotsAfter, idPrefix: "mv" });
+    const moved = planTransfer(ctx2, { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: Money.of("1000", USDC) });
+    expect(() => planReversal(inputFor(salary, { lots: moved.lotsAfter }))).toThrow(LotInUseError);
+  });
+});
+
+describe("planReversal of a lot move", () => {
+  const moved = () => {
+    const { ctx } = makeContext({ lots: [lotA()] });
+    return planTransfer(ctx, { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: Money.of("400", USDC) });
+  };
+
+  it("restores the source lots exactly and voids the destination lots", () => {
+    const planned = moved();
+    const plan = planReversal(inputFor(planned));
+    const a = plan.lotsAfter.find((l) => l.id === "A");
+    expect([a?.qtyRemaining.toString(), a?.costRemainingFunctional.toString()]).toEqual(["1000", "1200000"]);
+    expect(plan.lotsVoided).toEqual(planned.lotsCreated.map((l) => l.id));
+    const dest = plan.lotsAfter.filter((l) => l.accountId === "wallet-usdc-2");
+    expect(dest.every((l) => l.voided && l.qtyRemaining.isZero() && l.costRemainingFunctional.isZero())).toBe(true);
   });
 
-  it("lets system accounts such as FX Clearing hold any balance", () => {
-    const planned = conversion();
-    const balances = balancesAfter(planned);
-    expect(() => planReversal(inputFor(planned, { balances }))).not.toThrow();
+  it("refuses once the destination lot was partly spent", () => {
+    const planned = moved();
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots: planned.lotsAfter, idPrefix: "sp" });
+    const spent = planExpense(ctx, { assetAccountId: "wallet-usdc-2", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] });
+    expect(() => planReversal(inputFor(planned, { lots: spent.lotsAfter }))).toThrow(LotInUseError);
   });
 });

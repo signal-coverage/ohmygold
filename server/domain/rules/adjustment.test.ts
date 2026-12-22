@@ -3,11 +3,11 @@ import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lo
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planAdjustment } from "@/server/domain/rules/adjustment";
-import { InsufficientBalanceError, InvalidOperationError } from "@/server/domain/rules/types";
-import { ARS, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
+import { InvalidOperationError } from "@/server/domain/rules/types";
+import { ARS, USDC, at, makeContext, makeLot } from "@/server/domain/testing/fixtures";
 
 const lotA = (): Lot =>
-  newLot({ id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
+  newLot({ accountId: "bank-usdc", id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
 
 const show = (postings: { accountId: string; amount: { toString(): string }; functionalAmount: { toString(): string } }[]) =>
   postings.map((p) => [p.accountId, p.amount.toString(), p.functionalAmount.toString()]);
@@ -64,9 +64,31 @@ describe("planAdjustment", () => {
   });
 
   it("rejects decreasing an account below zero even when other accounts hold the currency", () => {
-    const { ctx } = makeContext({ lots: [lotA()], balances: { "bank-usdc": "5", "wallet-usdc-2": "995" } });
+    const lots = [
+      makeLot({ id: "B", accountId: "bank-usdc", qty: "5", cost: "6000.00", when: "2026-01-01T00:00:00Z" }),
+      makeLot({ id: "W", accountId: "wallet-usdc-2", qty: "995", cost: "1194000.00", when: "2026-01-01T00:00:00Z" }),
+    ];
+    const { ctx } = makeContext({ lots });
     expect(() =>
       planAdjustment(ctx, { accountId: "bank-usdc", direction: "DECREASE", amount: Money.of("10", USDC), reason: "x" }),
-    ).toThrow(InsufficientBalanceError);
+    ).toThrow(InsufficientLotsError);
+  });
+});
+
+describe("planAdjustment per-account lots", () => {
+  it("creates the increase lot in the adjusted account", () => {
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" } });
+    const entry = planAdjustment(ctx, { accountId: "wallet-usdc-2", direction: "INCREASE", amount: Money.of("5", USDC), reason: "found" });
+    expect(entry.lotsCreated.map((l) => l.accountId)).toEqual(["wallet-usdc-2"]);
+  });
+
+  it("a decrease consumes only that account's lots", () => {
+    const lots = [
+      makeLot({ id: "W", accountId: "wallet-usdc-2", qty: "500", cost: "500000.00", when: "2025-01-01T00:00:00Z" }),
+      makeLot({ id: "B", accountId: "bank-usdc", qty: "500", cost: "600000.00", when: "2026-01-01T00:00:00Z" }),
+    ];
+    const { ctx } = makeContext({ lots });
+    const entry = planAdjustment(ctx, { accountId: "bank-usdc", direction: "DECREASE", amount: Money.of("5", USDC), reason: "lost" });
+    expect(entry.consumptions.map((c) => c.lotId)).toEqual(["B"]);
   });
 });

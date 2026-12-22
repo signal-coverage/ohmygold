@@ -1,0 +1,499 @@
+// use prisma-8
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+enum LedgerStatus {
+  @@type("pg/text@1")
+  ACTIVE   = "ACTIVE"
+  ARCHIVED = "ARCHIVED"
+}
+
+enum MemberRole {
+  @@type("pg/text@1")
+  OWNER  = "OWNER"
+  EDITOR = "EDITOR"
+  VIEWER = "VIEWER"
+}
+
+enum CurrencyKind {
+  @@type("pg/text@1")
+  FIAT   = "FIAT"
+  CRYPTO = "CRYPTO"
+}
+
+enum RateSourceType {
+  @@type("pg/text@1")
+  MANUAL   = "MANUAL"
+  IMPORTED = "IMPORTED"
+  API      = "API"
+}
+
+enum AccountKind {
+  @@type("pg/text@1")
+  ASSET     = "ASSET"
+  LIABILITY = "LIABILITY"
+  EQUITY    = "EQUITY"
+  INCOME    = "INCOME"
+  EXPENSE   = "EXPENSE"
+}
+
+enum AccountStatus {
+  @@type("pg/text@1")
+  OPEN   = "OPEN"
+  CLOSED = "CLOSED"
+}
+
+enum EntryKind {
+  @@type("pg/text@1")
+  POSTING  = "POSTING"
+  REVERSAL = "REVERSAL"
+}
+
+enum RateOrigin {
+  @@type("pg/text@1")
+  TABLE         = "TABLE"
+  USER_OVERRIDE = "USER_OVERRIDE"
+  DERIVED       = "DERIVED"
+}
+
+model Ledger {
+  id                   Uuid         @id @onCreate(uuid(7))
+  name                 String
+  functionalCurrencyId Uuid
+  timezone             String
+  lockedThrough        Date?
+  status               LedgerStatus @default(ACTIVE)
+  sourceExportCode     String?
+  lastSeq              BigInt(storage: numeric) @default(0)
+  createdAt            DateTime     @default(now())
+  createdBy            String
+
+  functionalCurrency Currency        @relation("LedgerFunctionalCurrency", fields: [functionalCurrencyId], references: [id], onDelete: Restrict)
+  members            LedgerMember[]
+  ownCurrencies      Currency[]      @relation("CurrencyOwner")
+  rates              ExchangeRate[]
+  accounts           Account[]
+  operations         Operation[]
+  entries            JournalEntry[]
+  postings           Posting[]
+  lots               Lot[]
+  lotConsumptions    LotConsumption[]
+  assertions         BalanceAssertion[]
+  auditLogs          AuditLog[]
+  importRecords      ImportRecord[]
+
+  @@rls
+  @@map("ledger")
+}
+
+model LedgerMember {
+  id                Uuid       @id @onCreate(uuid(7))
+  ledgerId          Uuid
+  userId            String
+  role              MemberRole @default(OWNER)
+  displayCurrencyId Uuid?
+  createdAt         DateTime   @default(now())
+  createdBy         String
+
+  ledger          Ledger    @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  displayCurrency Currency? @relation(fields: [displayCurrencyId], references: [id], onDelete: Restrict)
+
+  @@unique([ledgerId, userId])
+  @@index([userId])
+  @@rls
+  @@map("ledger_member")
+}
+
+model Currency {
+  id        Uuid         @id @onCreate(uuid(7))
+  ledgerId  Uuid?
+  code      String
+  name      String
+  kind      CurrencyKind
+  scale     Int
+  createdAt DateTime     @default(now())
+  createdBy String
+
+  ledger          Ledger?        @relation("CurrencyOwner", fields: [ledgerId], references: [id], onDelete: Restrict)
+  functionalOf    Ledger[]       @relation("LedgerFunctionalCurrency")
+  displayedBy     LedgerMember[]
+  baseOfRates     ExchangeRate[] @relation("RateBase")
+  quoteOfRates    ExchangeRate[] @relation("RateQuote")
+  accounts        Account[]
+  postings        Posting[]
+  lots            Lot[]
+
+  @@unique([ledgerId, code])
+  @@index([code], unique: true, where: sql`"ledgerId" IS NULL`, name: "currency_system_code_key")
+  @@check(expression: sql`"scale" >= 0 AND "scale" <= 18`, name: "currency_scale_range")
+  @@check(expression: sql`btrim("code") <> ''`, name: "currency_code_present")
+  @@rls
+  @@map("currency")
+}
+
+model ExchangeRate {
+  id              Uuid           @id @onCreate(uuid(7))
+  ledgerId        Uuid
+  baseCurrencyId  Uuid
+  quoteCurrencyId Uuid
+  rate            NumericString(38, 18)
+  effectiveAt     DateTime
+  source          String
+  sourceType      RateSourceType
+  supersedesId    Uuid?
+  createdAt       DateTime       @default(now())
+  createdBy       String
+
+  ledger        Ledger         @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  baseCurrency  Currency       @relation("RateBase", fields: [baseCurrencyId], references: [id], onDelete: Restrict)
+  quoteCurrency Currency       @relation("RateQuote", fields: [quoteCurrencyId], references: [id], onDelete: Restrict)
+  supersedes    ExchangeRate?  @relation("RateSupersedes", fields: [ledgerId, supersedesId], references: [ledgerId, id], onDelete: Restrict)
+  supersededBy  ExchangeRate[] @relation("RateSupersedes")
+  postings      Posting[]
+
+  @@unique([ledgerId, id])
+  @@check(expression: sql`"rate" > 0`, name: "exchange_rate_positive")
+  @@check(expression: sql`"baseCurrencyId" <> "quoteCurrencyId"`, name: "exchange_rate_distinct_pair")
+  @@rls
+  @@map("exchange_rate")
+}
+
+model Account {
+  id         Uuid          @id @onCreate(uuid(7))
+  ledgerId   Uuid
+  kind       AccountKind
+  name       String
+  parentId   Uuid?
+  currencyId Uuid?
+  subtype    String
+  isSystem   Boolean       @default(false)
+  status     AccountStatus @default(OPEN)
+  openedAt   Date
+  createdAt  DateTime      @default(now())
+  createdBy  String
+
+  ledger   Ledger    @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  parent   Account?  @relation("AccountTree", fields: [ledgerId, parentId], references: [ledgerId, id], onDelete: Restrict)
+  children Account[] @relation("AccountTree")
+  postings Posting[]
+  lots     Lot[]
+  assertions BalanceAssertion[]
+  currency Currency? @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+
+  @@unique([ledgerId, id])
+  @@check(expression: sql`"kind" NOT IN ('ASSET', 'LIABILITY') OR "currencyId" IS NOT NULL`, name: "account_currency_required")
+  @@check(expression: sql`"parentId" IS NULL OR "parentId" <> "id"`, name: "account_not_own_parent")
+  @@rls
+  @@map("account")
+}
+
+model Operation {
+  id                    Uuid     @id @onCreate(uuid(7))
+  ledgerId              Uuid
+  type                  String
+  effectiveAt           DateTime
+  effectiveDate         Date
+  recordedAt            DateTime @default(now())
+  description           String
+  externalRef           String?
+  evidenceRef           String?
+  payload               Json(storage: jsonb)
+  ruleVersion           Int
+  idempotencyKey        String
+  reversesOperationId   Uuid?
+  supersedesOperationId Uuid?
+  originalRecordedAt    DateTime?
+  originalCreatedBy     String?
+  createdAt             DateTime @default(now())
+  createdBy             String
+
+  ledger       Ledger         @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  reverses     Operation?     @relation("OperationReverses", fields: [ledgerId, reversesOperationId], references: [ledgerId, id], onDelete: Restrict)
+  reversedBy   Operation[]    @relation("OperationReverses")
+  supersedes   Operation?     @relation("OperationSupersedes", fields: [ledgerId, supersedesOperationId], references: [ledgerId, id], onDelete: Restrict)
+  supersededBy Operation[]    @relation("OperationSupersedes")
+  entries      JournalEntry[]
+
+  @@unique([ledgerId, id])
+  @@unique([ledgerId, idempotencyKey])
+  @@index([reversesOperationId], unique: true, where: sql`"reversesOperationId" IS NOT NULL`, name: "operation_reverses_key")
+  @@index([ledgerId, externalRef], unique: true, where: sql`"externalRef" IS NOT NULL`, name: "operation_external_ref_key")
+  @@check(expression: sql`btrim("type") <> ''`, name: "operation_type_present")
+  @@rls
+  @@map("operation")
+}
+
+model JournalEntry {
+  id              Uuid             @id @onCreate(uuid(7))
+  ledgerId        Uuid
+  operationId     Uuid
+  effectiveAt     DateTime
+  kind            EntryKind
+  reversesEntryId Uuid?
+  seq             BigInt(storage: numeric)
+  createdTxid     Raw(sql`xid8`)   @default(sql`pg_current_xact_id()`)
+  createdAt       DateTime         @default(now())
+  createdBy       String
+
+  ledger     Ledger         @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  operation  Operation      @relation(fields: [ledgerId, operationId], references: [ledgerId, id], onDelete: Restrict)
+  reverses   JournalEntry?  @relation("EntryReverses", fields: [ledgerId, reversesEntryId], references: [ledgerId, id], onDelete: Restrict)
+  reversedBy JournalEntry[] @relation("EntryReverses")
+  postings   Posting[]
+
+  @@unique([ledgerId, id])
+  @@unique([ledgerId, seq])
+  @@check(expression: sql`"seq" > 0`, name: "journal_entry_seq_positive")
+  @@rls
+  @@map("journal_entry")
+}
+
+model Posting {
+  id               Uuid                  @id @onCreate(uuid(7))
+  ledgerId         Uuid
+  entryId          Uuid
+  accountId        Uuid
+  currencyId       Uuid
+  amount           NumericString(38, 18)
+  functionalAmount NumericString(38, 18)
+  rate             NumericString(38, 18)
+  rateSource       String
+  rateId           Uuid?
+  rateEffectiveAt  DateTime
+  rateOrigin       RateOrigin
+  createdAt        DateTime              @default(now())
+  createdBy        String
+
+  ledger       Ledger           @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  entry        JournalEntry     @relation(fields: [ledgerId, entryId], references: [ledgerId, id], onDelete: Restrict)
+  account      Account          @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
+  currency     Currency         @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  exchangeRate ExchangeRate?    @relation(fields: [ledgerId, rateId], references: [ledgerId, id], onDelete: Restrict)
+  lots         Lot[]
+  consumptions LotConsumption[]
+
+  @@unique([ledgerId, id])
+  @@check(expression: sql`"rate" > 0`, name: "posting_rate_positive")
+  @@rls
+  @@map("posting")
+}
+
+model Lot {
+  id                      Uuid                  @id @onCreate(uuid(7))
+  ledgerId                Uuid
+  accountId               Uuid
+  currencyId              Uuid
+  acquiredAt              DateTime
+  heldSince               DateTime
+  qtyInitial              NumericString(38, 18)
+  qtyRemaining            NumericString(38, 18)
+  unitCostFunctional      NumericString(38, 18)
+  costRemainingFunctional NumericString(38, 18)
+  sourcePostingId         Uuid
+  voided                  Boolean               @default(false)
+  createdAt               DateTime              @default(now())
+  createdBy               String
+
+  ledger        Ledger           @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  account       Account          @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
+  currency      Currency         @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  sourcePosting Posting          @relation(fields: [ledgerId, sourcePostingId], references: [ledgerId, id], onDelete: Restrict)
+  consumptions  LotConsumption[]
+
+  @@unique([ledgerId, id])
+  @@index([ledgerId, accountId, currencyId, acquiredAt])
+  @@check(expression: sql`"qtyInitial" > 0 AND "unitCostFunctional" >= 0`, name: "lot_initial_positive")
+  @@check(expression: sql`"qtyRemaining" >= 0 AND "qtyRemaining" <= "qtyInitial"`, name: "lot_qty_within_initial")
+  @@check(expression: sql`"costRemainingFunctional" >= 0`, name: "lot_cost_non_negative")
+  @@check(expression: sql`"qtyRemaining" > 0 OR "costRemainingFunctional" = 0`, name: "lot_empty_has_no_cost")
+  @@check(expression: sql`NOT "voided" OR "qtyRemaining" = 0`, name: "lot_voided_is_empty")
+  @@check(expression: sql`"heldSince" >= "acquiredAt"`, name: "lot_held_since_not_before_acquired")
+  @@rls
+  @@map("lot")
+}
+
+model LotConsumption {
+  id             Uuid                  @id @onCreate(uuid(7))
+  ledgerId       Uuid
+  lotId          Uuid
+  postingId      Uuid
+  qty            NumericString(38, 18)
+  costFunctional NumericString(38, 18)
+  createdAt      DateTime              @default(now())
+  createdBy      String
+
+  ledger  Ledger  @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  lot     Lot     @relation(fields: [ledgerId, lotId], references: [ledgerId, id], onDelete: Restrict)
+  posting Posting @relation(fields: [ledgerId, postingId], references: [ledgerId, id], onDelete: Restrict)
+
+  @@unique([ledgerId, id])
+  @@check(expression: sql`"qty" > 0`, name: "lot_consumption_qty_positive")
+  @@rls
+  @@map("lot_consumption")
+}
+
+model BalanceAssertion {
+  id           Uuid                  @id @onCreate(uuid(7))
+  ledgerId     Uuid
+  accountId    Uuid
+  asOf         DateTime
+  nativeAmount NumericString(38, 18)
+  evidenceRef  String?
+  createdAt    DateTime              @default(now())
+  createdBy    String
+
+  ledger  Ledger  @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  account Account @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
+
+  @@index([ledgerId, accountId, asOf])
+  @@rls
+  @@map("balance_assertion")
+}
+
+model AuditLog {
+  id         Uuid                  @id @onCreate(uuid(7))
+  ledgerId   Uuid
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  at         DateTime              @default(now())
+  before     Json(storage: jsonb)?
+  after      Json(storage: jsonb)?
+  seq        BigInt(storage: numeric)
+  prevHash   String
+  hash       String
+
+  ledger Ledger @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+
+  @@unique([ledgerId, seq])
+  @@check(expression: sql`"prevHash" ~ '^[0-9a-f]{64}$' AND "hash" ~ '^[0-9a-f]{64}$'`, name: "audit_log_hash_format")
+  @@rls
+  @@map("audit_log")
+}
+
+model ImportRecord {
+  id                Uuid     @id @onCreate(uuid(7))
+  exportCode        String
+  fileHash          String
+  importedAt        DateTime @default(now())
+  resultingLedgerId Uuid
+  createdAt         DateTime @default(now())
+  createdBy         String
+
+  resultingLedger Ledger @relation(fields: [resultingLedgerId], references: [id], onDelete: Restrict)
+
+  @@rls
+  @@map("import_record")
+}
+
+// Row-level security (spec section 6). The application role ohmygold_app sees and writes only the ledger named by
+// `SET LOCAL app.ledger_id`; the table owner (migrations, seeding) is not subject to it. The role itself and its
+// grants are created by hand-authored rawSql in the access_control migration.
+
+policy_all ledger_isolation {
+  target    = Ledger
+  roles     = [ohmygold_app]
+  using     = sql`id::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`id::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all ledger_member_isolation {
+  target    = LedgerMember
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all account_isolation {
+  target    = Account
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all exchange_rate_isolation {
+  target    = ExchangeRate
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all operation_isolation {
+  target    = Operation
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all journal_entry_isolation {
+  target    = JournalEntry
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all posting_isolation {
+  target    = Posting
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all lot_isolation {
+  target    = Lot
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all lot_consumption_isolation {
+  target    = LotConsumption
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all balance_assertion_isolation {
+  target    = BalanceAssertion
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all audit_log_isolation {
+  target    = AuditLog
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all import_record_isolation {
+  target    = ImportRecord
+  roles     = [ohmygold_app]
+  using     = sql`"resultingLedgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"resultingLedgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all currency_isolation {
+  target    = Currency
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId" IS NULL OR "ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+// Discovery before a ledger is chosen: app.user_id (the Clerk user id) exposes only that user's memberships and ledgers.
+policy_select own_membership {
+  target = LedgerMember
+  roles  = [ohmygold_app]
+  using  = sql`"userId" = current_setting('app.user_id', true)`
+}
+
+policy_select member_ledgers {
+  target = Ledger
+  roles  = [ohmygold_app]
+  using  = sql`EXISTS (SELECT 1 FROM public.ledger_member m WHERE m."ledgerId" = ledger.id AND m."userId" = current_setting('app.user_id', true))`
+}

@@ -3,11 +3,11 @@ import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lo
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planConversion } from "@/server/domain/rules/conversion";
-import { InsufficientBalanceError, InvalidOperationError, type PlannedEntry } from "@/server/domain/rules/types";
-import { ARS, USD, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
+import { InvalidOperationError, type PlannedEntry } from "@/server/domain/rules/types";
+import { ARS, USD, USDC, at, makeContext, makeLot } from "@/server/domain/testing/fixtures";
 
 const lotA = (): Lot =>
-  newLot({ id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
+  newLot({ accountId: "bank-usdc", id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
 
 const show = (postings: { accountId: string; amount: { toString(): string }; functionalAmount: { toString(): string } }[]) =>
   postings.map((p) => [p.accountId, p.amount.toString(), p.functionalAmount.toString()]);
@@ -159,7 +159,41 @@ describe("planConversion", () => {
   });
 
   it("rejects converting more than the source account holds", () => {
-    const { ctx } = makeContext({ lots: [lotA()], balances: { "bank-usdc": "500" } });
-    expect(() => planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS) })).toThrow(InsufficientBalanceError);
+    const lots = [makeLot({ id: "W", accountId: "wallet-usdc-2", qty: "1000", cost: "1200000.00", when: "2026-01-01T00:00:00Z" })];
+    const { ctx } = makeContext({ lots });
+    expect(() => planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS) })).toThrow(InsufficientLotsError);
+  });
+});
+
+describe("planConversion per-account lots", () => {
+  it("creates the new lot in the receiving account", () => {
+    const { ctx } = makeContext({ lots: [lotA()] });
+    const entry = planConversion(ctx, {
+      fromAccountId: "bank-usdc",
+      toAccountId: "bank-ars",
+      from: Money.of("10", USDC),
+      to: Money.of("12000.00", ARS),
+    });
+    expect(entry.lotsCreated).toEqual([]);
+    const usd = planConversion(makeContext({ lots: [lotA()], rates: { "USDC/ARS": "1200" } }).ctx, {
+      fromAccountId: "bank-usdc",
+      toAccountId: "bank-usd",
+      from: Money.of("10", USDC),
+      to: Money.of("9.60", USD),
+      executedFunctional: Money.of("12000.00", ARS),
+    });
+    expect(usd.lotsCreated.map((l) => l.accountId)).toEqual(["bank-usd"]);
+  });
+
+  it("does not consume the lots of another account holding the same currency", () => {
+    const lots = [makeLot({ id: "W", accountId: "wallet-usdc-2", qty: "500", cost: "500000.00", when: "2025-01-01T00:00:00Z" }), lotA()];
+    const { ctx } = makeContext({ lots });
+    const entry = planConversion(ctx, {
+      fromAccountId: "bank-usdc",
+      toAccountId: "bank-ars",
+      from: Money.of("10", USDC),
+      to: Money.of("12000.00", ARS),
+    });
+    expect(entry.consumptions.map((c) => c.lotId)).toEqual(["A"]);
   });
 });

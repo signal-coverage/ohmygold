@@ -1,6 +1,6 @@
 import type { Account, PostedEntry } from "@/server/domain/ledger/types";
-import type { Lot } from "@/server/domain/lots/lots";
-import { type Decimal, d } from "@/server/domain/money/decimal";
+import { type Lot, newLot } from "@/server/domain/lots/lots";
+import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import { RateNotFoundError, type RateSnapshot } from "@/server/domain/rates/rates";
 import type { PlannedEntry, PostingContext } from "@/server/domain/rules/types";
@@ -22,6 +22,7 @@ function account(id: string, kind: Account["kind"], currency?: string, isSystem 
 export function makeAccounts(): Map<string, Account> {
   const list: Account[] = [
     account("bank-ars", "ASSET", "ARS"),
+    account("wallet-ars", "ASSET", "ARS"),
     account("bank-usdc", "ASSET", "USDC"),
     account("bank-usd", "ASSET", "USD"),
     account("wallet-usdc-2", "ASSET", "USDC"),
@@ -42,11 +43,19 @@ export function makeAccounts(): Map<string, Account> {
   return new Map(list.map((a) => [a.id, a]));
 }
 
+/** A lot held by `accountId`; its currency is the account's currency. `cost` is the whole functional cost. */
+export function makeLot(o: { id: string; accountId: string; qty: string; cost: string; when: string; currency?: string }): Lot {
+  const account = makeAccounts().get(o.accountId);
+  const currency = o.currency ?? account?.currency;
+  if (!currency) throw new Error(`makeLot: account ${o.accountId} has no currency`);
+  return newLot({ id: o.id, accountId: o.accountId, currency, acquiredAt: at(o.when), qty: d(o.qty), costFunctional: d(o.cost), sourcePostingRef: "p" });
+}
+
 /**
  * A PostingContext for tests. `rates` maps "BASE/QUOTE" to a rate string; every lookup is recorded in
  * `rateCalls` so tests can assert that no rate was needed.
  */
-export function makeContext(opts: { rates?: Record<string, string>; lots?: readonly Lot[]; effectiveAt?: Date; idPrefix?: string; balances?: Record<string, string> } = {}): {
+export function makeContext(opts: { rates?: Record<string, string>; lots?: readonly Lot[]; effectiveAt?: Date; idPrefix?: string } = {}): {
   ctx: PostingContext;
   rateCalls: string[];
 } {
@@ -56,22 +65,10 @@ export function makeContext(opts: { rates?: Record<string, string>; lots?: reado
   let counter = 0;
   const accounts = makeAccounts();
   const lots = opts.lots ?? [];
-  // Native balances: explicit when given (missing = 0); otherwise every non-functional asset account holds all the lots.
-  const balances = new Map<string, Decimal>();
-  if (opts.balances) {
-    for (const [id, value] of Object.entries(opts.balances)) balances.set(id, d(value));
-  } else {
-    for (const account of accounts.values()) {
-      if (account.kind !== "ASSET" || account.isSystem || !account.currency || account.currency === ARS.code) continue;
-      const held = lots.filter((l) => l.currency === account.currency && !l.voided).reduce((sum, l) => sum.plus(l.qtyRemaining), d("0"));
-      balances.set(account.id, held);
-    }
-  }
   const ctx: PostingContext = {
     functional: ARS,
     currencies: new Map([ARS, USD, USDC, BTC].map((c) => [c.code, c])),
     accounts,
-    balances,
     system: {
       openingBalances: "sys-opening",
       realizedFxGain: "sys-fx-gain",

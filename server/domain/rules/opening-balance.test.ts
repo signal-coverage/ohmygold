@@ -89,3 +89,15 @@ describe("planOpeningBalance", () => {
     expect(() => planOpeningBalance(ctx, { accountId: "income-salary", amount: Money.of("5", ARS) })).toThrow(InvalidOperationError);
   });
 });
+
+describe("planOpeningBalance lots", () => {
+  it("creates the lot in the opened account", () => {
+    const { ctx } = makeContext();
+    const entry = planOpeningBalance(ctx, {
+      accountId: "wallet-usdc-2",
+      amount: Money.of("10", USDC),
+      cost: { kind: "EXPLICIT", functional: Money.of("12000.00", ARS) },
+    });
+    expect(entry.lotsCreated.map((l) => l.accountId)).toEqual(["wallet-usdc-2"]);
+  });
+});

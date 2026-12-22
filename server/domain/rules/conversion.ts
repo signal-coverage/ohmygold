@@ -6,7 +6,7 @@ import type { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
 import { disposeAtCost } from "@/server/domain/rules/disposal";
 import {
-  assertCanSpend,
+  consumptionsFor,
   exactPosting,
   finishEntry,
   impliedRate,
@@ -15,6 +15,7 @@ import {
   spotRates,
 } from "@/server/domain/rules/helpers";
 import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
+import type { LotConsumption } from "@/server/domain/lots/lots";
 
 /**
  * Conversion between two currencies (R1, R20, spec section 8). With V the executed functional value and C the
@@ -59,7 +60,7 @@ export function planConversion(
   if (disposal.fxPosting) postings.push(disposal.fxPosting);
 
   let lots = disposal.lots;
-  const consumptions = [...disposal.consumptions];
+  let feeDisposal: ReturnType<typeof disposeAtCost> | undefined;
   if (p.fee) {
     requireAccount(ctx, p.fee.expenseAccountId, ["EXPENSE"]);
     requirePositive(p.fee.amount, "Fee amount");
@@ -69,20 +70,23 @@ export function planConversion(
         ? identityRate(ctx.effectiveAt)
         : impliedRate(executed, p.from.amount, ctx.effectiveAt, "EXECUTED");
     const expense = valuePosting({ accountId: p.fee.expenseAccountId, amount: p.fee.amount, functional: ctx.functional, rate: feeRate });
-    const feeDisposal = disposeAtCost(ctx, lots, from.id, p.fee.amount, expense.functionalAmount);
+    feeDisposal = disposeAtCost(ctx, lots, from.id, p.fee.amount, expense.functionalAmount);
     postings.push(expense, feeDisposal.creditPosting);
     if (feeDisposal.fxPosting) postings.push(feeDisposal.fxPosting);
-    consumptions.push(...feeDisposal.consumptions);
     lots = feeDisposal.lots;
   }
+  const consumptions: LotConsumption[] = [
+    ...consumptionsFor(postings, disposal.creditPosting, disposal.consumptions),
+    ...(feeDisposal ? consumptionsFor(postings, feeDisposal.creditPosting, feeDisposal.consumptions) : []),
+  ];
 
-  assertCanSpend(ctx, from.id, p.fee ? p.from.plus(p.fee.amount) : p.from);
   const lotsCreated =
     toCurrency.code === functionalCode
       ? []
       : [
           newLot({
             id: ctx.newId(),
+            accountId: to.id,
             currency: toCurrency.code,
             acquiredAt: ctx.effectiveAt,
             qty: p.to.amount,

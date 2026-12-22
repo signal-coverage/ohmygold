@@ -88,3 +88,14 @@ describe("planIncome", () => {
     ).toThrow(InvalidOperationError);
   });
 });
+
+describe("planIncome lots", () => {
+  it("creates the lot in the receiving account", () => {
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" } });
+    const entry = planIncome(ctx, {
+      assetAccountId: "wallet-usdc-2",
+      incomeLines: [{ accountId: "income-salary", amount: Money.of("10", USDC) }],
+    });
+    expect(entry.lotsCreated.map((l) => l.accountId)).toEqual(["wallet-usdc-2"]);
+  });
+});

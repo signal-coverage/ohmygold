@@ -1,5 +1,5 @@
 import type { PlannedPosting } from "@/server/domain/ledger/types";
-import { type Lot, type LotConsumption, consumeFifo } from "@/server/domain/lots/lots";
+import { type Lot, type LotTake, consumeFifo } from "@/server/domain/lots/lots";
 import { type Decimal } from "@/server/domain/money/decimal";
 import type { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
@@ -11,7 +11,8 @@ export interface Disposal {
   creditPosting: PlannedPosting;
   /** Realized FX against the spot value; absent when cost equals spot. */
   fxPosting?: PlannedPosting;
-  consumptions: LotConsumption[];
+  /** Not yet tied to a posting: the caller knows where `creditPosting` lands in the entry (see `consumptionsFor`). */
+  consumptions: LotTake[];
   lots: Lot[];
 }
 
@@ -35,7 +36,7 @@ export function disposeAtCost(
     };
   }
 
-  const fifo = consumeFifo(lots, currency.code, qty.amount, ctx.functional, ctx.effectiveAt);
+  const fifo = consumeFifo(lots, assetAccountId, currency.code, qty.amount, ctx.functional, ctx.effectiveAt);
   const creditPosting = exactPosting(
     assetAccountId,
     currency,

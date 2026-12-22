@@ -59,6 +59,7 @@ export function planIncome(
       : [
           newLot({
             id: ctx.newId(),
+            accountId: asset.id,
             currency: assetCurrency.code,
             acquiredAt: ctx.effectiveAt,
             qty: net,

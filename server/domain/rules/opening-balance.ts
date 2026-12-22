@@ -50,6 +50,7 @@ export function planOpeningBalance(
     ? [
         newLot({
           id: ctx.newId(),
+          accountId: account.id,
           currency: currency.code,
           acquiredAt: ctx.effectiveAt,
           qty,
