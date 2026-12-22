@@ -291,6 +291,13 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "systemKey": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -450,6 +457,9 @@
                 },
                 "subtype": {
                   "column": "subtype"
+                },
+                "systemKey": {
+                  "column": "systemKey"
                 }
               },
               "namespaceId": "public",
@@ -1539,6 +1549,13 @@
                   "kind": "scalar"
                 }
               },
+              "defaultRateSource": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "functionalCurrencyId": {
                 "nullable": false,
                 "type": {
@@ -1571,6 +1588,13 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "rateMaxAgeDays": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               },
@@ -1808,6 +1832,9 @@
                 "createdBy": {
                   "column": "createdBy"
                 },
+                "defaultRateSource": {
+                  "column": "defaultRateSource"
+                },
                 "functionalCurrencyId": {
                   "column": "functionalCurrencyId"
                 },
@@ -1822,6 +1849,9 @@
                 },
                 "name": {
                   "column": "name"
+                },
+                "rateMaxAgeDays": {
+                  "column": "rateMaxAgeDays"
                 },
                 "sourceExportCode": {
                   "column": "sourceExportCode"
@@ -2760,6 +2790,13 @@
                   "kind": "scalar"
                 }
               },
+              "position": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "rate": {
                 "nullable": false,
                 "type": {
@@ -2959,6 +2996,9 @@
                 },
                 "ledgerId": {
                   "column": "ledgerId"
+                },
+                "position": {
+                  "column": "position"
                 },
                 "rate": {
                   "column": "rate"
@@ -3287,6 +3327,11 @@
                   "expression": "\"status\" IN ('OPEN', 'CLOSED')",
                   "name": "account_status_check_32214e16",
                   "prefix": "account_status_check"
+                },
+                {
+                  "expression": "\"isSystem\" = (\"systemKey\" IS NOT NULL)",
+                  "name": "account_system_key_matches_flag_4cd80fd8",
+                  "prefix": "account_system_key_matches_flag"
                 }
               ],
               "columns": {
@@ -3376,6 +3421,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "systemKey": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 }
               },
               "foreignKeys": [
@@ -3467,6 +3517,16 @@
                   "name": "account_ledgerId_parentId_idx_985f2ded",
                   "prefix": "account_ledgerId_parentId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "ledgerId",
+                    "systemKey"
+                  ],
+                  "name": "account_system_key_key_9b3ffa36",
+                  "prefix": "account_system_key_key",
+                  "unique": true,
+                  "where": "\"systemKey\" IS NOT NULL"
                 }
               ],
               "primaryKey": {
@@ -4198,6 +4258,11 @@
                   "prefix": "journal_entry_kind_check"
                 },
                 {
+                  "expression": "(\"kind\" = 'REVERSAL') = (\"reversesEntryId\" IS NOT NULL)",
+                  "name": "journal_entry_reversal_shape_8d3f30cd",
+                  "prefix": "journal_entry_reversal_shape"
+                },
+                {
                   "expression": "\"seq\" > 0",
                   "name": "journal_entry_seq_positive_275e0eeb",
                   "prefix": "journal_entry_seq_positive"
@@ -4370,6 +4435,15 @@
                   "name": "journal_entry_ledgerId_reversesEntryId_idx_f4360596",
                   "prefix": "journal_entry_ledgerId_reversesEntryId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "reversesEntryId"
+                  ],
+                  "name": "journal_entry_reverses_key_b0a87a85",
+                  "prefix": "journal_entry_reverses_key",
+                  "unique": true,
+                  "where": "\"reversesEntryId\" IS NOT NULL"
                 }
               ],
               "primaryKey": {
@@ -4395,6 +4469,16 @@
             "ledger": {
               "checks": [
                 {
+                  "expression": "btrim(\"defaultRateSource\") <> ''",
+                  "name": "ledger_default_rate_source_present_c10ce0d7",
+                  "prefix": "ledger_default_rate_source_present"
+                },
+                {
+                  "expression": "\"rateMaxAgeDays\" > 0",
+                  "name": "ledger_rate_max_age_positive_1bf3bed8",
+                  "prefix": "ledger_rate_max_age_positive"
+                },
+                {
                   "expression": "\"status\" IN ('ACTIVE', 'ARCHIVED')",
                   "name": "ledger_status_check_aef30f3b",
                   "prefix": "ledger_status_check"
@@ -4416,6 +4500,15 @@
                 "createdBy": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
+                  "nullable": false
+                },
+                "defaultRateSource": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "MANUAL"
+                  },
                   "nullable": false
                 },
                 "functionalCurrencyId": {
@@ -4445,6 +4538,15 @@
                 "name": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
+                  "nullable": false
+                },
+                "rateMaxAgeDays": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 7
+                  },
                   "nullable": false
                 },
                 "sourceExportCode": {
@@ -5117,6 +5219,11 @@
             "operation": {
               "checks": [
                 {
+                  "expression": "\"reversesOperationId\" IS DISTINCT FROM \"id\" AND \"supersedesOperationId\" IS DISTINCT FROM \"id\"",
+                  "name": "operation_not_self_referencing_84ecd6b5",
+                  "prefix": "operation_not_self_referencing"
+                },
+                {
                   "expression": "btrim(\"type\") <> ''",
                   "name": "operation_type_present_a77613ea",
                   "prefix": "operation_type_present"
@@ -5370,6 +5477,16 @@
             "posting": {
               "checks": [
                 {
+                  "expression": "\"amount\" <> 0",
+                  "name": "posting_amount_non_zero_58721313",
+                  "prefix": "posting_amount_non_zero"
+                },
+                {
+                  "expression": "\"position\" >= 0",
+                  "name": "posting_position_non_negative_f43e8efc",
+                  "prefix": "posting_position_non_negative"
+                },
+                {
                   "expression": "\"rateOrigin\" IN ('TABLE', 'USER_OVERRIDE', 'DERIVED')",
                   "name": "posting_rateOrigin_check_61f1fd1a",
                   "prefix": "posting_rateOrigin_check"
@@ -5439,6 +5556,11 @@
                 "ledgerId": {
                   "codecId": "pg/uuid@1",
                   "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "position": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
                   "nullable": false
                 },
                 "rate": {
@@ -5641,6 +5763,12 @@
               "uniques": [
                 {
                   "columns": [
+                    "entryId",
+                    "position"
+                  ]
+                },
+                {
+                  "columns": [
                     "ledgerId",
                     "id"
                   ]
@@ -5717,7 +5845,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7861b8859db96f2853c3b62187b1b348fc63ab3c6210d59c59d2b7017ff5fbd6"
+    "storageHash": "5fe8709817d19f99642fb0b488a2a536775449efc9dbd112d7c192b58185ae28"
   },
   "execution": {
     "executionHash": "90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d",

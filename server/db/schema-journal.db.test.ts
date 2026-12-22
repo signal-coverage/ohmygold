@@ -65,8 +65,8 @@ describe("journal, lots, assertions and audit schema", () => {
     await expectSqlError(
       inNewEntry(a, (c, entryId) =>
         c.query(
-          `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateId", "rateEffectiveAt", "rateOrigin", "createdBy")
-           VALUES ($1, $2, $3, $4, $5, 1, 1, 1, 'table', $6, now(), 'TABLE', 'test')`,
+          `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateId", "rateEffectiveAt", "rateOrigin", "createdBy", position)
+           VALUES ($1, $2, $3, $4, $5, 1, 1, 1, 'table', $6, now(), 'TABLE', 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
           [newId(), a.ledgerId, entryId, a.accountA, a.currencyId, rateOfB],
         ),
       ),

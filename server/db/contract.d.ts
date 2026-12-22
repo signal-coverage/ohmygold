@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'7861b8859db96f2853c3b62187b1b348fc63ab3c6210d59c59d2b7017ff5fbd6'>;
+  StorageHashBase<'5fe8709817d19f99642fb0b488a2a536775449efc9dbd112d7c192b58185ae28'>;
 export type ExecutionHash =
   ExecutionHashBase<'90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d'>;
 export type ProfileHash =
@@ -425,6 +425,7 @@ export namespace Models {
     parentId: FieldOutputTypes['public']['Account']['parentId'];
     status: FieldOutputTypes['public']['Account']['status'];
     subtype: FieldOutputTypes['public']['Account']['subtype'];
+    systemKey: FieldOutputTypes['public']['Account']['systemKey'];
     assertions: public_BalanceAssertion[];
     children: public_Account[];
     currency: public_Currency | null;
@@ -544,11 +545,13 @@ export namespace Models {
   export type public_Ledger = {
     createdAt: FieldOutputTypes['public']['Ledger']['createdAt'];
     createdBy: FieldOutputTypes['public']['Ledger']['createdBy'];
+    defaultRateSource: FieldOutputTypes['public']['Ledger']['defaultRateSource'];
     functionalCurrencyId: FieldOutputTypes['public']['Ledger']['functionalCurrencyId'];
     id: FieldOutputTypes['public']['Ledger']['id'];
     lastSeq: FieldOutputTypes['public']['Ledger']['lastSeq'];
     lockedThrough: FieldOutputTypes['public']['Ledger']['lockedThrough'];
     name: FieldOutputTypes['public']['Ledger']['name'];
+    rateMaxAgeDays: FieldOutputTypes['public']['Ledger']['rateMaxAgeDays'];
     sourceExportCode: FieldOutputTypes['public']['Ledger']['sourceExportCode'];
     status: FieldOutputTypes['public']['Ledger']['status'];
     timezone: FieldOutputTypes['public']['Ledger']['timezone'];
@@ -666,6 +669,7 @@ export namespace Models {
     functionalAmount: FieldOutputTypes['public']['Posting']['functionalAmount'];
     id: FieldOutputTypes['public']['Posting']['id'];
     ledgerId: FieldOutputTypes['public']['Posting']['ledgerId'];
+    position: FieldOutputTypes['public']['Posting']['position'];
     rate: FieldOutputTypes['public']['Posting']['rate'];
     rateEffectiveAt: FieldOutputTypes['public']['Posting']['rateEffectiveAt'];
     rateId: FieldOutputTypes['public']['Posting']['rateId'];
@@ -803,6 +807,12 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly systemKey: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [{ readonly columns: readonly ['ledgerId', 'id'] }];
@@ -824,6 +834,13 @@ type ContractBase = Omit<
                   readonly prefix: 'account_ledgerId_parentId_idx';
                   readonly columns: readonly ['ledgerId', 'parentId'];
                   readonly unique: false;
+                },
+                {
+                  readonly name: 'account_system_key_key_9b3ffa36';
+                  readonly prefix: 'account_system_key_key';
+                  readonly columns: readonly ['ledgerId', 'systemKey'];
+                  readonly where: '"systemKey" IS NOT NULL';
+                  readonly unique: true;
                 },
               ];
               foreignKeys: readonly [
@@ -1477,6 +1494,13 @@ type ContractBase = Omit<
                   readonly columns: readonly ['ledgerId', 'reversesEntryId'];
                   readonly unique: false;
                 },
+                {
+                  readonly name: 'journal_entry_reverses_key_b0a87a85';
+                  readonly prefix: 'journal_entry_reverses_key';
+                  readonly columns: readonly ['reversesEntryId'];
+                  readonly where: '"reversesEntryId" IS NOT NULL';
+                  readonly unique: true;
+                },
               ];
               foreignKeys: readonly [
                 {
@@ -1533,6 +1557,16 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly defaultRateSource: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'MANUAL'>;
+                  };
+                  readonly many: false;
+                };
                 readonly functionalCurrencyId: {
                   readonly dataType: 'pg/uuid';
                   readonly codecId: 'pg/uuid@1';
@@ -1565,6 +1599,16 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly rateMaxAgeDays: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 7>;
+                  };
                   readonly many: false;
                 };
                 readonly sourceExportCode: {
@@ -2270,6 +2314,12 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly position: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
                 readonly rate: {
                   readonly dataType: 'pg/numeric';
                   readonly codecId: 'pg/numeric@1';
@@ -2304,7 +2354,10 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['ledgerId', 'id'] }];
+              uniques: readonly [
+                { readonly columns: readonly ['entryId', 'position'] },
+                { readonly columns: readonly ['ledgerId', 'id'] },
+              ];
               indexes: readonly [
                 {
                   readonly name: 'posting_currencyId_idx_807c74e9';
@@ -2535,6 +2588,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly systemKey: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
             };
             readonly relations: {
               readonly assertions: {
@@ -2631,6 +2688,7 @@ type ContractBase = Omit<
                 readonly parentId: { readonly column: 'parentId' };
                 readonly status: { readonly column: 'status' };
                 readonly subtype: { readonly column: 'subtype' };
+                readonly systemKey: { readonly column: 'systemKey' };
               };
             };
           };
@@ -3314,6 +3372,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly defaultRateSource: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly functionalCurrencyId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
@@ -3333,6 +3395,10 @@ type ContractBase = Omit<
               readonly name: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly rateMaxAgeDays: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly sourceExportCode: {
                 readonly nullable: true;
@@ -3496,11 +3562,13 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly createdBy: { readonly column: 'createdBy' };
+                readonly defaultRateSource: { readonly column: 'defaultRateSource' };
                 readonly functionalCurrencyId: { readonly column: 'functionalCurrencyId' };
                 readonly id: { readonly column: 'id' };
                 readonly lastSeq: { readonly column: 'lastSeq' };
                 readonly lockedThrough: { readonly column: 'lockedThrough' };
                 readonly name: { readonly column: 'name' };
+                readonly rateMaxAgeDays: { readonly column: 'rateMaxAgeDays' };
                 readonly sourceExportCode: { readonly column: 'sourceExportCode' };
                 readonly status: { readonly column: 'status' };
                 readonly timezone: { readonly column: 'timezone' };
@@ -4085,6 +4153,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
+              readonly position: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly rate: {
                 readonly nullable: false;
                 readonly type: {
@@ -4208,6 +4280,7 @@ type ContractBase = Omit<
                 readonly functionalAmount: { readonly column: 'functionalAmount' };
                 readonly id: { readonly column: 'id' };
                 readonly ledgerId: { readonly column: 'ledgerId' };
+                readonly position: { readonly column: 'position' };
                 readonly rate: { readonly column: 'rate' };
                 readonly rateEffectiveAt: { readonly column: 'rateEffectiveAt' };
                 readonly rateId: { readonly column: 'rateId' };

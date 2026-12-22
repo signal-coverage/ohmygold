@@ -226,8 +226,8 @@ describe("the application role can run the real write path", () => {
     );
     for (const [index, amount] of amounts.entries()) {
       await c.query(
-        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy")
-         VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'app')`,
+        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
+         VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'app', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
         [newId(), tenantA.ledgerId, entryId, index % 2 === 0 ? tenantA.accountA : tenantA.accountB, tenantA.currencyId, amount],
       );
     }

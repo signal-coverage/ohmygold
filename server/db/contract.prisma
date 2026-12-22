@@ -68,6 +68,8 @@ model Ledger {
   status               LedgerStatus @default(ACTIVE)
   sourceExportCode     String?
   lastSeq              BigInt(storage: numeric) @default(0)
+  defaultRateSource    String       @default("MANUAL")
+  rateMaxAgeDays       Int          @default(7)
   createdAt            DateTime     @default(now())
   createdBy            String
 
@@ -85,6 +87,8 @@ model Ledger {
   auditLogs          AuditLog[]
   importRecords      ImportRecord[]
 
+  @@check(expression: sql`"rateMaxAgeDays" > 0`, name: "ledger_rate_max_age_positive")
+  @@check(expression: sql`btrim("defaultRateSource") <> ''`, name: "ledger_default_rate_source_present")
   @@rls
   @@map("ledger")
 }
@@ -170,6 +174,7 @@ model Account {
   currencyId Uuid?
   subtype    String
   isSystem   Boolean       @default(false)
+  systemKey  String?
   status     AccountStatus @default(OPEN)
   openedAt   Date
   createdAt  DateTime      @default(now())
@@ -186,6 +191,8 @@ model Account {
   @@unique([ledgerId, id])
   @@check(expression: sql`"kind" NOT IN ('ASSET', 'LIABILITY') OR "currencyId" IS NOT NULL`, name: "account_currency_required")
   @@check(expression: sql`"parentId" IS NULL OR "parentId" <> "id"`, name: "account_not_own_parent")
+  @@check(expression: sql`"isSystem" = ("systemKey" IS NOT NULL)`, name: "account_system_key_matches_flag")
+  @@index([ledgerId, systemKey], unique: true, where: sql`"systemKey" IS NOT NULL`, name: "account_system_key_key")
   @@rls
   @@map("account")
 }
@@ -222,6 +229,7 @@ model Operation {
   @@index([reversesOperationId], unique: true, where: sql`"reversesOperationId" IS NOT NULL`, name: "operation_reverses_key")
   @@index([ledgerId, externalRef], unique: true, where: sql`"externalRef" IS NOT NULL`, name: "operation_external_ref_key")
   @@check(expression: sql`btrim("type") <> ''`, name: "operation_type_present")
+  @@check(expression: sql`"reversesOperationId" IS DISTINCT FROM "id" AND "supersedesOperationId" IS DISTINCT FROM "id"`, name: "operation_not_self_referencing")
   @@rls
   @@map("operation")
 }
@@ -247,6 +255,8 @@ model JournalEntry {
   @@unique([ledgerId, id])
   @@unique([ledgerId, seq])
   @@check(expression: sql`"seq" > 0`, name: "journal_entry_seq_positive")
+  @@check(expression: sql`("kind" = 'REVERSAL') = ("reversesEntryId" IS NOT NULL)`, name: "journal_entry_reversal_shape")
+  @@index([reversesEntryId], unique: true, where: sql`"reversesEntryId" IS NOT NULL`, name: "journal_entry_reverses_key")
   @@rls
   @@map("journal_entry")
 }
@@ -264,6 +274,7 @@ model Posting {
   rateId           Uuid?
   rateEffectiveAt  DateTime
   rateOrigin       RateOrigin
+  position         Int
   createdAt        DateTime              @default(now())
   createdBy        String
 
@@ -277,6 +288,9 @@ model Posting {
 
   @@unique([ledgerId, id])
   @@check(expression: sql`"rate" > 0`, name: "posting_rate_positive")
+  @@check(expression: sql`"position" >= 0`, name: "posting_position_non_negative")
+  @@check(expression: sql`"amount" <> 0`, name: "posting_amount_non_zero")
+  @@unique([entryId, position])
   @@rls
   @@map("posting")
 }
