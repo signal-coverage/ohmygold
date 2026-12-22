@@ -12,6 +12,9 @@ export const SYSTEM_KEYS = {
   interestIncome: "INTEREST_INCOME",
 } as const;
 
+/** System accounts accept any date: a backdated entry must never be refused because the account is "too new". */
+export const SYSTEM_ACCOUNT_OPENED_AT = "1900-01-01";
+
 const FX_CLEARING_PREFIX = "FX_CLEARING:";
 
 export function fxClearingKey(currencyCode: string): string {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
+import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
 import type { Actor, LedgerScope, NewEntry, NewOperation, UnitOfWork } from "@/server/application/ports";
 import { d, identityRate, type Currency, type DecimalInput } from "@/server/domain";
 import { ARS } from "@/server/domain/testing/fixtures";
@@ -27,7 +27,7 @@ export async function seedLedgerVia(unitOfWork: UnitOfWork, actor: Actor = OWNER
     await tx.ledgers.create({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", timezone: SEED_TIMEZONE });
     await tx.members.add(actor.userId, "OWNER");
     for (const spec of SYSTEM_ACCOUNT_SPECS) {
-      await tx.accounts.create({ id: randomUUID(), kind: spec.kind, name: spec.name, subtype: spec.subtype, systemKey: spec.key, openedAt: "2026-01-01" });
+      await tx.accounts.create({ id: randomUUID(), kind: spec.kind, name: spec.name, subtype: spec.subtype, systemKey: spec.key, openedAt: SYSTEM_ACCOUNT_OPENED_AT });
     }
     const plain = [
       { kind: "ASSET", name: SEEDED.cashArs, subtype: "CASH", currency: "ARS" },
