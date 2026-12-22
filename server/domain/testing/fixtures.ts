@@ -1,5 +1,9 @@
 import type { Account } from "@/server/domain/ledger/types";
+import type { Lot } from "@/server/domain/lots/lots";
+import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
+import { RateNotFoundError, type RateSnapshot } from "@/server/domain/rates/rates";
+import type { PostingContext } from "@/server/domain/rules/types";
 
 export const ARS: Currency = { code: "ARS", kind: "FIAT", scale: 2 };
 export const USD: Currency = { code: "USD", kind: "FIAT", scale: 2 };
@@ -21,6 +25,7 @@ export function makeAccounts(): Map<string, Account> {
     account("bank-usdc", "ASSET", "USDC"),
     account("bank-usd", "ASSET", "USD"),
     account("wallet-usdc-2", "ASSET", "USDC"),
+    account("card-ars", "LIABILITY", "ARS"),
     account("income-salary", "INCOME"),
     account("expense-food", "EXPENSE"),
     account("expense-fees", "EXPENSE"),
@@ -35,4 +40,46 @@ export function makeAccounts(): Map<string, Account> {
     account("sys-fxclr-ars", "ASSET", "ARS", true),
   ];
   return new Map(list.map((a) => [a.id, a]));
+}
+
+/**
+ * A PostingContext for tests. `rates` maps "BASE/QUOTE" to a rate string; every lookup is recorded in
+ * `rateCalls` so tests can assert that no rate was needed.
+ */
+export function makeContext(opts: { rates?: Record<string, string>; lots?: readonly Lot[]; effectiveAt?: Date } = {}): {
+  ctx: PostingContext;
+  rateCalls: string[];
+} {
+  const rates = opts.rates ?? { "USDC/ARS": "1200", "USD/ARS": "1250" };
+  const effectiveAt = opts.effectiveAt ?? at("2026-03-10T12:00:00Z");
+  const rateCalls: string[] = [];
+  let counter = 0;
+  const ctx: PostingContext = {
+    functional: ARS,
+    currencies: new Map([ARS, USD, USDC, BTC].map((c) => [c.code, c])),
+    accounts: makeAccounts(),
+    system: {
+      openingBalances: "sys-opening",
+      realizedFxGain: "sys-fx-gain",
+      realizedFxLoss: "sys-fx-loss",
+      rounding: "sys-rounding",
+      unreconciledDifference: "sys-unreconciled",
+      fees: "expense-fees",
+      fxClearing: (code) => `sys-fxclr-${code.toLowerCase()}`,
+    },
+    lots: opts.lots ?? [],
+    effectiveAt,
+    newId: () => `id-${++counter}`,
+    resolveRate: ({ base, quote }) => {
+      const key = `${base}/${quote}`;
+      rateCalls.push(key);
+      const rate = rates[key];
+      if (rate === undefined) {
+        throw new RateNotFoundError({ base, quote, at: effectiveAt, source: "TEST", maxAgeMs: 0 });
+      }
+      const snapshot: RateSnapshot = { rate: d(rate), source: "TEST", rateId: `rate-${key}`, effectiveAt, origin: "TABLE" };
+      return snapshot;
+    },
+  };
+  return { ctx, rateCalls };
 }
