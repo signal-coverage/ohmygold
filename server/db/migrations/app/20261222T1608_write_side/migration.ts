@@ -25,6 +25,97 @@ const hardening = [
   hardeningStep('grant.ledger.rate_settings', 'Let the application role change the rate settings', 'ledger', [
     ['grant', 'GRANT UPDATE ("defaultRateSource", "rateMaxAgeDays") ON public.ledger TO ohmygold_app'],
   ]),
+  // Seq allocation protocol (the application bumps ledger.lastSeq first, then inserts the entry with that value): the
+  // database makes the counter gap-free and monotonic, and ties every entry to it.
+  hardeningStep('trigger.journal_entry.journal_entry_seq', 'Tie journal_entry.seq to the ledger counter', 'journal_entry', [
+    ['create the validator', `CREATE OR REPLACE FUNCTION public.ledger_validate_entry_seq() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+DECLARE
+  current_seq numeric;
+BEGIN
+  SELECT "lastSeq" INTO current_seq FROM public.ledger WHERE id = NEW."ledgerId";
+  IF FOUND AND NEW.seq <> current_seq THEN
+    RAISE EXCEPTION 'journal_entry.seq must equal the ledger counter (%), got %', current_seq, NEW.seq USING ERRCODE = 'check_violation', TABLE = 'journal_entry';
+  END IF;
+  RETURN NEW;
+END
+$fn$`],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS journal_entry_seq ON public.journal_entry'],
+    ['create the trigger', 'CREATE TRIGGER journal_entry_seq BEFORE INSERT ON public.journal_entry FOR EACH ROW EXECUTE FUNCTION public.ledger_validate_entry_seq()'],
+  ]),
+  hardeningStep('function.ledger_guard_ledger.write_side', 'Guard the ledger counter and timezone', 'ledger', [
+    ['replace the ledger guard', `CREATE OR REPLACE FUNCTION public.ledger_guard_ledger() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+BEGIN
+  IF TG_OP = 'INSERT' AND NEW."lastSeq" <> 0 THEN
+    RAISE EXCEPTION 'a new ledger starts with lastSeq 0' USING ERRCODE = 'check_violation', TABLE = 'ledger';
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW."functionalCurrencyId" IS DISTINCT FROM OLD."functionalCurrencyId" THEN
+    RAISE EXCEPTION 'ledger functional currency is immutable' USING ERRCODE = 'check_violation', TABLE = 'ledger';
+  END IF;
+  IF TG_OP = 'INSERT' OR NEW.timezone IS DISTINCT FROM OLD.timezone THEN
+    PERFORM now() AT TIME ZONE NEW.timezone; -- raises invalid_parameter_value for an unknown zone
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.timezone IS DISTINCT FROM OLD.timezone
+     AND EXISTS (SELECT 1 FROM public.operation o WHERE o."ledgerId" = OLD.id) THEN
+    RAISE EXCEPTION 'ledger timezone cannot change once the ledger has operations' USING ERRCODE = 'check_violation', TABLE = 'ledger';
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW."lastSeq" NOT IN (OLD."lastSeq", OLD."lastSeq" + 1) THEN
+    RAISE EXCEPTION 'ledger.lastSeq moves forward by one at a time (% -> %)', OLD."lastSeq", NEW."lastSeq" USING ERRCODE = 'check_violation', TABLE = 'ledger';
+  END IF;
+  RETURN NEW;
+END
+$fn$`],
+  ]),
+  hardeningStep('trigger.journal_entry.journal_entry_not_empty', 'Reject entries without postings', 'journal_entry', [
+    ['create the check', `CREATE OR REPLACE FUNCTION public.ledger_check_entry_not_empty() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+BEGIN
+  IF (SELECT count(*) FROM public.posting p WHERE p."entryId" = NEW.id) < 2 THEN
+    RAISE EXCEPTION 'a journal entry needs at least two postings' USING ERRCODE = 'check_violation', TABLE = 'journal_entry';
+  END IF;
+  RETURN NULL;
+END
+$fn$`],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS journal_entry_not_empty ON public.journal_entry'],
+    ['create the trigger', 'CREATE CONSTRAINT TRIGGER journal_entry_not_empty AFTER INSERT ON public.journal_entry DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ledger_check_entry_not_empty()'],
+  ]),
+  hardeningStep('trigger.account.account_parent', 'Reject account parent cycles', 'account', [
+    ['create the guard', `CREATE OR REPLACE FUNCTION public.ledger_guard_account_parent() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+BEGIN
+  IF NEW."parentId" IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF EXISTS (
+    WITH RECURSIVE ancestors(id, "parentId") AS (
+      SELECT a.id, a."parentId" FROM public.account a WHERE a.id = NEW."parentId" AND a."ledgerId" = NEW."ledgerId"
+      UNION
+      SELECT p.id, p."parentId" FROM public.account p JOIN ancestors s ON p.id = s."parentId" AND p."ledgerId" = NEW."ledgerId"
+    )
+    SELECT 1 FROM ancestors WHERE id = NEW.id
+  ) THEN
+    RAISE EXCEPTION 'account parent cycle' USING ERRCODE = 'check_violation', TABLE = 'account';
+  END IF;
+  RETURN NEW;
+END
+$fn$`],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS account_parent ON public.account'],
+    ['create the trigger', 'CREATE TRIGGER account_parent BEFORE INSERT OR UPDATE OF "parentId" ON public.account FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_account_parent()'],
+  ]),
+  hardeningStep('trigger.currency.currency_code_scope', 'Keep ledger currency codes off the system catalog', 'currency', [
+    ['create the guard', `CREATE OR REPLACE FUNCTION public.ledger_guard_currency_code() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$
+BEGIN
+  IF NEW."ledgerId" IS NOT NULL AND EXISTS (SELECT 1 FROM public.currency c WHERE c."ledgerId" IS NULL AND c.code = NEW.code) THEN
+    RAISE EXCEPTION 'currency code % belongs to the system catalog', NEW.code USING ERRCODE = 'unique_violation', TABLE = 'currency';
+  END IF;
+  RETURN NEW;
+END
+$fn$`],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS currency_code_scope ON public.currency'],
+    ['create the trigger', 'CREATE TRIGGER currency_code_scope BEFORE INSERT ON public.currency FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_currency_code()'],
+  ]),
 ];
 
 export default class M extends Migration<Start, End> {

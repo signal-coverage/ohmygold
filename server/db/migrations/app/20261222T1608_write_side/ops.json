@@ -777,5 +777,142 @@
       }
     ],
     "postcheck": []
+  },
+  {
+    "id": "trigger.journal_entry.journal_entry_seq",
+    "label": "Tie journal_entry.seq to the ledger counter",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "journal_entry"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the validator",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_validate_entry_seq() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nDECLARE\n  current_seq numeric;\nBEGIN\n  SELECT \"lastSeq\" INTO current_seq FROM public.ledger WHERE id = NEW.\"ledgerId\";\n  IF FOUND AND NEW.seq <> current_seq THEN\n    RAISE EXCEPTION 'journal_entry.seq must equal the ledger counter (%), got %', current_seq, NEW.seq USING ERRCODE = 'check_violation', TABLE = 'journal_entry';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS journal_entry_seq ON public.journal_entry"
+      },
+      {
+        "description": "create the trigger",
+        "sql": "CREATE TRIGGER journal_entry_seq BEFORE INSERT ON public.journal_entry FOR EACH ROW EXECUTE FUNCTION public.ledger_validate_entry_seq()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_guard_ledger.write_side",
+    "label": "Guard the ledger counter and timezone",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "replace the ledger guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_ledger() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF TG_OP = 'INSERT' AND NEW.\"lastSeq\" <> 0 THEN\n    RAISE EXCEPTION 'a new ledger starts with lastSeq 0' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.\"functionalCurrencyId\" IS DISTINCT FROM OLD.\"functionalCurrencyId\" THEN\n    RAISE EXCEPTION 'ledger functional currency is immutable' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'INSERT' OR NEW.timezone IS DISTINCT FROM OLD.timezone THEN\n    PERFORM now() AT TIME ZONE NEW.timezone; -- raises invalid_parameter_value for an unknown zone\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.timezone IS DISTINCT FROM OLD.timezone\n     AND EXISTS (SELECT 1 FROM public.operation o WHERE o.\"ledgerId\" = OLD.id) THEN\n    RAISE EXCEPTION 'ledger timezone cannot change once the ledger has operations' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.\"lastSeq\" NOT IN (OLD.\"lastSeq\", OLD.\"lastSeq\" + 1) THEN\n    RAISE EXCEPTION 'ledger.lastSeq moves forward by one at a time (% -> %)', OLD.\"lastSeq\", NEW.\"lastSeq\" USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.journal_entry.journal_entry_not_empty",
+    "label": "Reject entries without postings",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "journal_entry"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the check",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_check_entry_not_empty() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF (SELECT count(*) FROM public.posting p WHERE p.\"entryId\" = NEW.id) < 2 THEN\n    RAISE EXCEPTION 'a journal entry needs at least two postings' USING ERRCODE = 'check_violation', TABLE = 'journal_entry';\n  END IF;\n  RETURN NULL;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS journal_entry_not_empty ON public.journal_entry"
+      },
+      {
+        "description": "create the trigger",
+        "sql": "CREATE CONSTRAINT TRIGGER journal_entry_not_empty AFTER INSERT ON public.journal_entry DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ledger_check_entry_not_empty()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.account.account_parent",
+    "label": "Reject account parent cycles",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "account"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_account_parent() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF NEW.\"parentId\" IS NULL THEN\n    RETURN NEW;\n  END IF;\n  IF EXISTS (\n    WITH RECURSIVE ancestors(id, \"parentId\") AS (\n      SELECT a.id, a.\"parentId\" FROM public.account a WHERE a.id = NEW.\"parentId\" AND a.\"ledgerId\" = NEW.\"ledgerId\"\n      UNION\n      SELECT p.id, p.\"parentId\" FROM public.account p JOIN ancestors s ON p.id = s.\"parentId\" AND p.\"ledgerId\" = NEW.\"ledgerId\"\n    )\n    SELECT 1 FROM ancestors WHERE id = NEW.id\n  ) THEN\n    RAISE EXCEPTION 'account parent cycle' USING ERRCODE = 'check_violation', TABLE = 'account';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS account_parent ON public.account"
+      },
+      {
+        "description": "create the trigger",
+        "sql": "CREATE TRIGGER account_parent BEFORE INSERT OR UPDATE OF \"parentId\" ON public.account FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_account_parent()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.currency.currency_code_scope",
+    "label": "Keep ledger currency codes off the system catalog",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "currency"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_currency_code() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF NEW.\"ledgerId\" IS NOT NULL AND EXISTS (SELECT 1 FROM public.currency c WHERE c.\"ledgerId\" IS NULL AND c.code = NEW.code) THEN\n    RAISE EXCEPTION 'currency code % belongs to the system catalog', NEW.code USING ERRCODE = 'unique_violation', TABLE = 'currency';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS currency_code_scope ON public.currency"
+      },
+      {
+        "description": "create the trigger",
+        "sql": "CREATE TRIGGER currency_code_scope BEFORE INSERT ON public.currency FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_currency_code()"
+      }
+    ],
+    "postcheck": []
   }
 ]

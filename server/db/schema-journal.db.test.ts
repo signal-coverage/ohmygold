@@ -28,7 +28,7 @@ describe("journal, lots, assertions and audit schema", () => {
   it("rejects a posting that points at an entry of another ledger", async () => {
     const a = await newWorld();
     const b = await newWorld();
-    const entryOfB = await insertEntry(b.ledgerId, await insertOperation(b.ledgerId));
+    const { entryId: entryOfB } = await insertPostedEntry(b);
     await expectSqlError(insertPosting(a, entryOfB, a.accountA, "1"), SQLSTATE.foreignKeyViolation);
   });
 
@@ -142,15 +142,18 @@ describe("journal, lots, assertions and audit schema", () => {
   it("keeps entry sequence numbers unique per ledger", async () => {
     const a = await newWorld();
     const b = await newWorld();
-    await insertEntry(a.ledgerId, await insertOperation(a.ledgerId), 9001);
-    await expectSqlError(insertEntry(a.ledgerId, await insertOperation(a.ledgerId), 9001), SQLSTATE.uniqueViolation);
-    await expect(insertEntry(b.ledgerId, await insertOperation(b.ledgerId), 9001)).resolves.toBeTypeOf("string");
+    const first = await insertPostedEntry(a);
+    const seq = (await db.query(`SELECT seq::int AS seq FROM journal_entry WHERE id = $1`, [first.entryId])).rows[0].seq as number;
+    await expectSqlError(insertEntry(a.ledgerId, await insertOperation(a.ledgerId), seq), SQLSTATE.uniqueViolation);
+    const other = await insertPostedEntry(b);
+    const otherSeq = (await db.query(`SELECT seq::int AS seq FROM journal_entry WHERE id = $1`, [other.entryId])).rows[0].seq as number;
+    expect(otherSeq, "each ledger counts from 1").toBe(seq);
   });
 
   it("stamps the entry with the creating transaction id and the operation with the database clock", async () => {
     const w = await newWorld();
-    const operationId = await insertOperation(w.ledgerId);
-    const entryId = await insertEntry(w.ledgerId, operationId);
+    const { entryId } = await insertPostedEntry(w);
+    const operationId = (await db.query(`SELECT "operationId" FROM journal_entry WHERE id = $1`, [entryId])).rows[0].operationId as string;
     const entry = (await db.query(`SELECT "createdTxid"::text AS txid FROM journal_entry WHERE id = $1`, [entryId])).rows[0];
     expect(entry.txid).toMatch(/^\d+$/);
     const op = (await db.query(`SELECT "recordedAt" IS NOT NULL AS has FROM operation WHERE id = $1`, [operationId])).rows[0];

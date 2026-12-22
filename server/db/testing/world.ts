@@ -20,9 +20,6 @@ export interface OperationOptions {
 export const POSTING_SQL = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
   VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`;
 
-let seqCounter = 0;
-const nextSeq = () => ++seqCounter;
-
 /**
  * Row builders for schema tests. Worlds use a ledger whose functional currency has 18 decimals, in UTC, so that
  * every builder keeps producing rows that satisfy the entry-integrity triggers (rate 1, balanced pairs).
@@ -65,7 +62,15 @@ export function worldBuilders(db: MigratedDatabase) {
     return id;
   }
 
-  async function insertEntry(ledgerId: string, operationId: string, seq: number = nextSeq()): Promise<string> {
+  /** The write-side protocol: the ledger counter moves first and the entry takes the new value as its seq. */
+  async function bumpSeq(ledgerId: string): Promise<number> {
+    const rows = (await db.query(`UPDATE ledger SET "lastSeq" = "lastSeq" + 1 WHERE id = $1 RETURNING "lastSeq"::int AS seq`, [ledgerId])).rows;
+    return rows[0].seq as number;
+  }
+
+  /** Inserts an entry with the next seq, or with an explicit `seq` (which does not move the ledger counter). */
+  async function insertEntry(ledgerId: string, operationId: string, explicitSeq?: number): Promise<string> {
+    const seq = explicitSeq ?? (await bumpSeq(ledgerId));
     const id = newId();
     await db.query(
       `INSERT INTO journal_entry (id, "ledgerId", "operationId", "effectiveAt", kind, seq, "createdBy") VALUES ($1, $2, $3, '2026-03-01T12:00:00Z', 'POSTING', $4, 'test')`,
@@ -105,9 +110,10 @@ export function worldBuilders(db: MigratedDatabase) {
           [operationId, w.ledgerId, `key-${operationId}`],
         );
         const entryId = newId();
+        const seq = (await c.query(`UPDATE ledger SET "lastSeq" = "lastSeq" + 1 WHERE id = $1 RETURNING "lastSeq"::int AS seq`, [w.ledgerId])).rows[0].seq as number;
         await c.query(
           `INSERT INTO journal_entry (id, "ledgerId", "operationId", "effectiveAt", kind, seq, "reversesEntryId", "createdBy") VALUES ($1, $2, $3, '2026-03-01T12:00:00Z', $5, $4, $6, 'test')`,
-          [entryId, w.ledgerId, operationId, nextSeq(), entry.kind ?? "POSTING", entry.reversesEntryId ?? null],
+          [entryId, w.ledgerId, operationId, seq, entry.kind ?? "POSTING", entry.reversesEntryId ?? null],
         );
         const result = await body(c, entryId);
         await c.query("COMMIT");
@@ -144,5 +150,5 @@ export function worldBuilders(db: MigratedDatabase) {
     return id;
   }
 
-  return { newWorld, insertOperation, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot };
+  return { newWorld, insertOperation, bumpSeq, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot };
 }
