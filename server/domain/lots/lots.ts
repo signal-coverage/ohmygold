@@ -1,0 +1,121 @@
+import { DomainError } from "@/server/domain/errors";
+import { type Decimal, roundHalfEven } from "@/server/domain/money/decimal";
+import type { Currency } from "@/server/domain/money/money";
+
+const UNIT_COST_SCALE = 18;
+
+export interface Lot {
+  id: string;
+  currency: string;
+  acquiredAt: Date;
+  qtyInitial: Decimal;
+  qtyRemaining: Decimal;
+  /** Informational (18 dp). Costing uses costRemainingFunctional so no cent is ever left behind. */
+  unitCostFunctional: Decimal;
+  costRemainingFunctional: Decimal;
+  sourcePostingRef: string;
+  voided: boolean;
+}
+
+export interface LotConsumption {
+  lotId: string;
+  qty: Decimal;
+  costFunctional: Decimal;
+}
+
+export class InvalidQuantityError extends DomainError {
+  constructor(qty: Decimal) {
+    super("QTY_INVALID", `Quantity must be greater than zero, got ${qty.toString()}`);
+  }
+}
+
+export class InsufficientLotsError extends DomainError {
+  constructor(currency: string, wanted: Decimal, available: Decimal) {
+    super("LOTS_INSUFFICIENT", `Cannot dispose of ${wanted.toString()} ${currency}: lots hold only ${available.toString()}`);
+  }
+}
+
+export class LotNotFoundError extends DomainError {
+  constructor(lotId: string) {
+    super("LOT_NOT_FOUND", `Lot ${lotId} not found`);
+  }
+}
+
+export function newLot(input: {
+  id: string;
+  currency: string;
+  acquiredAt: Date;
+  qty: Decimal;
+  /** Total functional cost of the whole quantity. */
+  costFunctional: Decimal;
+  sourcePostingRef: string;
+}): Lot {
+  if (!input.qty.greaterThan(0)) throw new InvalidQuantityError(input.qty);
+  return {
+    id: input.id,
+    currency: input.currency,
+    acquiredAt: input.acquiredAt,
+    qtyInitial: input.qty,
+    qtyRemaining: input.qty,
+    unitCostFunctional: roundHalfEven(input.costFunctional.dividedBy(input.qty), UNIT_COST_SCALE),
+    costRemainingFunctional: input.costFunctional,
+    sourcePostingRef: input.sourcePostingRef,
+    voided: false,
+  };
+}
+
+/** R20: consumes the oldest lots first. A full consumption takes exactly the lot's remaining cost. */
+export function consumeFifo(
+  lots: readonly Lot[],
+  currency: string,
+  qty: Decimal,
+  functional: Currency,
+): { consumptions: LotConsumption[]; totalCost: Decimal; lots: Lot[] } {
+  if (!qty.greaterThan(0)) throw new InvalidQuantityError(qty);
+
+  const usable = lots
+    .filter((l) => l.currency === currency && !l.voided && l.qtyRemaining.greaterThan(0))
+    .sort((a, b) => a.acquiredAt.getTime() - b.acquiredAt.getTime() || a.id.localeCompare(b.id));
+  const available = usable.reduce((sum, l) => sum.plus(l.qtyRemaining), qty.minus(qty));
+  if (available.lessThan(qty)) throw new InsufficientLotsError(currency, qty, available);
+
+  const updated = new Map<string, Lot>();
+  const consumptions: LotConsumption[] = [];
+  let needed = qty;
+  let totalCost = qty.minus(qty);
+  for (const lot of usable) {
+    if (needed.isZero()) break;
+    const take = needed.lessThan(lot.qtyRemaining) ? needed : lot.qtyRemaining;
+    const full = take.equals(lot.qtyRemaining);
+    const cost = full
+      ? lot.costRemainingFunctional
+      : roundHalfEven(take.times(lot.costRemainingFunctional).dividedBy(lot.qtyRemaining), functional.scale);
+    consumptions.push({ lotId: lot.id, qty: take, costFunctional: cost });
+    updated.set(lot.id, {
+      ...lot,
+      qtyRemaining: lot.qtyRemaining.minus(take),
+      costRemainingFunctional: lot.costRemainingFunctional.minus(cost),
+    });
+    totalCost = totalCost.plus(cost);
+    needed = needed.minus(take);
+  }
+  return { consumptions, totalCost, lots: lots.map((l) => updated.get(l.id) ?? l) };
+}
+
+export function peekFifoCost(lots: readonly Lot[], currency: string, qty: Decimal, functional: Currency): Decimal {
+  return consumeFifo(lots, currency, qty, functional).totalCost;
+}
+
+export function restoreConsumptions(lots: readonly Lot[], consumptions: readonly LotConsumption[]): Lot[] {
+  const byId = new Map(lots.map((l) => [l.id, l]));
+  for (const c of consumptions) {
+    const lot = byId.get(c.lotId);
+    if (!lot) throw new LotNotFoundError(c.lotId);
+    byId.set(c.lotId, {
+      ...lot,
+      qtyRemaining: lot.qtyRemaining.plus(c.qty),
+      costRemainingFunctional: lot.costRemainingFunctional.plus(c.costFunctional),
+    });
+  }
+  return lots.map((l) => byId.get(l.id) ?? l);
+}
