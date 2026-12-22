@@ -56,6 +56,13 @@ describe("planConversion", () => {
     expect(entry.postings.map((p) => p.accountId)).toEqual(["bank-usdc", "sys-fxclr-usdc", "bank-usd", "sys-fxclr-usd"]);
   });
 
+  it("needs no rate lookup when the executed value is given", () => {
+    const { ctx, rateCalls } = makeContext({ rates: {}, lots: [lotA()] });
+    const entry = planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS) });
+    expect(entry.postings).toHaveLength(5);
+    expect(rateCalls).toEqual([]);
+  });
+
   it("values the executed amount at the out leg's spot when none is given", () => {
     const { ctx } = makeContext({ rates: { "USDC/ARS": "1250" }, lots: [lotA()] });
     const entry = planConversion(ctx, usdcToUsd);

@@ -43,7 +43,7 @@ export function planConversion(
 
   const functionalCode = ctx.functional.code;
   const rateOf = spotRates(ctx);
-  const executed = executedValue(ctx, p, rateOf(fromCurrency.code).rate);
+  const executed = executedValue(ctx, p, () => rateOf(fromCurrency.code).rate);
 
   const disposal = disposeAtCost(ctx, ctx.lots, from.id, p.from, executed);
   const postings: PlannedPosting[] = [
@@ -88,11 +88,11 @@ export function planConversion(
   return finishEntry(ctx, postings, lotsCreated, consumptions, [...lots, ...lotsCreated]);
 }
 
-/** V: the functional leg when there is one, else the stated executed value, else spot value of the out leg. */
+/** V: the functional leg when there is one, else the stated executed value, else spot value of the out leg (looked up only then). */
 function executedValue(
   ctx: PostingContext,
   p: { from: Money; to: Money; executedFunctional?: Money },
-  fromSpotRate: Decimal,
+  fromSpotRate: () => Decimal,
 ): Decimal {
   if (p.from.currency.code === ctx.functional.code) return p.from.amount;
   if (p.to.currency.code === ctx.functional.code) return p.to.amount;
@@ -102,7 +102,7 @@ function executedValue(
     }
     return p.executedFunctional.amount;
   }
-  return roundHalfEven(p.from.amount.times(fromSpotRate), ctx.functional.scale);
+  return roundHalfEven(p.from.amount.times(fromSpotRate()), ctx.functional.scale);
 }
 
 /** One leg of the conversion valued at the executed functional amount, with an implied (DERIVED) rate. */
