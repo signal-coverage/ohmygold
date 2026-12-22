@@ -5,7 +5,7 @@ import { d } from "@/server/domain";
 const DECIMAL_TEXT = /^\d+(\.\d+)?$/;
 
 /** Plain positive decimal text, normalized so equal numbers have one spelling ("10.00" -> "10"). */
-const positiveDecimal = z
+export const positiveDecimal = z
   .string()
   .regex(DECIMAL_TEXT, "must be plain decimal text such as 12.5")
   .refine((text) => /[1-9]/.test(text), "must be greater than zero")

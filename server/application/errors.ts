@@ -70,3 +70,9 @@ export class StoreInvariantError extends ApplicationError {
     super("STORE_INVARIANT", message);
   }
 }
+
+export class AccountNotFoundError extends ApplicationError {
+  constructor(accountId: string) {
+    super("ACCOUNT_NOT_FOUND", `account ${accountId} does not exist in this ledger`);
+  }
+}
