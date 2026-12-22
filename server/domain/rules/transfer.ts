@@ -1,0 +1,64 @@
+import { valuePosting } from "@/server/domain/ledger/valuation";
+import { peekFifoCost } from "@/server/domain/lots/lots";
+import { type Decimal } from "@/server/domain/money/decimal";
+import { Money } from "@/server/domain/money/money";
+import { identityRate } from "@/server/domain/rates/rates";
+import { disposeAtCost } from "@/server/domain/rules/disposal";
+import { assertCanSpend, exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
+import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
+
+/**
+ * Transfer between own accounts in the same currency (R6): no INCOME/EXPENSE except an optional fee line.
+ * Both legs carry the FIFO cost of the quantity (peeked, not consumed); nothing is realized. A fee is
+ * disposed of first, so the transferred quantity is valued from the lots that remain.
+ */
+export function planTransfer(
+  ctx: PostingContext,
+  p: {
+    fromAccountId: string;
+    toAccountId: string;
+    amount: Money;
+    fee?: { amount: Money; expenseAccountId: string };
+  },
+): PlannedEntry {
+  const from = requireAccount(ctx, p.fromAccountId, ["ASSET"]);
+  const to = requireAccount(ctx, p.toAccountId, ["ASSET"]);
+  if (from.id === to.id) throw new InvalidOperationError("A transfer needs two different accounts");
+  const currency = p.amount.currency;
+  if (from.currency !== currency.code || to.currency !== currency.code) {
+    throw new InvalidOperationError("A transfer must stay in one currency; use a conversion to change currency");
+  }
+  requirePositive(p.amount, "Transfer amount");
+  if (p.fee && p.fee.amount.currency.code !== currency.code) {
+    throw new InvalidOperationError("A transfer fee must be in the transferred currency");
+  }
+
+  const postings = [];
+  let lots = ctx.lots;
+  const consumptions = [];
+
+  if (p.fee) {
+    requireAccount(ctx, p.fee.expenseAccountId, ["EXPENSE"]);
+    requirePositive(p.fee.amount, "Fee amount");
+    const expense = valuePosting({
+      accountId: p.fee.expenseAccountId,
+      amount: p.fee.amount,
+      functional: ctx.functional,
+      rate: spotRates(ctx)(p.fee.amount.currency.code),
+    });
+    const disposal = disposeAtCost(ctx, lots, from.id, p.fee.amount, expense.functionalAmount);
+    postings.push(expense, disposal.creditPosting, ...(disposal.fxPosting ? [disposal.fxPosting] : []));
+    consumptions.push(...disposal.consumptions);
+    lots = disposal.lots;
+  }
+
+  const isFunctional = currency.code === ctx.functional.code;
+  const cost: Decimal = isFunctional ? p.amount.amount : peekFifoCost(lots, currency.code, p.amount.amount, ctx.functional, ctx.effectiveAt);
+  const rate = isFunctional ? identityRate(ctx.effectiveAt) : impliedRate(cost, p.amount.amount, ctx.effectiveAt, "LOT_COST");
+  assertCanSpend(ctx, from.id, p.fee ? p.amount.plus(p.fee.amount) : p.amount);
+  postings.push(
+    exactPosting(to.id, currency, p.amount.amount, cost, rate),
+    exactPosting(from.id, currency, p.amount.amount.negated(), cost.negated(), rate),
+  );
+  return finishEntry(ctx, postings, [], consumptions, [...lots]);
+}
