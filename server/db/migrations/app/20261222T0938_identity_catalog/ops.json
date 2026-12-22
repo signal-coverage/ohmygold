@@ -1,0 +1,1741 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.account",
+    "label": "Create table \"account\"",
+    "summary": "Creates table \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"account\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"account\"",
+        "sql": "CREATE TABLE \"public\".\"account\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"currencyId\" uuid,\n  \"id\" uuid NOT NULL,\n  \"isSystem\" bool DEFAULT false NOT NULL,\n  \"kind\" text NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"name\" text NOT NULL,\n  \"openedAt\" date NOT NULL,\n  \"parentId\" uuid,\n  \"status\" text DEFAULT 'OPEN' NOT NULL,\n  \"subtype\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"account_currency_required_f3efd002\" CHECK (\"kind\" NOT IN ('ASSET', 'LIABILITY') OR \"currencyId\" IS NOT NULL),\n  CONSTRAINT \"account_kind_check_e2ed83e3\" CHECK (\"kind\" IN ('ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE')),\n  CONSTRAINT \"account_not_own_parent_c40989a5\" CHECK (\"parentId\" IS NULL OR \"parentId\" <> \"id\"),\n  CONSTRAINT \"account_status_check_32214e16\" CHECK (\"status\" IN ('OPEN', 'CLOSED'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"account\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"account\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"account\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.currency",
+    "label": "Create table \"currency\"",
+    "summary": "Creates table \"currency\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "currency"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"currency\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"currency\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"currency\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"currency\"",
+        "sql": "CREATE TABLE \"public\".\"currency\" (\n  \"code\" text NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"kind\" text NOT NULL,\n  \"ledgerId\" uuid,\n  \"name\" text NOT NULL,\n  \"scale\" int4 NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"currency_code_present_4857207b\" CHECK (btrim(\"code\") <> ''),\n  CONSTRAINT \"currency_kind_check_5ee518cd\" CHECK (\"kind\" IN ('FIAT', 'CRYPTO')),\n  CONSTRAINT \"currency_scale_range_41482951\" CHECK (\"scale\" >= 0 AND \"scale\" <= 18)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"currency\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"currency\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"currency\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.exchange_rate",
+    "label": "Create table \"exchange_rate\"",
+    "summary": "Creates table \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"exchange_rate\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"exchange_rate\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"exchange_rate\"",
+        "sql": "CREATE TABLE \"public\".\"exchange_rate\" (\n  \"baseCurrencyId\" uuid NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"effectiveAt\" timestamptz(3) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"quoteCurrencyId\" uuid NOT NULL,\n  \"rate\" numeric(38,18) NOT NULL,\n  \"source\" text NOT NULL,\n  \"sourceType\" text NOT NULL,\n  \"supersedesId\" uuid,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"exchange_rate_distinct_pair_37c0337f\" CHECK (\"baseCurrencyId\" <> \"quoteCurrencyId\"),\n  CONSTRAINT \"exchange_rate_positive_c2c4c0b8\" CHECK (\"rate\" > 0),\n  CONSTRAINT \"exchange_rate_sourceType_check_a5b1911b\" CHECK (\"sourceType\" IN ('MANUAL', 'IMPORTED', 'API'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"exchange_rate\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"exchange_rate\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ledger",
+    "label": "Create table \"ledger\"",
+    "summary": "Creates table \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ledger\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ledger\"",
+        "sql": "CREATE TABLE \"public\".\"ledger\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"functionalCurrencyId\" uuid NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"lastSeq\" numeric DEFAULT '0'::numeric NOT NULL,\n  \"lockedThrough\" date,\n  \"name\" text NOT NULL,\n  \"sourceExportCode\" text,\n  \"status\" text DEFAULT 'ACTIVE' NOT NULL,\n  \"timezone\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"ledger_status_check_aef30f3b\" CHECK (\"status\" IN ('ACTIVE', 'ARCHIVED'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ledger\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ledger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.ledger_member",
+    "label": "Create table \"ledger_member\"",
+    "summary": "Creates table \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ledger_member\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ledger_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ledger_member\"",
+        "sql": "CREATE TABLE \"public\".\"ledger_member\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"displayCurrencyId\" uuid,\n  \"id\" uuid NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"role\" text DEFAULT 'OWNER' NOT NULL,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"ledger_member_role_check_61370bc4\" CHECK (\"role\" IN ('OWNER', 'EDITOR', 'VIEWER'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ledger_member\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ledger_member\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.account.account_ledgerId_id_key",
+    "label": "Add unique constraint on \"account\" (ledgerId, id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "account_ledgerId_id_key",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"account_ledgerId_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "account_ledgerId_id_key",
+          "public",
+          "\"public\".\"account\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"account_ledgerId_id_key\" on \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"account_ledgerId_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"account\" ADD CONSTRAINT \"account_ledgerId_id_key\" UNIQUE (\"ledgerId\", \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"account_ledgerId_id_key\" exists on (ledgerId, id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "account_ledgerId_id_key",
+          "public",
+          "\"public\".\"account\"",
+          "u",
+          "[\"ledgerId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.currency.currency_ledgerId_code_key",
+    "label": "Add unique constraint on \"currency\" (ledgerId, code)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "currency_ledgerId_code_key",
+        "table": "currency"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"currency_ledgerId_code_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "currency_ledgerId_code_key",
+          "public",
+          "\"public\".\"currency\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"currency_ledgerId_code_key\" on \"currency\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"currency_ledgerId_code_key\"",
+        "sql": "ALTER TABLE \"public\".\"currency\" ADD CONSTRAINT \"currency_ledgerId_code_key\" UNIQUE (\"ledgerId\", \"code\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"currency_ledgerId_code_key\" exists on (ledgerId, code)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "currency_ledgerId_code_key",
+          "public",
+          "\"public\".\"currency\"",
+          "u",
+          "[\"ledgerId\",\"code\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.exchange_rate.exchange_rate_ledgerId_id_key",
+    "label": "Add unique constraint on \"exchange_rate\" (ledgerId, id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "exchange_rate_ledgerId_id_key",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"exchange_rate_ledgerId_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "exchange_rate_ledgerId_id_key",
+          "public",
+          "\"public\".\"exchange_rate\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"exchange_rate_ledgerId_id_key\" on \"exchange_rate\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"exchange_rate_ledgerId_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"exchange_rate\" ADD CONSTRAINT \"exchange_rate_ledgerId_id_key\" UNIQUE (\"ledgerId\", \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"exchange_rate_ledgerId_id_key\" exists on (ledgerId, id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "exchange_rate_ledgerId_id_key",
+          "public",
+          "\"public\".\"exchange_rate\"",
+          "u",
+          "[\"ledgerId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.ledger_member.ledger_member_ledgerId_userId_key",
+    "label": "Add unique constraint on \"ledger_member\" (ledgerId, userId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "ledger_member_ledgerId_userId_key",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ledger_member_ledgerId_userId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_member_ledgerId_userId_key",
+          "public",
+          "\"public\".\"ledger_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ledger_member_ledgerId_userId_key\" on \"ledger_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"ledger_member_ledgerId_userId_key\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_member\" ADD CONSTRAINT \"ledger_member_ledgerId_userId_key\" UNIQUE (\"ledgerId\", \"userId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"ledger_member_ledgerId_userId_key\" exists on (ledgerId, userId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "ledger_member_ledgerId_userId_key",
+          "public",
+          "\"public\".\"ledger_member\"",
+          "u",
+          "[\"ledgerId\",\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.account.account_currencyId_idx_807c74e9",
+    "label": "Create index \"account_currencyId_idx_807c74e9\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "account_currencyId_idx_807c74e9",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"account_currencyId_idx_807c74e9\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account_currencyId_idx_807c74e9\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"account_currencyId_idx_807c74e9\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"account_currencyId_idx_807c74e9\"",
+        "sql": "CREATE INDEX \"account_currencyId_idx_807c74e9\" ON \"public\".\"account\" (\"currencyId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"account_currencyId_idx_807c74e9\" exists on \"account\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"account_currencyId_idx_807c74e9\"",
+          "i",
+          "I",
+          "\"public\".\"account\"",
+          "btree",
+          "[\"currencyId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.account.account_ledgerId_idx_71c79e76",
+    "label": "Create index \"account_ledgerId_idx_71c79e76\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "account_ledgerId_idx_71c79e76",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"account_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"account_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"account_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"account_ledgerId_idx_71c79e76\" ON \"public\".\"account\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"account_ledgerId_idx_71c79e76\" exists on \"account\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"account_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"account\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.account.account_ledgerId_parentId_idx_985f2ded",
+    "label": "Create index \"account_ledgerId_parentId_idx_985f2ded\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "account_ledgerId_parentId_idx_985f2ded",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"account_ledgerId_parentId_idx_985f2ded\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account_ledgerId_parentId_idx_985f2ded\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"account_ledgerId_parentId_idx_985f2ded\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"account_ledgerId_parentId_idx_985f2ded\"",
+        "sql": "CREATE INDEX \"account_ledgerId_parentId_idx_985f2ded\" ON \"public\".\"account\" (\"ledgerId\", \"parentId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"account_ledgerId_parentId_idx_985f2ded\" exists on \"account\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"account_ledgerId_parentId_idx_985f2ded\"",
+          "i",
+          "I",
+          "\"public\".\"account\"",
+          "btree",
+          "[\"ledgerId\",\"parentId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.currency.currency_ledgerId_idx_71c79e76",
+    "label": "Create index \"currency_ledgerId_idx_71c79e76\" on \"currency\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "currency_ledgerId_idx_71c79e76",
+        "table": "currency"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"currency_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"currency_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"currency_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"currency_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"currency_ledgerId_idx_71c79e76\" ON \"public\".\"currency\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"currency_ledgerId_idx_71c79e76\" exists on \"currency\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"currency_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"currency\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.currency.currency_system_code_key_95c83a02",
+    "label": "Create index \"currency_system_code_key_95c83a02\" on \"currency\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "currency_system_code_key_95c83a02",
+        "table": "currency"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"currency_system_code_key_95c83a02\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"currency_system_code_key_95c83a02\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"currency_system_code_key_95c83a02\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"currency_system_code_key_95c83a02\"",
+        "sql": "CREATE UNIQUE INDEX \"currency_system_code_key_95c83a02\" ON \"public\".\"currency\" (\"code\") WHERE (\"ledgerId\" IS NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"currency_system_code_key_95c83a02\" exists on \"currency\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"currency_system_code_key_95c83a02\"",
+          "i",
+          "I",
+          "\"public\".\"currency\"",
+          "btree",
+          "[\"code\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.exchange_rate.exchange_rate_baseCurrencyId_idx_d8782e01",
+    "label": "Create index \"exchange_rate_baseCurrencyId_idx_d8782e01\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "exchange_rate_baseCurrencyId_idx_d8782e01",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"exchange_rate_baseCurrencyId_idx_d8782e01\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate_baseCurrencyId_idx_d8782e01\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"exchange_rate_baseCurrencyId_idx_d8782e01\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"exchange_rate_baseCurrencyId_idx_d8782e01\"",
+        "sql": "CREATE INDEX \"exchange_rate_baseCurrencyId_idx_d8782e01\" ON \"public\".\"exchange_rate\" (\"baseCurrencyId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"exchange_rate_baseCurrencyId_idx_d8782e01\" exists on \"exchange_rate\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate_baseCurrencyId_idx_d8782e01\"",
+          "i",
+          "I",
+          "\"public\".\"exchange_rate\"",
+          "btree",
+          "[\"baseCurrencyId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.exchange_rate.exchange_rate_ledgerId_idx_71c79e76",
+    "label": "Create index \"exchange_rate_ledgerId_idx_71c79e76\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "exchange_rate_ledgerId_idx_71c79e76",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"exchange_rate_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"exchange_rate_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"exchange_rate_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"exchange_rate_ledgerId_idx_71c79e76\" ON \"public\".\"exchange_rate\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"exchange_rate_ledgerId_idx_71c79e76\" exists on \"exchange_rate\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"exchange_rate\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.exchange_rate.exchange_rate_ledgerId_supersedesId_idx_9c92bba9",
+    "label": "Create index \"exchange_rate_ledgerId_supersedesId_idx_9c92bba9\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "exchange_rate_ledgerId_supersedesId_idx_9c92bba9",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"exchange_rate_ledgerId_supersedesId_idx_9c92bba9\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate_ledgerId_supersedesId_idx_9c92bba9\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"exchange_rate_ledgerId_supersedesId_idx_9c92bba9\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"exchange_rate_ledgerId_supersedesId_idx_9c92bba9\"",
+        "sql": "CREATE INDEX \"exchange_rate_ledgerId_supersedesId_idx_9c92bba9\" ON \"public\".\"exchange_rate\" (\"ledgerId\", \"supersedesId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"exchange_rate_ledgerId_supersedesId_idx_9c92bba9\" exists on \"exchange_rate\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate_ledgerId_supersedesId_idx_9c92bba9\"",
+          "i",
+          "I",
+          "\"public\".\"exchange_rate\"",
+          "btree",
+          "[\"ledgerId\",\"supersedesId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.exchange_rate.exchange_rate_quoteCurrencyId_idx_a2755aa5",
+    "label": "Create index \"exchange_rate_quoteCurrencyId_idx_a2755aa5\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "exchange_rate_quoteCurrencyId_idx_a2755aa5",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"exchange_rate_quoteCurrencyId_idx_a2755aa5\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate_quoteCurrencyId_idx_a2755aa5\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"exchange_rate_quoteCurrencyId_idx_a2755aa5\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"exchange_rate_quoteCurrencyId_idx_a2755aa5\"",
+        "sql": "CREATE INDEX \"exchange_rate_quoteCurrencyId_idx_a2755aa5\" ON \"public\".\"exchange_rate\" (\"quoteCurrencyId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"exchange_rate_quoteCurrencyId_idx_a2755aa5\" exists on \"exchange_rate\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate_quoteCurrencyId_idx_a2755aa5\"",
+          "i",
+          "I",
+          "\"public\".\"exchange_rate\"",
+          "btree",
+          "[\"quoteCurrencyId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ledger.ledger_functionalCurrencyId_idx_e1701ecf",
+    "label": "Create index \"ledger_functionalCurrencyId_idx_e1701ecf\" on \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ledger_functionalCurrencyId_idx_e1701ecf",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ledger_functionalCurrencyId_idx_e1701ecf\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_functionalCurrencyId_idx_e1701ecf\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ledger_functionalCurrencyId_idx_e1701ecf\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ledger_functionalCurrencyId_idx_e1701ecf\"",
+        "sql": "CREATE INDEX \"ledger_functionalCurrencyId_idx_e1701ecf\" ON \"public\".\"ledger\" (\"functionalCurrencyId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ledger_functionalCurrencyId_idx_e1701ecf\" exists on \"ledger\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_functionalCurrencyId_idx_e1701ecf\"",
+          "i",
+          "I",
+          "\"public\".\"ledger\"",
+          "btree",
+          "[\"functionalCurrencyId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ledger_member.ledger_member_displayCurrencyId_idx_561cc802",
+    "label": "Create index \"ledger_member_displayCurrencyId_idx_561cc802\" on \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ledger_member_displayCurrencyId_idx_561cc802",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ledger_member_displayCurrencyId_idx_561cc802\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member_displayCurrencyId_idx_561cc802\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ledger_member_displayCurrencyId_idx_561cc802\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ledger_member_displayCurrencyId_idx_561cc802\"",
+        "sql": "CREATE INDEX \"ledger_member_displayCurrencyId_idx_561cc802\" ON \"public\".\"ledger_member\" (\"displayCurrencyId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ledger_member_displayCurrencyId_idx_561cc802\" exists on \"ledger_member\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member_displayCurrencyId_idx_561cc802\"",
+          "i",
+          "I",
+          "\"public\".\"ledger_member\"",
+          "btree",
+          "[\"displayCurrencyId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ledger_member.ledger_member_ledgerId_idx_71c79e76",
+    "label": "Create index \"ledger_member_ledgerId_idx_71c79e76\" on \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ledger_member_ledgerId_idx_71c79e76",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ledger_member_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ledger_member_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ledger_member_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"ledger_member_ledgerId_idx_71c79e76\" ON \"public\".\"ledger_member\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ledger_member_ledgerId_idx_71c79e76\" exists on \"ledger_member\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"ledger_member\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.account.account_currencyId_fkey",
+    "label": "Add foreign key \"account_currencyId_fkey\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "account_currencyId_fkey",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"account_currencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "account_currencyId_fkey",
+          "public",
+          "\"public\".\"account\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"account_currencyId_fkey\" on \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"account_currencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"account\"\nADD CONSTRAINT \"account_currencyId_fkey\"\nFOREIGN KEY (\"currencyId\")\nREFERENCES \"public\".\"currency\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"account_currencyId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "account_currencyId_fkey",
+          "public",
+          "\"public\".\"account\"",
+          "f",
+          "[\"currencyId\"]",
+          "\"public\".\"currency\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.account.account_ledgerId_fkey",
+    "label": "Add foreign key \"account_ledgerId_fkey\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "account_ledgerId_fkey",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"account_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "account_ledgerId_fkey",
+          "public",
+          "\"public\".\"account\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"account_ledgerId_fkey\" on \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"account_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"account\"\nADD CONSTRAINT \"account_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"account_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "account_ledgerId_fkey",
+          "public",
+          "\"public\".\"account\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.account.account_ledgerId_parentId_fkey",
+    "label": "Add foreign key \"account_ledgerId_parentId_fkey\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "account_ledgerId_parentId_fkey",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"account_ledgerId_parentId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "account_ledgerId_parentId_fkey",
+          "public",
+          "\"public\".\"account\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"account_ledgerId_parentId_fkey\" on \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"account_ledgerId_parentId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"account\"\nADD CONSTRAINT \"account_ledgerId_parentId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"parentId\")\nREFERENCES \"public\".\"account\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"account_ledgerId_parentId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "account_ledgerId_parentId_fkey",
+          "public",
+          "\"public\".\"account\"",
+          "f",
+          "[\"ledgerId\",\"parentId\"]",
+          "\"public\".\"account\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.currency.currency_ledgerId_fkey",
+    "label": "Add foreign key \"currency_ledgerId_fkey\" on \"currency\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "currency_ledgerId_fkey",
+        "table": "currency"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"currency_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "currency_ledgerId_fkey",
+          "public",
+          "\"public\".\"currency\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"currency_ledgerId_fkey\" on \"currency\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"currency_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"currency\"\nADD CONSTRAINT \"currency_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"currency_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "currency_ledgerId_fkey",
+          "public",
+          "\"public\".\"currency\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.exchange_rate.exchange_rate_baseCurrencyId_fkey",
+    "label": "Add foreign key \"exchange_rate_baseCurrencyId_fkey\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "exchange_rate_baseCurrencyId_fkey",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"exchange_rate_baseCurrencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "exchange_rate_baseCurrencyId_fkey",
+          "public",
+          "\"public\".\"exchange_rate\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"exchange_rate_baseCurrencyId_fkey\" on \"exchange_rate\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"exchange_rate_baseCurrencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"exchange_rate\"\nADD CONSTRAINT \"exchange_rate_baseCurrencyId_fkey\"\nFOREIGN KEY (\"baseCurrencyId\")\nREFERENCES \"public\".\"currency\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"exchange_rate_baseCurrencyId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "exchange_rate_baseCurrencyId_fkey",
+          "public",
+          "\"public\".\"exchange_rate\"",
+          "f",
+          "[\"baseCurrencyId\"]",
+          "\"public\".\"currency\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.exchange_rate.exchange_rate_ledgerId_fkey",
+    "label": "Add foreign key \"exchange_rate_ledgerId_fkey\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "exchange_rate_ledgerId_fkey",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"exchange_rate_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "exchange_rate_ledgerId_fkey",
+          "public",
+          "\"public\".\"exchange_rate\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"exchange_rate_ledgerId_fkey\" on \"exchange_rate\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"exchange_rate_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"exchange_rate\"\nADD CONSTRAINT \"exchange_rate_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"exchange_rate_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "exchange_rate_ledgerId_fkey",
+          "public",
+          "\"public\".\"exchange_rate\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.exchange_rate.exchange_rate_ledgerId_supersedesId_fkey",
+    "label": "Add foreign key \"exchange_rate_ledgerId_supersedesId_fkey\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "exchange_rate_ledgerId_supersedesId_fkey",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"exchange_rate_ledgerId_supersedesId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "exchange_rate_ledgerId_supersedesId_fkey",
+          "public",
+          "\"public\".\"exchange_rate\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"exchange_rate_ledgerId_supersedesId_fkey\" on \"exchange_rate\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"exchange_rate_ledgerId_supersedesId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"exchange_rate\"\nADD CONSTRAINT \"exchange_rate_ledgerId_supersedesId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"supersedesId\")\nREFERENCES \"public\".\"exchange_rate\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"exchange_rate_ledgerId_supersedesId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "exchange_rate_ledgerId_supersedesId_fkey",
+          "public",
+          "\"public\".\"exchange_rate\"",
+          "f",
+          "[\"ledgerId\",\"supersedesId\"]",
+          "\"public\".\"exchange_rate\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.exchange_rate.exchange_rate_quoteCurrencyId_fkey",
+    "label": "Add foreign key \"exchange_rate_quoteCurrencyId_fkey\" on \"exchange_rate\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "exchange_rate_quoteCurrencyId_fkey",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"exchange_rate_quoteCurrencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "exchange_rate_quoteCurrencyId_fkey",
+          "public",
+          "\"public\".\"exchange_rate\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"exchange_rate_quoteCurrencyId_fkey\" on \"exchange_rate\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"exchange_rate_quoteCurrencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"exchange_rate\"\nADD CONSTRAINT \"exchange_rate_quoteCurrencyId_fkey\"\nFOREIGN KEY (\"quoteCurrencyId\")\nREFERENCES \"public\".\"currency\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"exchange_rate_quoteCurrencyId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "exchange_rate_quoteCurrencyId_fkey",
+          "public",
+          "\"public\".\"exchange_rate\"",
+          "f",
+          "[\"quoteCurrencyId\"]",
+          "\"public\".\"currency\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ledger.ledger_functionalCurrencyId_fkey",
+    "label": "Add foreign key \"ledger_functionalCurrencyId_fkey\" on \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ledger_functionalCurrencyId_fkey",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ledger_functionalCurrencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_functionalCurrencyId_fkey",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ledger_functionalCurrencyId_fkey\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ledger_functionalCurrencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\"\nADD CONSTRAINT \"ledger_functionalCurrencyId_fkey\"\nFOREIGN KEY (\"functionalCurrencyId\")\nREFERENCES \"public\".\"currency\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ledger_functionalCurrencyId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ledger_functionalCurrencyId_fkey",
+          "public",
+          "\"public\".\"ledger\"",
+          "f",
+          "[\"functionalCurrencyId\"]",
+          "\"public\".\"currency\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ledger_member.ledger_member_displayCurrencyId_fkey",
+    "label": "Add foreign key \"ledger_member_displayCurrencyId_fkey\" on \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ledger_member_displayCurrencyId_fkey",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ledger_member_displayCurrencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_member_displayCurrencyId_fkey",
+          "public",
+          "\"public\".\"ledger_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ledger_member_displayCurrencyId_fkey\" on \"ledger_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ledger_member_displayCurrencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_member\"\nADD CONSTRAINT \"ledger_member_displayCurrencyId_fkey\"\nFOREIGN KEY (\"displayCurrencyId\")\nREFERENCES \"public\".\"currency\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ledger_member_displayCurrencyId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ledger_member_displayCurrencyId_fkey",
+          "public",
+          "\"public\".\"ledger_member\"",
+          "f",
+          "[\"displayCurrencyId\"]",
+          "\"public\".\"currency\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ledger_member.ledger_member_ledgerId_fkey",
+    "label": "Add foreign key \"ledger_member_ledgerId_fkey\" on \"ledger_member\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ledger_member_ledgerId_fkey",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ledger_member_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_member_ledgerId_fkey",
+          "public",
+          "\"public\".\"ledger_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"ledger_member_ledgerId_fkey\" on \"ledger_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ledger_member_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_member\"\nADD CONSTRAINT \"ledger_member_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ledger_member_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "ledger_member_ledgerId_fkey",
+          "public",
+          "\"public\".\"ledger_member\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "function.ledger_currency_in_scope",
+    "label": "Create function ledger_currency_in_scope()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger_currency_in_scope"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the currency scope guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_currency_in_scope() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nDECLARE\n  scope_ledger uuid;\n  col text;\n  cur uuid;\nBEGIN\n  scope_ledger := CASE TG_TABLE_NAME\n    WHEN 'ledger' THEN (to_jsonb(NEW) ->> 'id')::uuid\n    ELSE (to_jsonb(NEW) ->> 'ledgerId')::uuid\n  END;\n  FOREACH col IN ARRAY TG_ARGV LOOP\n    cur := (to_jsonb(NEW) ->> col)::uuid;\n    IF cur IS NOT NULL AND NOT EXISTS (\n      SELECT 1 FROM public.currency c\n      WHERE c.id = cur AND (c.\"ledgerId\" IS NULL OR c.\"ledgerId\" = scope_ledger)\n    ) THEN\n      RAISE EXCEPTION 'currency % is not available to ledger %', cur, scope_ledger\n        USING ERRCODE = 'foreign_key_violation', COLUMN = col, TABLE = TG_TABLE_NAME;\n    END IF;\n  END LOOP;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.ledger.ledger_currency_in_scope",
+    "label": "Guard currency scope on ledger",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "ledger_currency_in_scope",
+        "table": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous version",
+        "sql": "DROP TRIGGER IF EXISTS ledger_currency_in_scope ON public.ledger"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER ledger_currency_in_scope BEFORE INSERT OR UPDATE OF \"functionalCurrencyId\" ON public.ledger FOR EACH ROW EXECUTE FUNCTION public.ledger_currency_in_scope('functionalCurrencyId')"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.ledger_member.ledger_member_currency_in_scope",
+    "label": "Guard currency scope on ledger_member",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "ledger_member_currency_in_scope",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous version",
+        "sql": "DROP TRIGGER IF EXISTS ledger_member_currency_in_scope ON public.ledger_member"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER ledger_member_currency_in_scope BEFORE INSERT OR UPDATE OF \"displayCurrencyId\" ON public.ledger_member FOR EACH ROW EXECUTE FUNCTION public.ledger_currency_in_scope('displayCurrencyId')"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.exchange_rate.exchange_rate_currency_in_scope",
+    "label": "Guard currency scope on exchange_rate",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "exchange_rate_currency_in_scope",
+        "table": "exchange_rate"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous version",
+        "sql": "DROP TRIGGER IF EXISTS exchange_rate_currency_in_scope ON public.exchange_rate"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER exchange_rate_currency_in_scope BEFORE INSERT OR UPDATE OF \"baseCurrencyId\", \"quoteCurrencyId\" ON public.exchange_rate FOR EACH ROW EXECUTE FUNCTION public.ledger_currency_in_scope('baseCurrencyId', 'quoteCurrencyId')"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.account.account_currency_in_scope",
+    "label": "Guard currency scope on account",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "account_currency_in_scope",
+        "table": "account"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous version",
+        "sql": "DROP TRIGGER IF EXISTS account_currency_in_scope ON public.account"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER account_currency_in_scope BEFORE INSERT OR UPDATE OF \"currencyId\" ON public.account FOR EACH ROW EXECUTE FUNCTION public.ledger_currency_in_scope('currencyId')"
+      }
+    ],
+    "postcheck": []
+  }
+]

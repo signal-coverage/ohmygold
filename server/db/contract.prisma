@@ -4,3 +4,155 @@ capabilities {
   +postgres18
   +postgresDriver
 }
+
+enum LedgerStatus {
+  @@type("pg/text@1")
+  ACTIVE   = "ACTIVE"
+  ARCHIVED = "ARCHIVED"
+}
+
+enum MemberRole {
+  @@type("pg/text@1")
+  OWNER  = "OWNER"
+  EDITOR = "EDITOR"
+  VIEWER = "VIEWER"
+}
+
+enum CurrencyKind {
+  @@type("pg/text@1")
+  FIAT   = "FIAT"
+  CRYPTO = "CRYPTO"
+}
+
+enum RateSourceType {
+  @@type("pg/text@1")
+  MANUAL   = "MANUAL"
+  IMPORTED = "IMPORTED"
+  API      = "API"
+}
+
+enum AccountKind {
+  @@type("pg/text@1")
+  ASSET     = "ASSET"
+  LIABILITY = "LIABILITY"
+  EQUITY    = "EQUITY"
+  INCOME    = "INCOME"
+  EXPENSE   = "EXPENSE"
+}
+
+enum AccountStatus {
+  @@type("pg/text@1")
+  OPEN   = "OPEN"
+  CLOSED = "CLOSED"
+}
+
+model Ledger {
+  id                   Uuid         @id @onCreate(uuid(7))
+  name                 String
+  functionalCurrencyId Uuid
+  timezone             String
+  lockedThrough        Date?
+  status               LedgerStatus @default(ACTIVE)
+  sourceExportCode     String?
+  lastSeq              BigInt(storage: numeric) @default(0)
+  createdAt            DateTime     @default(now())
+  createdBy            String
+
+  functionalCurrency Currency        @relation("LedgerFunctionalCurrency", fields: [functionalCurrencyId], references: [id], onDelete: Restrict)
+  members            LedgerMember[]
+  ownCurrencies      Currency[]      @relation("CurrencyOwner")
+  rates              ExchangeRate[]
+  accounts           Account[]
+
+  @@map("ledger")
+}
+
+model LedgerMember {
+  id                Uuid       @id @onCreate(uuid(7))
+  ledgerId          Uuid
+  userId            String
+  role              MemberRole @default(OWNER)
+  displayCurrencyId Uuid?
+  createdAt         DateTime   @default(now())
+  createdBy         String
+
+  ledger          Ledger    @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  displayCurrency Currency? @relation(fields: [displayCurrencyId], references: [id], onDelete: Restrict)
+
+  @@unique([ledgerId, userId])
+  @@map("ledger_member")
+}
+
+model Currency {
+  id        Uuid         @id @onCreate(uuid(7))
+  ledgerId  Uuid?
+  code      String
+  name      String
+  kind      CurrencyKind
+  scale     Int
+  createdAt DateTime     @default(now())
+  createdBy String
+
+  ledger          Ledger?        @relation("CurrencyOwner", fields: [ledgerId], references: [id], onDelete: Restrict)
+  functionalOf    Ledger[]       @relation("LedgerFunctionalCurrency")
+  displayedBy     LedgerMember[]
+  baseOfRates     ExchangeRate[] @relation("RateBase")
+  quoteOfRates    ExchangeRate[] @relation("RateQuote")
+  accounts        Account[]
+
+  @@unique([ledgerId, code])
+  @@index([code], unique: true, where: sql`"ledgerId" IS NULL`, name: "currency_system_code_key")
+  @@check(expression: sql`"scale" >= 0 AND "scale" <= 18`, name: "currency_scale_range")
+  @@check(expression: sql`btrim("code") <> ''`, name: "currency_code_present")
+  @@map("currency")
+}
+
+model ExchangeRate {
+  id              Uuid           @id @onCreate(uuid(7))
+  ledgerId        Uuid
+  baseCurrencyId  Uuid
+  quoteCurrencyId Uuid
+  rate            NumericString(38, 18)
+  effectiveAt     DateTime
+  source          String
+  sourceType      RateSourceType
+  supersedesId    Uuid?
+  createdAt       DateTime       @default(now())
+  createdBy       String
+
+  ledger        Ledger         @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  baseCurrency  Currency       @relation("RateBase", fields: [baseCurrencyId], references: [id], onDelete: Restrict)
+  quoteCurrency Currency       @relation("RateQuote", fields: [quoteCurrencyId], references: [id], onDelete: Restrict)
+  supersedes    ExchangeRate?  @relation("RateSupersedes", fields: [ledgerId, supersedesId], references: [ledgerId, id], onDelete: Restrict)
+  supersededBy  ExchangeRate[] @relation("RateSupersedes")
+
+  @@unique([ledgerId, id])
+  @@check(expression: sql`"rate" > 0`, name: "exchange_rate_positive")
+  @@check(expression: sql`"baseCurrencyId" <> "quoteCurrencyId"`, name: "exchange_rate_distinct_pair")
+  @@map("exchange_rate")
+}
+
+model Account {
+  id         Uuid          @id @onCreate(uuid(7))
+  ledgerId   Uuid
+  kind       AccountKind
+  name       String
+  parentId   Uuid?
+  currencyId Uuid?
+  subtype    String
+  isSystem   Boolean       @default(false)
+  status     AccountStatus @default(OPEN)
+  openedAt   Date
+  createdAt  DateTime      @default(now())
+  createdBy  String
+
+  ledger   Ledger    @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  parent   Account?  @relation("AccountTree", fields: [ledgerId, parentId], references: [ledgerId, id], onDelete: Restrict)
+  children Account[] @relation("AccountTree")
+  currency Currency? @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+
+  @@unique([ledgerId, id])
+  @@check(expression: sql`"kind" NOT IN ('ASSET', 'LIABILITY') OR "currencyId" IS NOT NULL`, name: "account_currency_required")
+  @@check(expression: sql`"parentId" IS NULL OR "parentId" <> "id"`, name: "account_not_own_parent")
+  @@map("account")
+}
