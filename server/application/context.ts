@@ -102,7 +102,7 @@ export async function loadPostingContext(
   return { ctx, accounts };
 }
 
-const lotKey = (accountId: string, currency: string): string => `${accountId}|${currency}`;
+export const lotKey = (accountId: string, currency: string): string => `${accountId}|${currency}`;
 
 /** The (account, currency) pairs whose lots an entry creates or consumes, in a stable order. */
 export function touchedLotKeys(planned: PlannedEntry, ctx: PostingContext): Array<{ accountId: string; currency: string }> {
