@@ -1,9 +1,9 @@
-import type { Account } from "@/server/domain/ledger/types";
+import type { Account, PostedEntry } from "@/server/domain/ledger/types";
 import type { Lot } from "@/server/domain/lots/lots";
 import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import { RateNotFoundError, type RateSnapshot } from "@/server/domain/rates/rates";
-import type { PostingContext } from "@/server/domain/rules/types";
+import type { PlannedEntry, PostingContext } from "@/server/domain/rules/types";
 
 export const ARS: Currency = { code: "ARS", kind: "FIAT", scale: 2 };
 export const USD: Currency = { code: "USD", kind: "FIAT", scale: 2 };
@@ -46,7 +46,7 @@ export function makeAccounts(): Map<string, Account> {
  * A PostingContext for tests. `rates` maps "BASE/QUOTE" to a rate string; every lookup is recorded in
  * `rateCalls` so tests can assert that no rate was needed.
  */
-export function makeContext(opts: { rates?: Record<string, string>; lots?: readonly Lot[]; effectiveAt?: Date } = {}): {
+export function makeContext(opts: { rates?: Record<string, string>; lots?: readonly Lot[]; effectiveAt?: Date; idPrefix?: string } = {}): {
   ctx: PostingContext;
   rateCalls: string[];
 } {
@@ -69,7 +69,7 @@ export function makeContext(opts: { rates?: Record<string, string>; lots?: reado
     },
     lots: opts.lots ?? [],
     effectiveAt,
-    newId: () => `id-${++counter}`,
+    newId: () => `${opts.idPrefix ?? "id"}-${++counter}`,
     resolveRate: ({ base, quote }) => {
       const key = `${base}/${quote}`;
       rateCalls.push(key);
@@ -82,4 +82,21 @@ export function makeContext(opts: { rates?: Record<string, string>; lots?: reado
     },
   };
   return { ctx, rateCalls };
+}
+
+/** Turns a planned entry into a posted entry, as the persistence layer will. */
+export function postEntry(
+  planned: PlannedEntry,
+  opts: { id: string; seq: number; effectiveAt: Date; operationId?: string; kind?: "POSTING" | "REVERSAL"; reversesEntryId?: string },
+): PostedEntry {
+  return {
+    id: opts.id,
+    ledgerId: LEDGER_ID,
+    operationId: opts.operationId ?? `op-${opts.id}`,
+    seq: opts.seq,
+    effectiveAt: opts.effectiveAt,
+    kind: opts.kind ?? "POSTING",
+    reversesEntryId: opts.reversesEntryId,
+    postings: planned.postings.map((p, i) => ({ ...p, id: `${opts.id}-p${i}` })),
+  };
 }
