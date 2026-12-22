@@ -215,6 +215,13 @@ describe("checkIntegrity", () => {
     expect(checkIntegrity({ ...base, lots: [...(base.lots ?? []), stray] }).map((f) => [f.code, f.accountId])).toContainEqual(["LOT_BALANCE_MISMATCH", "bank-ars"]);
   });
 
+  it("flags a lot whose currency differs from its account's, even when the quantities still add up", () => {
+    const base = transferSnapshot();
+    const lots = (base.lots ?? []).map((l, i) => (i === 0 ? { ...l, currency: "USD" } : l));
+    const target = (base.lots ?? [])[0].accountId;
+    expect(checkIntegrity({ ...base, lots }).map((f) => [f.code, f.accountId])).toContainEqual(["LOT_BALANCE_MISMATCH", target]);
+  });
+
   it("applies the R20 invariant per account, even when another account holds the currency", () => {
     const base = transferSnapshot("1000");
     const source = base.entries[1].postings[1];

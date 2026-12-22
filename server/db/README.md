@@ -17,6 +17,7 @@ PostgreSQL schema, managed contract-first with Prisma 8. The domain (`server/dom
 ```bash
 npm run db:emit                                   # contract.prisma -> contract.json + contract.d.ts
 npx prisma migration plan --name <what_changed>   # offline; starts from the db ref
+npx prisma migration ref set db <migration dir>   # advance the db ref to the new migration
 # edit migrations/app/<dir>/migration.ts if hardening SQL is needed (see below)
 node server/db/migrations/app/<dir>/migration.ts  # self-emit: refreshes ops.json and the hash
 npm run db:migrate                                # apply to DATABASE_URL
@@ -47,6 +48,7 @@ Never run `prisma db update` on a hardened database: it reconciles to the contra
 | `identity_catalog` | Ledger, member, currency, rate, account | `ledger_currency_in_scope()` scope triggers: a currency is a system currency or custom to the same ledger |
 | `journal` | Operation, entry, posting, lot, consumption, assertion, audit log, import record | Scope triggers (posting, lot). Append-only: `ledger_reject_mutation()` on UPDATE, DELETE and TRUNCATE for operation, journal_entry, posting, audit_log, exchange_rate, lot_consumption. Deferred `posting_entry_balanced`. `ledger_validate_posting()` (sealing, currency match, scale, rate, functional amount). `ledger_stamp_operation()` (`recordedAt := now()`, effective date vs. ledger timezone). Guards on ledger, account, currency |
 | `lot_guards` | Lot `@@check` constraints | `ledger_guard_lot()` (immutable columns). Lots cannot be deleted or truncated |
+| `lot_availability` | `Lot.heldSince` (+ check `heldSince >= acquiredAt`) | Balance, posting, operation and currency-scope validators become `SECURITY DEFINER` (RLS cannot blind them). `journal_entry_stamp` sets `createdTxid`. `ledger_guard_lot()` replaced: a voided lot is final, `heldSince` is immutable. `ledger_validate_lot()`: ASSET account, account currency, source posting of the same account |
 | `access_control` | `@@rls` + policies on 13 tables, `@@index([userId])` | Role `ohmygold_app` (first step). Grants (last step): SELECT/INSERT, plus column-limited UPDATE on mutable tables |
 
 `migrations.db.test.ts` pins this matrix: the exact table list, the exact trigger list, RLS enabled everywhere, and that `ohmygold_app` holds only SELECT/INSERT (plus column UPDATE, never on append-only tables). **A new table or trigger fails that test until you add it there**, which is the point: a new table also needs a `GRANT` and a policy.
@@ -78,6 +80,7 @@ Set `TEST_DATABASE_URL` to run against a real Postgres. The harness creates a ra
 
 - Money is `numeric(38,18)`, read as decimal text. Never a JS `number`.
 - Every foreign key is `ON DELETE RESTRICT`. Ledger-scoped children use composite keys `(ledgerId, id)`.
+- Validator functions that read other rows are `SECURITY DEFINER SET search_path = pg_catalog, public`: an INVOKER function only sees the caller's RLS scope, and a deferred check runs at COMMIT under whatever `app.ledger_id` holds then. RLS is not `FORCE`d, so the owner sees every row.
 - Connection strings come from the process environment only.
 - Migrations and the emitted contract are LF (see `.gitattributes`). Prisma hashes JSON, but diffs and review stay clean.
 - When patching `migration.ts` with a script, use a replacer function (`() => text`): `String.prototype.replace` interprets `$'` and `` $` `` in SQL such as `$fn$`.

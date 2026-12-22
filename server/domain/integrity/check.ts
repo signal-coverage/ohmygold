@@ -181,6 +181,10 @@ function checkLots(
   const open = new Map<string, { qty: Decimal; cost: Decimal }>();
   for (const lot of lots) {
     if (lot.voided) continue;
+    const holder = accounts.get(lot.accountId);
+    if (holder && holder.currency !== lot.currency) {
+      add({ code: "LOT_BALANCE_MISMATCH", accountId: lot.accountId, message: `Lot ${lot.id} is in ${lot.currency}, but account ${lot.accountId} holds ${holder.currency}` });
+    }
     const t = open.get(lot.accountId) ?? { qty: d("0"), cost: d("0") };
     open.set(lot.accountId, { qty: t.qty.plus(lot.qtyRemaining), cost: t.cost.plus(lot.costRemainingFunctional) });
   }

@@ -46,8 +46,8 @@ describe("lot check constraints", () => {
     const { postingIds } = await insertPostedEntry(w);
     const insert = (qtyInitial: string, unitCost: string) =>
       db.query(
-        `INSERT INTO lot (id, "ledgerId", "accountId", "currencyId", "acquiredAt", "qtyInitial", "qtyRemaining", "unitCostFunctional", "costRemainingFunctional", "sourcePostingId", "createdBy")
-         VALUES (gen_random_uuid(), $1, $2, $3, now(), $4, 0, $5, 0, $6, 'test')`,
+        `INSERT INTO lot (id, "ledgerId", "accountId", "currencyId", "acquiredAt", "heldSince", "qtyInitial", "qtyRemaining", "unitCostFunctional", "costRemainingFunctional", "sourcePostingId", "createdBy")
+         VALUES (gen_random_uuid(), $1, $2, $3, now(), now(), $4, 0, $5, 0, $6, 'test')`,
         [w.ledgerId, w.accountA, w.currencyId, qtyInitial, unitCost, postingIds[0]],
       );
     await expectSqlError(insert("0", "1"), SQLSTATE.checkViolation);

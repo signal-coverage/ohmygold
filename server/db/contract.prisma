@@ -287,6 +287,7 @@ model Lot {
   accountId               Uuid
   currencyId              Uuid
   acquiredAt              DateTime
+  heldSince               DateTime
   qtyInitial              NumericString(38, 18)
   qtyRemaining            NumericString(38, 18)
   unitCostFunctional      NumericString(38, 18)
@@ -309,6 +310,7 @@ model Lot {
   @@check(expression: sql`"costRemainingFunctional" >= 0`, name: "lot_cost_non_negative")
   @@check(expression: sql`"qtyRemaining" > 0 OR "costRemainingFunctional" = 0`, name: "lot_empty_has_no_cost")
   @@check(expression: sql`NOT "voided" OR "qtyRemaining" = 0`, name: "lot_voided_is_empty")
+  @@check(expression: sql`"heldSince" >= "acquiredAt"`, name: "lot_held_since_not_before_acquired")
   @@rls
   @@map("lot")
 }

@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'07d8b70f33e491338e9e3adba7b9e6fcb7762041d341a0084d1d486f70fa86fc'>;
+  StorageHashBase<'7861b8859db96f2853c3b62187b1b348fc63ab3c6210d59c59d2b7017ff5fbd6'>;
 export type ExecutionHash =
   ExecutionHashBase<'90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d'>;
 export type ProfileHash =
@@ -599,6 +599,7 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['Lot']['createdAt'];
     createdBy: FieldOutputTypes['public']['Lot']['createdBy'];
     currencyId: FieldOutputTypes['public']['Lot']['currencyId'];
+    heldSince: FieldOutputTypes['public']['Lot']['heldSince'];
     id: FieldOutputTypes['public']['Lot']['id'];
     ledgerId: FieldOutputTypes['public']['Lot']['ledgerId'];
     qtyInitial: FieldOutputTypes['public']['Lot']['qtyInitial'];
@@ -1754,6 +1755,13 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/uuid';
                   readonly codecId: 'pg/uuid@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly heldSince: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
                 readonly id: {
@@ -3612,6 +3620,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
               };
+              readonly heldSince: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
@@ -3724,6 +3740,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly createdBy: { readonly column: 'createdBy' };
                 readonly currencyId: { readonly column: 'currencyId' };
+                readonly heldSince: { readonly column: 'heldSince' };
                 readonly id: { readonly column: 'id' };
                 readonly ledgerId: { readonly column: 'ledgerId' };
                 readonly qtyInitial: { readonly column: 'qtyInitial' };

@@ -2014,6 +2014,16 @@
                   "kind": "scalar"
                 }
               },
+              "heldSince": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -2182,6 +2192,9 @@
                 },
                 "currencyId": {
                   "column": "currencyId"
+                },
+                "heldSince": {
+                  "column": "heldSince"
                 },
                 "id": {
                   "column": "id"
@@ -4656,6 +4669,11 @@
                   "prefix": "lot_empty_has_no_cost"
                 },
                 {
+                  "expression": "\"heldSince\" >= \"acquiredAt\"",
+                  "name": "lot_held_since_not_before_acquired_cc66d069",
+                  "prefix": "lot_held_since_not_before_acquired"
+                },
+                {
                   "expression": "\"qtyInitial\" > 0 AND \"unitCostFunctional\" >= 0",
                   "name": "lot_initial_positive_7dc9957a",
                   "prefix": "lot_initial_positive"
@@ -4715,6 +4733,14 @@
                   "codecId": "pg/uuid@1",
                   "dataType": "pg/uuid",
                   "nullable": false
+                },
+                "heldSince": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
                 },
                 "id": {
                   "codecId": "pg/uuid@1",
@@ -5691,7 +5717,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "07d8b70f33e491338e9e3adba7b9e6fcb7762041d341a0084d1d486f70fa86fc"
+    "storageHash": "7861b8859db96f2853c3b62187b1b348fc63ab3c6210d59c59d2b7017ff5fbd6"
   },
   "execution": {
     "executionHash": "90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d",
