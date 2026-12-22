@@ -7,7 +7,9 @@ import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planReversal } from "@/server/domain/reversal/reverse";
 import { planConversion } from "@/server/domain/rules/conversion";
+import { planExpense } from "@/server/domain/rules/expense";
 import { planIncome } from "@/server/domain/rules/income";
+import { planTransfer } from "@/server/domain/rules/transfer";
 import { ARS, LEDGER_ID, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/server/domain/testing/fixtures";
 
 function auditRows(): AuditRow[] {
@@ -59,6 +61,37 @@ function cleanSnapshot(): IntegritySnapshot {
     entries: [e1, e2, e3],
     assertions: [{ accountId: "bank-usdc", asOf: at("2026-03-10T12:30:00Z"), nativeAmount: d("1000") }],
     audit: auditRows(),
+    lots: reversal.lotsAfter,
+  };
+}
+
+/** Salary 1000 USDC into the bank, 400 moved to a wallet, then 10 USDC spent from the wallet. */
+function transferSnapshot(moveQty = "400"): IntegritySnapshot {
+  const rates = { "USDC/ARS": "1200" };
+  const salary = planIncome(makeContext({ rates, idPrefix: "a" }).ctx, {
+    assetAccountId: "bank-usdc",
+    incomeLines: [{ accountId: "income-salary", amount: Money.of("1000", USDC) }],
+  });
+  const moved = planTransfer(makeContext({ rates, lots: salary.lotsAfter, idPrefix: "b" }).ctx, {
+    fromAccountId: "bank-usdc",
+    toAccountId: "wallet-usdc-2",
+    amount: Money.of(moveQty, USDC),
+  });
+  const spent = planExpense(makeContext({ rates: { "USDC/ARS": "1300" }, lots: moved.lotsAfter, idPrefix: "c" }).ctx, {
+    assetAccountId: "wallet-usdc-2",
+    lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }],
+  });
+  return {
+    ledgerId: LEDGER_ID,
+    functional: ARS,
+    accounts: [...makeAccounts().values()],
+    entries: [
+      postEntry(salary, { id: "E1", seq: 1, effectiveAt: at("2026-03-10T12:00:00Z") }),
+      postEntry(moved, { id: "E2", seq: 2, effectiveAt: at("2026-03-10T13:00:00Z") }),
+      postEntry(spent, { id: "E3", seq: 3, effectiveAt: at("2026-03-10T14:00:00Z") }),
+    ],
+    assertions: [],
+    lots: spent.lotsAfter,
   };
 }
 
@@ -132,11 +165,11 @@ describe("checkIntegrity", () => {
     expect(codes(withAccount(cleanSnapshot(), "bank-usdc", { status: "CLOSED" }))).toContain("CLOSED_ACCOUNT_NONZERO");
   });
 
-  it("judges a closed foreign account by its native balance only (lots are ledger-wide)", () => {
+  it("flags a closed foreign account with zero native but leftover functional value", () => {
     const base = cleanSnapshot();
     const e1 = base.entries[0].postings[0];
     const drifted = withPosting({ ...base, entries: base.entries.slice(0, 2) }, "E1", 0, { functionalAmount: e1.functionalAmount.plus("100000") });
-    expect(codes(withAccount(drifted, "bank-usdc", { status: "CLOSED" }))).not.toContain("CLOSED_ACCOUNT_NONZERO");
+    expect(codes(withAccount(drifted, "bank-usdc", { status: "CLOSED" }))).toContain("CLOSED_ACCOUNT_NONZERO");
   });
 
   it("flags a balance assertion that disagrees with the derived balance as of its date", () => {
@@ -156,5 +189,37 @@ describe("checkIntegrity", () => {
     const s = cleanSnapshot();
     const audit = (s.audit ?? []).map((row, i) => (i === 1 ? { ...row, payload: { entry: "FORGED" } } : row));
     expect(codes({ ...s, audit })).toContain("AUDIT_CHAIN_BROKEN");
+  });
+
+  it("finds nothing wrong after a transfer and a spend from the destination, lots included", () => {
+    expect(checkIntegrity(transferSnapshot())).toEqual([]);
+  });
+
+  it("flags lots that disagree with the account's native balance", () => {
+    const base = transferSnapshot();
+    const lots = (base.lots ?? []).map((l) => (l.accountId === "wallet-usdc-2" && !l.voided ? { ...l, qtyRemaining: l.qtyRemaining.minus(1) } : l));
+    const found = checkIntegrity({ ...base, lots }).filter((f) => f.code === "LOT_BALANCE_MISMATCH");
+    expect(found.map((f) => f.accountId)).toEqual(["wallet-usdc-2"]);
+  });
+
+  it("flags lots whose remaining cost disagrees with the account's functional balance", () => {
+    const base = transferSnapshot();
+    const lots = (base.lots ?? []).map((l) => (l.accountId === "bank-usdc" ? { ...l, costRemainingFunctional: l.costRemainingFunctional.plus("0.01") } : l));
+    const found = checkIntegrity({ ...base, lots }).filter((f) => f.code === "LOT_BALANCE_MISMATCH");
+    expect(found.map((f) => f.accountId)).toEqual(["bank-usdc"]);
+  });
+
+  it("flags an open lot that sits in an account that cannot hold lots", () => {
+    const base = transferSnapshot();
+    const stray = { ...(base.lots ?? [])[0], id: "stray", accountId: "bank-ars" };
+    expect(checkIntegrity({ ...base, lots: [...(base.lots ?? []), stray] }).map((f) => [f.code, f.accountId])).toContainEqual(["LOT_BALANCE_MISMATCH", "bank-ars"]);
+  });
+
+  it("applies the R20 invariant per account, even when another account holds the currency", () => {
+    const base = transferSnapshot("1000");
+    const source = base.entries[1].postings[1];
+    const tampered = withPosting(base, "E2", 1, { functionalAmount: source.functionalAmount.plus("1") });
+    const found = checkIntegrity(tampered).filter((f) => f.code === "CURRENCY_INVARIANT");
+    expect(found.map((f) => f.accountId)).toEqual(["bank-usdc"]);
   });
 });

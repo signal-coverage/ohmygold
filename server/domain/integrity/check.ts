@@ -1,6 +1,7 @@
 import { type AuditRow, verifyChain } from "@/server/domain/audit/chain";
 import { computeBalances } from "@/server/domain/integrity/balances";
 import type { Account, PostedEntry, PostedPosting } from "@/server/domain/ledger/types";
+import type { Lot } from "@/server/domain/lots/lots";
 import { Decimal, d, roundHalfEven } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 
@@ -15,6 +16,7 @@ export type IntegrityCode =
   | "CLOSED_ACCOUNT_NONZERO"
   | "ASSERTION_MISMATCH"
   | "CURRENCY_INVARIANT"
+  | "LOT_BALANCE_MISMATCH"
   | "AUDIT_CHAIN_BROKEN";
 
 export interface IntegrityFinding {
@@ -31,6 +33,8 @@ export interface IntegritySnapshot {
   entries: readonly PostedEntry[];
   assertions: readonly { accountId: string; asOf: Date; nativeAmount: Decimal }[];
   audit?: readonly AuditRow[];
+  /** Current lots; when given, each foreign asset account's open lots must reconcile with its balances. */
+  lots?: readonly Lot[];
 }
 
 /** Read-only verification of the ledger invariants (spec section 9). An empty result means clean. */
@@ -60,9 +64,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
   const balances = computeBalances(s.entries);
   for (const account of s.accounts) {
     const balance = balances.get(account.id);
-    // Lots are ledger-wide, so a foreign-currency holding is judged by its native balance only.
-    const nativeOnly = (account.kind === "ASSET" || account.kind === "LIABILITY") && account.currency !== s.functional.code;
-    const leftover = balance && (!balance.native.isZero() || (!nativeOnly && !balance.functional.isZero()));
+    const leftover = balance && (!balance.native.isZero() || !balance.functional.isZero());
     if (account.status === "CLOSED" && leftover) {
       add({ code: "CLOSED_ACCOUNT_NONZERO", accountId: account.id, message: `Closed account ${account.id} still has a balance` });
     }
@@ -81,6 +83,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
   }
 
   checkCurrencyInvariant(s, balances, add);
+  if (s.lots) checkLots(s, s.lots, balances, add);
 
   if (s.audit && !verifyChain(s.audit).ok) {
     add({ code: "AUDIT_CHAIN_BROKEN", message: "The audit hash chain does not verify" });
@@ -143,23 +146,60 @@ function checkMirror(entry: PostedEntry, original: PostedEntry | undefined, add:
   if (!mirrors) add({ code: "REVERSAL_NOT_MIRROR", entryId: entry.id, message: `Reversal ${entry.id} is not an exact mirror of ${entry.reversesEntryId}` });
 }
 
-/** R20: for each non-functional currency, a zero native balance across holdings must have a zero functional balance. */
+/** A non-system asset account in a non-functional currency: the only accounts that hold lots (R20). */
+function holdsLots(account: Account, functional: Currency): boolean {
+  return account.kind === "ASSET" && !account.isSystem && !!account.currency && account.currency !== functional.code;
+}
+
+/** R20, per account: zero native balance implies zero functional balance. */
 function checkCurrencyInvariant(
   s: IntegritySnapshot,
   balances: ReturnType<typeof computeBalances>,
   add: (f: IntegrityFinding) => void,
 ): void {
-  const totals = new Map<string, { native: Decimal; functional: Decimal }>();
   for (const account of s.accounts) {
-    if (account.kind !== "ASSET" || account.isSystem || !account.currency || account.currency === s.functional.code) continue;
+    if (!holdsLots(account, s.functional)) continue;
     const balance = balances.get(account.id);
-    if (!balance) continue;
-    const t = totals.get(account.currency) ?? { native: d("0"), functional: d("0") };
-    totals.set(account.currency, { native: t.native.plus(balance.native), functional: t.functional.plus(balance.functional) });
+    if (balance && balance.native.isZero() && !balance.functional.isZero()) {
+      add({
+        code: "CURRENCY_INVARIANT",
+        accountId: account.id,
+        message: `Account ${account.id} has a zero native balance but ${balance.functional.toString()} functional value left`,
+      });
+    }
   }
-  for (const [code, t] of totals) {
-    if (t.native.isZero() && !t.functional.isZero()) {
-      add({ code: "CURRENCY_INVARIANT", message: `${code} has a zero native balance but ${t.functional.toString()} functional value left` });
+}
+
+/** Per account: open lot quantity equals the native balance and open lot cost equals the functional balance. */
+function checkLots(
+  s: IntegritySnapshot,
+  lots: readonly Lot[],
+  balances: ReturnType<typeof computeBalances>,
+  add: (f: IntegrityFinding) => void,
+): void {
+  const accounts = new Map(s.accounts.map((a) => [a.id, a]));
+  const open = new Map<string, { qty: Decimal; cost: Decimal }>();
+  for (const lot of lots) {
+    if (lot.voided) continue;
+    const t = open.get(lot.accountId) ?? { qty: d("0"), cost: d("0") };
+    open.set(lot.accountId, { qty: t.qty.plus(lot.qtyRemaining), cost: t.cost.plus(lot.costRemainingFunctional) });
+  }
+  for (const [accountId, t] of open) {
+    const account = accounts.get(accountId);
+    if ((!account || !holdsLots(account, s.functional)) && (!t.qty.isZero() || !t.cost.isZero())) {
+      add({ code: "LOT_BALANCE_MISMATCH", accountId, message: `Open lots sit in account ${accountId}, which cannot hold lots` });
+    }
+  }
+  for (const account of s.accounts) {
+    if (!holdsLots(account, s.functional)) continue;
+    const balance = balances.get(account.id) ?? { native: d("0"), functional: d("0") };
+    const t = open.get(account.id) ?? { qty: d("0"), cost: d("0") };
+    if (!t.qty.equals(balance.native) || !t.cost.equals(balance.functional)) {
+      add({
+        code: "LOT_BALANCE_MISMATCH",
+        accountId: account.id,
+        message: `Account ${account.id}: lots hold ${t.qty.toString()} at cost ${t.cost.toString()}, balances are ${balance.native.toString()} and ${balance.functional.toString()}`,
+      });
     }
   }
 }

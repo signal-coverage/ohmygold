@@ -85,7 +85,7 @@ class Harness {
   }
 
   integrity() {
-    return checkIntegrity({ ledgerId: LEDGER_ID, functional: ARS, accounts: [...makeAccounts().values()], entries: this.entries, assertions: [] });
+    return checkIntegrity({ ledgerId: LEDGER_ID, functional: ARS, accounts: [...makeAccounts().values()], entries: this.entries, assertions: [], lots: this.lots });
   }
 
   balance(accountId: string) {
