@@ -1,0 +1,3246 @@
+[
+  {
+    "id": "table.audit_log",
+    "label": "Create table \"audit_log\"",
+    "summary": "Creates table \"audit_log\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"audit_log\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"audit_log\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"audit_log\"",
+        "sql": "CREATE TABLE \"public\".\"audit_log\" (\n  \"action\" text NOT NULL,\n  \"actorId\" text NOT NULL,\n  \"after\" jsonb,\n  \"at\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"before\" jsonb,\n  \"entityId\" text NOT NULL,\n  \"entityType\" text NOT NULL,\n  \"hash\" text NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"prevHash\" text NOT NULL,\n  \"seq\" numeric NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"audit_log_hash_format_ea3e9dc1\" CHECK (\"prevHash\" ~ '^[0-9a-f]{64}$' AND \"hash\" ~ '^[0-9a-f]{64}$')\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"audit_log\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"audit_log\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.balance_assertion",
+    "label": "Create table \"balance_assertion\"",
+    "summary": "Creates table \"balance_assertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "balance_assertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"balance_assertion\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"balance_assertion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"balance_assertion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"balance_assertion\"",
+        "sql": "CREATE TABLE \"public\".\"balance_assertion\" (\n  \"accountId\" uuid NOT NULL,\n  \"asOf\" timestamptz(3) NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"evidenceRef\" text,\n  \"id\" uuid NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"nativeAmount\" numeric(38,18) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"balance_assertion\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"balance_assertion\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"balance_assertion\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.import_record",
+    "label": "Create table \"import_record\"",
+    "summary": "Creates table \"import_record\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "import_record"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"import_record\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"import_record\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"import_record\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"import_record\"",
+        "sql": "CREATE TABLE \"public\".\"import_record\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"exportCode\" text NOT NULL,\n  \"fileHash\" text NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"importedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"resultingLedgerId\" uuid NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"import_record\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"import_record\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"import_record\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.journal_entry",
+    "label": "Create table \"journal_entry\"",
+    "summary": "Creates table \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"journal_entry\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"journal_entry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"journal_entry\"",
+        "sql": "CREATE TABLE \"public\".\"journal_entry\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"createdTxid\" xid8 DEFAULT (pg_current_xact_id()) NOT NULL,\n  \"effectiveAt\" timestamptz(3) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"kind\" text NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"operationId\" uuid NOT NULL,\n  \"reversesEntryId\" uuid,\n  \"seq\" numeric NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"journal_entry_kind_check_8840998e\" CHECK (\"kind\" IN ('POSTING', 'REVERSAL')),\n  CONSTRAINT \"journal_entry_seq_positive_275e0eeb\" CHECK (\"seq\" > 0)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"journal_entry\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"journal_entry\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.lot",
+    "label": "Create table \"lot\"",
+    "summary": "Creates table \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"lot\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"lot\"",
+        "sql": "CREATE TABLE \"public\".\"lot\" (\n  \"accountId\" uuid NOT NULL,\n  \"acquiredAt\" timestamptz(3) NOT NULL,\n  \"costRemainingFunctional\" numeric(38,18) NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"currencyId\" uuid NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"qtyInitial\" numeric(38,18) NOT NULL,\n  \"qtyRemaining\" numeric(38,18) NOT NULL,\n  \"sourcePostingId\" uuid NOT NULL,\n  \"unitCostFunctional\" numeric(38,18) NOT NULL,\n  \"voided\" bool DEFAULT false NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"lot\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"lot\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"lot\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.lot_consumption",
+    "label": "Create table \"lot_consumption\"",
+    "summary": "Creates table \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"lot_consumption\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"lot_consumption\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"lot_consumption\"",
+        "sql": "CREATE TABLE \"public\".\"lot_consumption\" (\n  \"costFunctional\" numeric(38,18) NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"lotId\" uuid NOT NULL,\n  \"postingId\" uuid NOT NULL,\n  \"qty\" numeric(38,18) NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"lot_consumption_qty_positive_2e7c84e6\" CHECK (\"qty\" > 0)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"lot_consumption\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"lot_consumption\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.operation",
+    "label": "Create table \"operation\"",
+    "summary": "Creates table \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"operation\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"operation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"operation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"operation\"",
+        "sql": "CREATE TABLE \"public\".\"operation\" (\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"description\" text NOT NULL,\n  \"effectiveAt\" timestamptz(3) NOT NULL,\n  \"effectiveDate\" date NOT NULL,\n  \"evidenceRef\" text,\n  \"externalRef\" text,\n  \"id\" uuid NOT NULL,\n  \"idempotencyKey\" text NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"originalCreatedBy\" text,\n  \"originalRecordedAt\" timestamptz(3),\n  \"payload\" jsonb NOT NULL,\n  \"recordedAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"reversesOperationId\" uuid,\n  \"ruleVersion\" int4 NOT NULL,\n  \"supersedesOperationId\" uuid,\n  \"type\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"operation_type_present_a77613ea\" CHECK (btrim(\"type\") <> '')\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"operation\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"operation\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"operation\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.posting",
+    "label": "Create table \"posting\"",
+    "summary": "Creates table \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"posting\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"posting\"",
+        "sql": "CREATE TABLE \"public\".\"posting\" (\n  \"accountId\" uuid NOT NULL,\n  \"amount\" numeric(38,18) NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"currencyId\" uuid NOT NULL,\n  \"entryId\" uuid NOT NULL,\n  \"functionalAmount\" numeric(38,18) NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"rate\" numeric(38,18) NOT NULL,\n  \"rateEffectiveAt\" timestamptz(3) NOT NULL,\n  \"rateId\" uuid,\n  \"rateOrigin\" text NOT NULL,\n  \"rateSource\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"posting_rateOrigin_check_61f1fd1a\" CHECK (\"rateOrigin\" IN ('TABLE', 'USER_OVERRIDE', 'DERIVED')),\n  CONSTRAINT \"posting_rate_positive_c2c4c0b8\" CHECK (\"rate\" > 0)\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"posting\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"posting\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.audit_log.audit_log_ledgerId_seq_key",
+    "label": "Add unique constraint on \"audit_log\" (ledgerId, seq)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "audit_log_ledgerId_seq_key",
+        "table": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"audit_log_ledgerId_seq_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "audit_log_ledgerId_seq_key",
+          "public",
+          "\"public\".\"audit_log\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"audit_log_ledgerId_seq_key\" on \"audit_log\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"audit_log_ledgerId_seq_key\"",
+        "sql": "ALTER TABLE \"public\".\"audit_log\" ADD CONSTRAINT \"audit_log_ledgerId_seq_key\" UNIQUE (\"ledgerId\", \"seq\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"audit_log_ledgerId_seq_key\" exists on (ledgerId, seq)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "audit_log_ledgerId_seq_key",
+          "public",
+          "\"public\".\"audit_log\"",
+          "u",
+          "[\"ledgerId\",\"seq\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.journal_entry.journal_entry_ledgerId_id_key",
+    "label": "Add unique constraint on \"journal_entry\" (ledgerId, id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "journal_entry_ledgerId_id_key",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"journal_entry_ledgerId_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_id_key",
+          "public",
+          "\"public\".\"journal_entry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"journal_entry_ledgerId_id_key\" on \"journal_entry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"journal_entry_ledgerId_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"journal_entry\" ADD CONSTRAINT \"journal_entry_ledgerId_id_key\" UNIQUE (\"ledgerId\", \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"journal_entry_ledgerId_id_key\" exists on (ledgerId, id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_id_key",
+          "public",
+          "\"public\".\"journal_entry\"",
+          "u",
+          "[\"ledgerId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.journal_entry.journal_entry_ledgerId_seq_key",
+    "label": "Add unique constraint on \"journal_entry\" (ledgerId, seq)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "journal_entry_ledgerId_seq_key",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"journal_entry_ledgerId_seq_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_seq_key",
+          "public",
+          "\"public\".\"journal_entry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"journal_entry_ledgerId_seq_key\" on \"journal_entry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"journal_entry_ledgerId_seq_key\"",
+        "sql": "ALTER TABLE \"public\".\"journal_entry\" ADD CONSTRAINT \"journal_entry_ledgerId_seq_key\" UNIQUE (\"ledgerId\", \"seq\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"journal_entry_ledgerId_seq_key\" exists on (ledgerId, seq)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_seq_key",
+          "public",
+          "\"public\".\"journal_entry\"",
+          "u",
+          "[\"ledgerId\",\"seq\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.lot.lot_ledgerId_id_key",
+    "label": "Add unique constraint on \"lot\" (ledgerId, id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "lot_ledgerId_id_key",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lot_ledgerId_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_ledgerId_id_key",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"lot_ledgerId_id_key\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"lot_ledgerId_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"lot\" ADD CONSTRAINT \"lot_ledgerId_id_key\" UNIQUE (\"ledgerId\", \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"lot_ledgerId_id_key\" exists on (ledgerId, id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "lot_ledgerId_id_key",
+          "public",
+          "\"public\".\"lot\"",
+          "u",
+          "[\"ledgerId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.lot_consumption.lot_consumption_ledgerId_id_key",
+    "label": "Add unique constraint on \"lot_consumption\" (ledgerId, id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "lot_consumption_ledgerId_id_key",
+        "table": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lot_consumption_ledgerId_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_consumption_ledgerId_id_key",
+          "public",
+          "\"public\".\"lot_consumption\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"lot_consumption_ledgerId_id_key\" on \"lot_consumption\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"lot_consumption_ledgerId_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"lot_consumption\" ADD CONSTRAINT \"lot_consumption_ledgerId_id_key\" UNIQUE (\"ledgerId\", \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"lot_consumption_ledgerId_id_key\" exists on (ledgerId, id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "lot_consumption_ledgerId_id_key",
+          "public",
+          "\"public\".\"lot_consumption\"",
+          "u",
+          "[\"ledgerId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.operation.operation_ledgerId_id_key",
+    "label": "Add unique constraint on \"operation\" (ledgerId, id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "operation_ledgerId_id_key",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"operation_ledgerId_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "operation_ledgerId_id_key",
+          "public",
+          "\"public\".\"operation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"operation_ledgerId_id_key\" on \"operation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"operation_ledgerId_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"operation\" ADD CONSTRAINT \"operation_ledgerId_id_key\" UNIQUE (\"ledgerId\", \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"operation_ledgerId_id_key\" exists on (ledgerId, id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "operation_ledgerId_id_key",
+          "public",
+          "\"public\".\"operation\"",
+          "u",
+          "[\"ledgerId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.operation.operation_ledgerId_idempotencyKey_key",
+    "label": "Add unique constraint on \"operation\" (ledgerId, idempotencyKey)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "operation_ledgerId_idempotencyKey_key",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"operation_ledgerId_idempotencyKey_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "operation_ledgerId_idempotencyKey_key",
+          "public",
+          "\"public\".\"operation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"operation_ledgerId_idempotencyKey_key\" on \"operation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"operation_ledgerId_idempotencyKey_key\"",
+        "sql": "ALTER TABLE \"public\".\"operation\" ADD CONSTRAINT \"operation_ledgerId_idempotencyKey_key\" UNIQUE (\"ledgerId\", \"idempotencyKey\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"operation_ledgerId_idempotencyKey_key\" exists on (ledgerId, idempotencyKey)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "operation_ledgerId_idempotencyKey_key",
+          "public",
+          "\"public\".\"operation\"",
+          "u",
+          "[\"ledgerId\",\"idempotencyKey\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.posting.posting_ledgerId_id_key",
+    "label": "Add unique constraint on \"posting\" (ledgerId, id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "posting_ledgerId_id_key",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"posting_ledgerId_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_ledgerId_id_key",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"posting_ledgerId_id_key\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"posting_ledgerId_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" ADD CONSTRAINT \"posting_ledgerId_id_key\" UNIQUE (\"ledgerId\", \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"posting_ledgerId_id_key\" exists on (ledgerId, id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "posting_ledgerId_id_key",
+          "public",
+          "\"public\".\"posting\"",
+          "u",
+          "[\"ledgerId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.audit_log.audit_log_ledgerId_idx_71c79e76",
+    "label": "Create index \"audit_log_ledgerId_idx_71c79e76\" on \"audit_log\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "audit_log_ledgerId_idx_71c79e76",
+        "table": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"audit_log_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"audit_log_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"audit_log_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"audit_log_ledgerId_idx_71c79e76\" ON \"public\".\"audit_log\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"audit_log_ledgerId_idx_71c79e76\" exists on \"audit_log\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"audit_log_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"audit_log\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.balance_assertion.balance_assertion_ledgerId_accountId_asOf_idx_267f7360",
+    "label": "Create index \"balance_assertion_ledgerId_accountId_asOf_idx_267f7360\" on \"balance_assertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "balance_assertion_ledgerId_accountId_asOf_idx_267f7360",
+        "table": "balance_assertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"balance_assertion_ledgerId_accountId_asOf_idx_267f7360\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"balance_assertion_ledgerId_accountId_asOf_idx_267f7360\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"balance_assertion_ledgerId_accountId_asOf_idx_267f7360\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"balance_assertion_ledgerId_accountId_asOf_idx_267f7360\"",
+        "sql": "CREATE INDEX \"balance_assertion_ledgerId_accountId_asOf_idx_267f7360\" ON \"public\".\"balance_assertion\" (\"ledgerId\", \"accountId\", \"asOf\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"balance_assertion_ledgerId_accountId_asOf_idx_267f7360\" exists on \"balance_assertion\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"balance_assertion_ledgerId_accountId_asOf_idx_267f7360\"",
+          "i",
+          "I",
+          "\"public\".\"balance_assertion\"",
+          "btree",
+          "[\"ledgerId\",\"accountId\",\"asOf\"]",
+          "[0,0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.balance_assertion.balance_assertion_ledgerId_accountId_idx_bed6d810",
+    "label": "Create index \"balance_assertion_ledgerId_accountId_idx_bed6d810\" on \"balance_assertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "balance_assertion_ledgerId_accountId_idx_bed6d810",
+        "table": "balance_assertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"balance_assertion_ledgerId_accountId_idx_bed6d810\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"balance_assertion_ledgerId_accountId_idx_bed6d810\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"balance_assertion_ledgerId_accountId_idx_bed6d810\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"balance_assertion_ledgerId_accountId_idx_bed6d810\"",
+        "sql": "CREATE INDEX \"balance_assertion_ledgerId_accountId_idx_bed6d810\" ON \"public\".\"balance_assertion\" (\"ledgerId\", \"accountId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"balance_assertion_ledgerId_accountId_idx_bed6d810\" exists on \"balance_assertion\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"balance_assertion_ledgerId_accountId_idx_bed6d810\"",
+          "i",
+          "I",
+          "\"public\".\"balance_assertion\"",
+          "btree",
+          "[\"ledgerId\",\"accountId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.balance_assertion.balance_assertion_ledgerId_idx_71c79e76",
+    "label": "Create index \"balance_assertion_ledgerId_idx_71c79e76\" on \"balance_assertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "balance_assertion_ledgerId_idx_71c79e76",
+        "table": "balance_assertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"balance_assertion_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"balance_assertion_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"balance_assertion_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"balance_assertion_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"balance_assertion_ledgerId_idx_71c79e76\" ON \"public\".\"balance_assertion\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"balance_assertion_ledgerId_idx_71c79e76\" exists on \"balance_assertion\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"balance_assertion_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"balance_assertion\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.import_record.import_record_resultingLedgerId_idx_a91c04cf",
+    "label": "Create index \"import_record_resultingLedgerId_idx_a91c04cf\" on \"import_record\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "import_record_resultingLedgerId_idx_a91c04cf",
+        "table": "import_record"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"import_record_resultingLedgerId_idx_a91c04cf\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"import_record_resultingLedgerId_idx_a91c04cf\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"import_record_resultingLedgerId_idx_a91c04cf\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"import_record_resultingLedgerId_idx_a91c04cf\"",
+        "sql": "CREATE INDEX \"import_record_resultingLedgerId_idx_a91c04cf\" ON \"public\".\"import_record\" (\"resultingLedgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"import_record_resultingLedgerId_idx_a91c04cf\" exists on \"import_record\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"import_record_resultingLedgerId_idx_a91c04cf\"",
+          "i",
+          "I",
+          "\"public\".\"import_record\"",
+          "btree",
+          "[\"resultingLedgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.journal_entry.journal_entry_ledgerId_idx_71c79e76",
+    "label": "Create index \"journal_entry_ledgerId_idx_71c79e76\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "journal_entry_ledgerId_idx_71c79e76",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"journal_entry_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"journal_entry_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"journal_entry_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"journal_entry_ledgerId_idx_71c79e76\" ON \"public\".\"journal_entry\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"journal_entry_ledgerId_idx_71c79e76\" exists on \"journal_entry\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"journal_entry\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.journal_entry.journal_entry_ledgerId_operationId_idx_78d5843a",
+    "label": "Create index \"journal_entry_ledgerId_operationId_idx_78d5843a\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "journal_entry_ledgerId_operationId_idx_78d5843a",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"journal_entry_ledgerId_operationId_idx_78d5843a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry_ledgerId_operationId_idx_78d5843a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"journal_entry_ledgerId_operationId_idx_78d5843a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"journal_entry_ledgerId_operationId_idx_78d5843a\"",
+        "sql": "CREATE INDEX \"journal_entry_ledgerId_operationId_idx_78d5843a\" ON \"public\".\"journal_entry\" (\"ledgerId\", \"operationId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"journal_entry_ledgerId_operationId_idx_78d5843a\" exists on \"journal_entry\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry_ledgerId_operationId_idx_78d5843a\"",
+          "i",
+          "I",
+          "\"public\".\"journal_entry\"",
+          "btree",
+          "[\"ledgerId\",\"operationId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.journal_entry.journal_entry_ledgerId_reversesEntryId_idx_f4360596",
+    "label": "Create index \"journal_entry_ledgerId_reversesEntryId_idx_f4360596\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "journal_entry_ledgerId_reversesEntryId_idx_f4360596",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"journal_entry_ledgerId_reversesEntryId_idx_f4360596\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry_ledgerId_reversesEntryId_idx_f4360596\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"journal_entry_ledgerId_reversesEntryId_idx_f4360596\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"journal_entry_ledgerId_reversesEntryId_idx_f4360596\"",
+        "sql": "CREATE INDEX \"journal_entry_ledgerId_reversesEntryId_idx_f4360596\" ON \"public\".\"journal_entry\" (\"ledgerId\", \"reversesEntryId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"journal_entry_ledgerId_reversesEntryId_idx_f4360596\" exists on \"journal_entry\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry_ledgerId_reversesEntryId_idx_f4360596\"",
+          "i",
+          "I",
+          "\"public\".\"journal_entry\"",
+          "btree",
+          "[\"ledgerId\",\"reversesEntryId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lot.lot_currencyId_idx_807c74e9",
+    "label": "Create index \"lot_currencyId_idx_807c74e9\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lot_currencyId_idx_807c74e9",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lot_currencyId_idx_807c74e9\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_currencyId_idx_807c74e9\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"lot_currencyId_idx_807c74e9\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lot_currencyId_idx_807c74e9\"",
+        "sql": "CREATE INDEX \"lot_currencyId_idx_807c74e9\" ON \"public\".\"lot\" (\"currencyId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lot_currencyId_idx_807c74e9\" exists on \"lot\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_currencyId_idx_807c74e9\"",
+          "i",
+          "I",
+          "\"public\".\"lot\"",
+          "btree",
+          "[\"currencyId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lot.lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52",
+    "label": "Create index \"lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52\"",
+        "sql": "CREATE INDEX \"lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52\" ON \"public\".\"lot\" (\"ledgerId\", \"accountId\", \"currencyId\", \"acquiredAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52\" exists on \"lot\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52\"",
+          "i",
+          "I",
+          "\"public\".\"lot\"",
+          "btree",
+          "[\"ledgerId\",\"accountId\",\"currencyId\",\"acquiredAt\"]",
+          "[0,0,0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lot.lot_ledgerId_accountId_idx_bed6d810",
+    "label": "Create index \"lot_ledgerId_accountId_idx_bed6d810\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lot_ledgerId_accountId_idx_bed6d810",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lot_ledgerId_accountId_idx_bed6d810\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_ledgerId_accountId_idx_bed6d810\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"lot_ledgerId_accountId_idx_bed6d810\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lot_ledgerId_accountId_idx_bed6d810\"",
+        "sql": "CREATE INDEX \"lot_ledgerId_accountId_idx_bed6d810\" ON \"public\".\"lot\" (\"ledgerId\", \"accountId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lot_ledgerId_accountId_idx_bed6d810\" exists on \"lot\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_ledgerId_accountId_idx_bed6d810\"",
+          "i",
+          "I",
+          "\"public\".\"lot\"",
+          "btree",
+          "[\"ledgerId\",\"accountId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lot.lot_ledgerId_idx_71c79e76",
+    "label": "Create index \"lot_ledgerId_idx_71c79e76\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lot_ledgerId_idx_71c79e76",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lot_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"lot_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lot_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"lot_ledgerId_idx_71c79e76\" ON \"public\".\"lot\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lot_ledgerId_idx_71c79e76\" exists on \"lot\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"lot\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lot.lot_ledgerId_sourcePostingId_idx_f6ccfc34",
+    "label": "Create index \"lot_ledgerId_sourcePostingId_idx_f6ccfc34\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lot_ledgerId_sourcePostingId_idx_f6ccfc34",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lot_ledgerId_sourcePostingId_idx_f6ccfc34\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_ledgerId_sourcePostingId_idx_f6ccfc34\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"lot_ledgerId_sourcePostingId_idx_f6ccfc34\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lot_ledgerId_sourcePostingId_idx_f6ccfc34\"",
+        "sql": "CREATE INDEX \"lot_ledgerId_sourcePostingId_idx_f6ccfc34\" ON \"public\".\"lot\" (\"ledgerId\", \"sourcePostingId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lot_ledgerId_sourcePostingId_idx_f6ccfc34\" exists on \"lot\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_ledgerId_sourcePostingId_idx_f6ccfc34\"",
+          "i",
+          "I",
+          "\"public\".\"lot\"",
+          "btree",
+          "[\"ledgerId\",\"sourcePostingId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lot_consumption.lot_consumption_ledgerId_idx_71c79e76",
+    "label": "Create index \"lot_consumption_ledgerId_idx_71c79e76\" on \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lot_consumption_ledgerId_idx_71c79e76",
+        "table": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lot_consumption_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"lot_consumption_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lot_consumption_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"lot_consumption_ledgerId_idx_71c79e76\" ON \"public\".\"lot_consumption\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lot_consumption_ledgerId_idx_71c79e76\" exists on \"lot_consumption\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"lot_consumption\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lot_consumption.lot_consumption_ledgerId_lotId_idx_047fa335",
+    "label": "Create index \"lot_consumption_ledgerId_lotId_idx_047fa335\" on \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lot_consumption_ledgerId_lotId_idx_047fa335",
+        "table": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lot_consumption_ledgerId_lotId_idx_047fa335\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption_ledgerId_lotId_idx_047fa335\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"lot_consumption_ledgerId_lotId_idx_047fa335\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lot_consumption_ledgerId_lotId_idx_047fa335\"",
+        "sql": "CREATE INDEX \"lot_consumption_ledgerId_lotId_idx_047fa335\" ON \"public\".\"lot_consumption\" (\"ledgerId\", \"lotId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lot_consumption_ledgerId_lotId_idx_047fa335\" exists on \"lot_consumption\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption_ledgerId_lotId_idx_047fa335\"",
+          "i",
+          "I",
+          "\"public\".\"lot_consumption\"",
+          "btree",
+          "[\"ledgerId\",\"lotId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.lot_consumption.lot_consumption_ledgerId_postingId_idx_739b19e0",
+    "label": "Create index \"lot_consumption_ledgerId_postingId_idx_739b19e0\" on \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "lot_consumption_ledgerId_postingId_idx_739b19e0",
+        "table": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"lot_consumption_ledgerId_postingId_idx_739b19e0\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption_ledgerId_postingId_idx_739b19e0\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"lot_consumption_ledgerId_postingId_idx_739b19e0\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"lot_consumption_ledgerId_postingId_idx_739b19e0\"",
+        "sql": "CREATE INDEX \"lot_consumption_ledgerId_postingId_idx_739b19e0\" ON \"public\".\"lot_consumption\" (\"ledgerId\", \"postingId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"lot_consumption_ledgerId_postingId_idx_739b19e0\" exists on \"lot_consumption\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption_ledgerId_postingId_idx_739b19e0\"",
+          "i",
+          "I",
+          "\"public\".\"lot_consumption\"",
+          "btree",
+          "[\"ledgerId\",\"postingId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.operation.operation_external_ref_key_f06e5de9",
+    "label": "Create index \"operation_external_ref_key_f06e5de9\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "operation_external_ref_key_f06e5de9",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"operation_external_ref_key_f06e5de9\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"operation_external_ref_key_f06e5de9\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"operation_external_ref_key_f06e5de9\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"operation_external_ref_key_f06e5de9\"",
+        "sql": "CREATE UNIQUE INDEX \"operation_external_ref_key_f06e5de9\" ON \"public\".\"operation\" (\"ledgerId\", \"externalRef\") WHERE (\"externalRef\" IS NOT NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"operation_external_ref_key_f06e5de9\" exists on \"operation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"operation_external_ref_key_f06e5de9\"",
+          "i",
+          "I",
+          "\"public\".\"operation\"",
+          "btree",
+          "[\"ledgerId\",\"externalRef\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.operation.operation_ledgerId_idx_71c79e76",
+    "label": "Create index \"operation_ledgerId_idx_71c79e76\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "operation_ledgerId_idx_71c79e76",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"operation_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"operation_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"operation_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"operation_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"operation_ledgerId_idx_71c79e76\" ON \"public\".\"operation\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"operation_ledgerId_idx_71c79e76\" exists on \"operation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"operation_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"operation\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.operation.operation_ledgerId_reversesOperationId_idx_c3a0bd76",
+    "label": "Create index \"operation_ledgerId_reversesOperationId_idx_c3a0bd76\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "operation_ledgerId_reversesOperationId_idx_c3a0bd76",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"operation_ledgerId_reversesOperationId_idx_c3a0bd76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"operation_ledgerId_reversesOperationId_idx_c3a0bd76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"operation_ledgerId_reversesOperationId_idx_c3a0bd76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"operation_ledgerId_reversesOperationId_idx_c3a0bd76\"",
+        "sql": "CREATE INDEX \"operation_ledgerId_reversesOperationId_idx_c3a0bd76\" ON \"public\".\"operation\" (\"ledgerId\", \"reversesOperationId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"operation_ledgerId_reversesOperationId_idx_c3a0bd76\" exists on \"operation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"operation_ledgerId_reversesOperationId_idx_c3a0bd76\"",
+          "i",
+          "I",
+          "\"public\".\"operation\"",
+          "btree",
+          "[\"ledgerId\",\"reversesOperationId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.operation.operation_ledgerId_supersedesOperationId_idx_78253e76",
+    "label": "Create index \"operation_ledgerId_supersedesOperationId_idx_78253e76\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "operation_ledgerId_supersedesOperationId_idx_78253e76",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"operation_ledgerId_supersedesOperationId_idx_78253e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"operation_ledgerId_supersedesOperationId_idx_78253e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"operation_ledgerId_supersedesOperationId_idx_78253e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"operation_ledgerId_supersedesOperationId_idx_78253e76\"",
+        "sql": "CREATE INDEX \"operation_ledgerId_supersedesOperationId_idx_78253e76\" ON \"public\".\"operation\" (\"ledgerId\", \"supersedesOperationId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"operation_ledgerId_supersedesOperationId_idx_78253e76\" exists on \"operation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"operation_ledgerId_supersedesOperationId_idx_78253e76\"",
+          "i",
+          "I",
+          "\"public\".\"operation\"",
+          "btree",
+          "[\"ledgerId\",\"supersedesOperationId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.operation.operation_reverses_key_57f19c92",
+    "label": "Create index \"operation_reverses_key_57f19c92\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "operation_reverses_key_57f19c92",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"operation_reverses_key_57f19c92\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"operation_reverses_key_57f19c92\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"operation_reverses_key_57f19c92\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"operation_reverses_key_57f19c92\"",
+        "sql": "CREATE UNIQUE INDEX \"operation_reverses_key_57f19c92\" ON \"public\".\"operation\" (\"reversesOperationId\") WHERE (\"reversesOperationId\" IS NOT NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"operation_reverses_key_57f19c92\" exists on \"operation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"operation_reverses_key_57f19c92\"",
+          "i",
+          "I",
+          "\"public\".\"operation\"",
+          "btree",
+          "[\"reversesOperationId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.posting.posting_currencyId_idx_807c74e9",
+    "label": "Create index \"posting_currencyId_idx_807c74e9\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "posting_currencyId_idx_807c74e9",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"posting_currencyId_idx_807c74e9\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"posting_currencyId_idx_807c74e9\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"posting_currencyId_idx_807c74e9\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"posting_currencyId_idx_807c74e9\"",
+        "sql": "CREATE INDEX \"posting_currencyId_idx_807c74e9\" ON \"public\".\"posting\" (\"currencyId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"posting_currencyId_idx_807c74e9\" exists on \"posting\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"posting_currencyId_idx_807c74e9\"",
+          "i",
+          "I",
+          "\"public\".\"posting\"",
+          "btree",
+          "[\"currencyId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.posting.posting_ledgerId_accountId_idx_bed6d810",
+    "label": "Create index \"posting_ledgerId_accountId_idx_bed6d810\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "posting_ledgerId_accountId_idx_bed6d810",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"posting_ledgerId_accountId_idx_bed6d810\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_accountId_idx_bed6d810\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"posting_ledgerId_accountId_idx_bed6d810\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"posting_ledgerId_accountId_idx_bed6d810\"",
+        "sql": "CREATE INDEX \"posting_ledgerId_accountId_idx_bed6d810\" ON \"public\".\"posting\" (\"ledgerId\", \"accountId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"posting_ledgerId_accountId_idx_bed6d810\" exists on \"posting\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_accountId_idx_bed6d810\"",
+          "i",
+          "I",
+          "\"public\".\"posting\"",
+          "btree",
+          "[\"ledgerId\",\"accountId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.posting.posting_ledgerId_entryId_idx_8f58b014",
+    "label": "Create index \"posting_ledgerId_entryId_idx_8f58b014\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "posting_ledgerId_entryId_idx_8f58b014",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"posting_ledgerId_entryId_idx_8f58b014\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_entryId_idx_8f58b014\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"posting_ledgerId_entryId_idx_8f58b014\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"posting_ledgerId_entryId_idx_8f58b014\"",
+        "sql": "CREATE INDEX \"posting_ledgerId_entryId_idx_8f58b014\" ON \"public\".\"posting\" (\"ledgerId\", \"entryId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"posting_ledgerId_entryId_idx_8f58b014\" exists on \"posting\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_entryId_idx_8f58b014\"",
+          "i",
+          "I",
+          "\"public\".\"posting\"",
+          "btree",
+          "[\"ledgerId\",\"entryId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.posting.posting_ledgerId_idx_71c79e76",
+    "label": "Create index \"posting_ledgerId_idx_71c79e76\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "posting_ledgerId_idx_71c79e76",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"posting_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"posting_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"posting_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"posting_ledgerId_idx_71c79e76\" ON \"public\".\"posting\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"posting_ledgerId_idx_71c79e76\" exists on \"posting\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"posting\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.posting.posting_ledgerId_rateId_idx_ad535992",
+    "label": "Create index \"posting_ledgerId_rateId_idx_ad535992\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "posting_ledgerId_rateId_idx_ad535992",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"posting_ledgerId_rateId_idx_ad535992\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_rateId_idx_ad535992\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"posting_ledgerId_rateId_idx_ad535992\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"posting_ledgerId_rateId_idx_ad535992\"",
+        "sql": "CREATE INDEX \"posting_ledgerId_rateId_idx_ad535992\" ON \"public\".\"posting\" (\"ledgerId\", \"rateId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"posting_ledgerId_rateId_idx_ad535992\" exists on \"posting\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_rateId_idx_ad535992\"",
+          "i",
+          "I",
+          "\"public\".\"posting\"",
+          "btree",
+          "[\"ledgerId\",\"rateId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.audit_log.audit_log_ledgerId_fkey",
+    "label": "Add foreign key \"audit_log_ledgerId_fkey\" on \"audit_log\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "audit_log_ledgerId_fkey",
+        "table": "audit_log"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"audit_log_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "audit_log_ledgerId_fkey",
+          "public",
+          "\"public\".\"audit_log\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"audit_log_ledgerId_fkey\" on \"audit_log\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"audit_log_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"audit_log\"\nADD CONSTRAINT \"audit_log_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"audit_log_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "audit_log_ledgerId_fkey",
+          "public",
+          "\"public\".\"audit_log\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.balance_assertion.balance_assertion_ledgerId_accountId_fkey",
+    "label": "Add foreign key \"balance_assertion_ledgerId_accountId_fkey\" on \"balance_assertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "balance_assertion_ledgerId_accountId_fkey",
+        "table": "balance_assertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"balance_assertion_ledgerId_accountId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "balance_assertion_ledgerId_accountId_fkey",
+          "public",
+          "\"public\".\"balance_assertion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"balance_assertion_ledgerId_accountId_fkey\" on \"balance_assertion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"balance_assertion_ledgerId_accountId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"balance_assertion\"\nADD CONSTRAINT \"balance_assertion_ledgerId_accountId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"accountId\")\nREFERENCES \"public\".\"account\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"balance_assertion_ledgerId_accountId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "balance_assertion_ledgerId_accountId_fkey",
+          "public",
+          "\"public\".\"balance_assertion\"",
+          "f",
+          "[\"ledgerId\",\"accountId\"]",
+          "\"public\".\"account\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.balance_assertion.balance_assertion_ledgerId_fkey",
+    "label": "Add foreign key \"balance_assertion_ledgerId_fkey\" on \"balance_assertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "balance_assertion_ledgerId_fkey",
+        "table": "balance_assertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"balance_assertion_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "balance_assertion_ledgerId_fkey",
+          "public",
+          "\"public\".\"balance_assertion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"balance_assertion_ledgerId_fkey\" on \"balance_assertion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"balance_assertion_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"balance_assertion\"\nADD CONSTRAINT \"balance_assertion_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"balance_assertion_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "balance_assertion_ledgerId_fkey",
+          "public",
+          "\"public\".\"balance_assertion\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.import_record.import_record_resultingLedgerId_fkey",
+    "label": "Add foreign key \"import_record_resultingLedgerId_fkey\" on \"import_record\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "import_record_resultingLedgerId_fkey",
+        "table": "import_record"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"import_record_resultingLedgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "import_record_resultingLedgerId_fkey",
+          "public",
+          "\"public\".\"import_record\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"import_record_resultingLedgerId_fkey\" on \"import_record\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"import_record_resultingLedgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"import_record\"\nADD CONSTRAINT \"import_record_resultingLedgerId_fkey\"\nFOREIGN KEY (\"resultingLedgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"import_record_resultingLedgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "import_record_resultingLedgerId_fkey",
+          "public",
+          "\"public\".\"import_record\"",
+          "f",
+          "[\"resultingLedgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.journal_entry.journal_entry_ledgerId_fkey",
+    "label": "Add foreign key \"journal_entry_ledgerId_fkey\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "journal_entry_ledgerId_fkey",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"journal_entry_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_fkey",
+          "public",
+          "\"public\".\"journal_entry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"journal_entry_ledgerId_fkey\" on \"journal_entry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"journal_entry_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"journal_entry\"\nADD CONSTRAINT \"journal_entry_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"journal_entry_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_fkey",
+          "public",
+          "\"public\".\"journal_entry\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.journal_entry.journal_entry_ledgerId_operationId_fkey",
+    "label": "Add foreign key \"journal_entry_ledgerId_operationId_fkey\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "journal_entry_ledgerId_operationId_fkey",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"journal_entry_ledgerId_operationId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_operationId_fkey",
+          "public",
+          "\"public\".\"journal_entry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"journal_entry_ledgerId_operationId_fkey\" on \"journal_entry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"journal_entry_ledgerId_operationId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"journal_entry\"\nADD CONSTRAINT \"journal_entry_ledgerId_operationId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"operationId\")\nREFERENCES \"public\".\"operation\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"journal_entry_ledgerId_operationId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_operationId_fkey",
+          "public",
+          "\"public\".\"journal_entry\"",
+          "f",
+          "[\"ledgerId\",\"operationId\"]",
+          "\"public\".\"operation\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.journal_entry.journal_entry_ledgerId_reversesEntryId_fkey",
+    "label": "Add foreign key \"journal_entry_ledgerId_reversesEntryId_fkey\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "journal_entry_ledgerId_reversesEntryId_fkey",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"journal_entry_ledgerId_reversesEntryId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_reversesEntryId_fkey",
+          "public",
+          "\"public\".\"journal_entry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"journal_entry_ledgerId_reversesEntryId_fkey\" on \"journal_entry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"journal_entry_ledgerId_reversesEntryId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"journal_entry\"\nADD CONSTRAINT \"journal_entry_ledgerId_reversesEntryId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"reversesEntryId\")\nREFERENCES \"public\".\"journal_entry\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"journal_entry_ledgerId_reversesEntryId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "journal_entry_ledgerId_reversesEntryId_fkey",
+          "public",
+          "\"public\".\"journal_entry\"",
+          "f",
+          "[\"ledgerId\",\"reversesEntryId\"]",
+          "\"public\".\"journal_entry\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.lot.lot_currencyId_fkey",
+    "label": "Add foreign key \"lot_currencyId_fkey\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "lot_currencyId_fkey",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"lot_currencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_currencyId_fkey",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"lot_currencyId_fkey\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"lot_currencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"lot\"\nADD CONSTRAINT \"lot_currencyId_fkey\"\nFOREIGN KEY (\"currencyId\")\nREFERENCES \"public\".\"currency\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"lot_currencyId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "lot_currencyId_fkey",
+          "public",
+          "\"public\".\"lot\"",
+          "f",
+          "[\"currencyId\"]",
+          "\"public\".\"currency\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.lot.lot_ledgerId_accountId_fkey",
+    "label": "Add foreign key \"lot_ledgerId_accountId_fkey\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "lot_ledgerId_accountId_fkey",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"lot_ledgerId_accountId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_ledgerId_accountId_fkey",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"lot_ledgerId_accountId_fkey\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"lot_ledgerId_accountId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"lot\"\nADD CONSTRAINT \"lot_ledgerId_accountId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"accountId\")\nREFERENCES \"public\".\"account\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"lot_ledgerId_accountId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "lot_ledgerId_accountId_fkey",
+          "public",
+          "\"public\".\"lot\"",
+          "f",
+          "[\"ledgerId\",\"accountId\"]",
+          "\"public\".\"account\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.lot.lot_ledgerId_fkey",
+    "label": "Add foreign key \"lot_ledgerId_fkey\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "lot_ledgerId_fkey",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"lot_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_ledgerId_fkey",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"lot_ledgerId_fkey\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"lot_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"lot\"\nADD CONSTRAINT \"lot_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"lot_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "lot_ledgerId_fkey",
+          "public",
+          "\"public\".\"lot\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.lot.lot_ledgerId_sourcePostingId_fkey",
+    "label": "Add foreign key \"lot_ledgerId_sourcePostingId_fkey\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "lot_ledgerId_sourcePostingId_fkey",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"lot_ledgerId_sourcePostingId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_ledgerId_sourcePostingId_fkey",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"lot_ledgerId_sourcePostingId_fkey\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"lot_ledgerId_sourcePostingId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"lot\"\nADD CONSTRAINT \"lot_ledgerId_sourcePostingId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"sourcePostingId\")\nREFERENCES \"public\".\"posting\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"lot_ledgerId_sourcePostingId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "lot_ledgerId_sourcePostingId_fkey",
+          "public",
+          "\"public\".\"lot\"",
+          "f",
+          "[\"ledgerId\",\"sourcePostingId\"]",
+          "\"public\".\"posting\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.lot_consumption.lot_consumption_ledgerId_fkey",
+    "label": "Add foreign key \"lot_consumption_ledgerId_fkey\" on \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "lot_consumption_ledgerId_fkey",
+        "table": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"lot_consumption_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_consumption_ledgerId_fkey",
+          "public",
+          "\"public\".\"lot_consumption\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"lot_consumption_ledgerId_fkey\" on \"lot_consumption\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"lot_consumption_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"lot_consumption\"\nADD CONSTRAINT \"lot_consumption_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"lot_consumption_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "lot_consumption_ledgerId_fkey",
+          "public",
+          "\"public\".\"lot_consumption\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.lot_consumption.lot_consumption_ledgerId_lotId_fkey",
+    "label": "Add foreign key \"lot_consumption_ledgerId_lotId_fkey\" on \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "lot_consumption_ledgerId_lotId_fkey",
+        "table": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"lot_consumption_ledgerId_lotId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_consumption_ledgerId_lotId_fkey",
+          "public",
+          "\"public\".\"lot_consumption\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"lot_consumption_ledgerId_lotId_fkey\" on \"lot_consumption\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"lot_consumption_ledgerId_lotId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"lot_consumption\"\nADD CONSTRAINT \"lot_consumption_ledgerId_lotId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"lotId\")\nREFERENCES \"public\".\"lot\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"lot_consumption_ledgerId_lotId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "lot_consumption_ledgerId_lotId_fkey",
+          "public",
+          "\"public\".\"lot_consumption\"",
+          "f",
+          "[\"ledgerId\",\"lotId\"]",
+          "\"public\".\"lot\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.lot_consumption.lot_consumption_ledgerId_postingId_fkey",
+    "label": "Add foreign key \"lot_consumption_ledgerId_postingId_fkey\" on \"lot_consumption\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "lot_consumption_ledgerId_postingId_fkey",
+        "table": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"lot_consumption_ledgerId_postingId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_consumption_ledgerId_postingId_fkey",
+          "public",
+          "\"public\".\"lot_consumption\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"lot_consumption_ledgerId_postingId_fkey\" on \"lot_consumption\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"lot_consumption_ledgerId_postingId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"lot_consumption\"\nADD CONSTRAINT \"lot_consumption_ledgerId_postingId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"postingId\")\nREFERENCES \"public\".\"posting\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"lot_consumption_ledgerId_postingId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "lot_consumption_ledgerId_postingId_fkey",
+          "public",
+          "\"public\".\"lot_consumption\"",
+          "f",
+          "[\"ledgerId\",\"postingId\"]",
+          "\"public\".\"posting\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.operation.operation_ledgerId_fkey",
+    "label": "Add foreign key \"operation_ledgerId_fkey\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "operation_ledgerId_fkey",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"operation_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "operation_ledgerId_fkey",
+          "public",
+          "\"public\".\"operation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"operation_ledgerId_fkey\" on \"operation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"operation_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"operation\"\nADD CONSTRAINT \"operation_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"operation_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "operation_ledgerId_fkey",
+          "public",
+          "\"public\".\"operation\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.operation.operation_ledgerId_reversesOperationId_fkey",
+    "label": "Add foreign key \"operation_ledgerId_reversesOperationId_fkey\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "operation_ledgerId_reversesOperationId_fkey",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"operation_ledgerId_reversesOperationId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "operation_ledgerId_reversesOperationId_fkey",
+          "public",
+          "\"public\".\"operation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"operation_ledgerId_reversesOperationId_fkey\" on \"operation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"operation_ledgerId_reversesOperationId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"operation\"\nADD CONSTRAINT \"operation_ledgerId_reversesOperationId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"reversesOperationId\")\nREFERENCES \"public\".\"operation\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"operation_ledgerId_reversesOperationId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "operation_ledgerId_reversesOperationId_fkey",
+          "public",
+          "\"public\".\"operation\"",
+          "f",
+          "[\"ledgerId\",\"reversesOperationId\"]",
+          "\"public\".\"operation\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.operation.operation_ledgerId_supersedesOperationId_fkey",
+    "label": "Add foreign key \"operation_ledgerId_supersedesOperationId_fkey\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "operation_ledgerId_supersedesOperationId_fkey",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"operation_ledgerId_supersedesOperationId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "operation_ledgerId_supersedesOperationId_fkey",
+          "public",
+          "\"public\".\"operation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"operation_ledgerId_supersedesOperationId_fkey\" on \"operation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"operation_ledgerId_supersedesOperationId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"operation\"\nADD CONSTRAINT \"operation_ledgerId_supersedesOperationId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"supersedesOperationId\")\nREFERENCES \"public\".\"operation\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"operation_ledgerId_supersedesOperationId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "operation_ledgerId_supersedesOperationId_fkey",
+          "public",
+          "\"public\".\"operation\"",
+          "f",
+          "[\"ledgerId\",\"supersedesOperationId\"]",
+          "\"public\".\"operation\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.posting.posting_currencyId_fkey",
+    "label": "Add foreign key \"posting_currencyId_fkey\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "posting_currencyId_fkey",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"posting_currencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_currencyId_fkey",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"posting_currencyId_fkey\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"posting_currencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"posting\"\nADD CONSTRAINT \"posting_currencyId_fkey\"\nFOREIGN KEY (\"currencyId\")\nREFERENCES \"public\".\"currency\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"posting_currencyId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "posting_currencyId_fkey",
+          "public",
+          "\"public\".\"posting\"",
+          "f",
+          "[\"currencyId\"]",
+          "\"public\".\"currency\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.posting.posting_ledgerId_accountId_fkey",
+    "label": "Add foreign key \"posting_ledgerId_accountId_fkey\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "posting_ledgerId_accountId_fkey",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"posting_ledgerId_accountId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_ledgerId_accountId_fkey",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"posting_ledgerId_accountId_fkey\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"posting_ledgerId_accountId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"posting\"\nADD CONSTRAINT \"posting_ledgerId_accountId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"accountId\")\nREFERENCES \"public\".\"account\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"posting_ledgerId_accountId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "posting_ledgerId_accountId_fkey",
+          "public",
+          "\"public\".\"posting\"",
+          "f",
+          "[\"ledgerId\",\"accountId\"]",
+          "\"public\".\"account\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.posting.posting_ledgerId_entryId_fkey",
+    "label": "Add foreign key \"posting_ledgerId_entryId_fkey\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "posting_ledgerId_entryId_fkey",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"posting_ledgerId_entryId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_ledgerId_entryId_fkey",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"posting_ledgerId_entryId_fkey\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"posting_ledgerId_entryId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"posting\"\nADD CONSTRAINT \"posting_ledgerId_entryId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"entryId\")\nREFERENCES \"public\".\"journal_entry\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"posting_ledgerId_entryId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "posting_ledgerId_entryId_fkey",
+          "public",
+          "\"public\".\"posting\"",
+          "f",
+          "[\"ledgerId\",\"entryId\"]",
+          "\"public\".\"journal_entry\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.posting.posting_ledgerId_fkey",
+    "label": "Add foreign key \"posting_ledgerId_fkey\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "posting_ledgerId_fkey",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"posting_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_ledgerId_fkey",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"posting_ledgerId_fkey\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"posting_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"posting\"\nADD CONSTRAINT \"posting_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"posting_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "posting_ledgerId_fkey",
+          "public",
+          "\"public\".\"posting\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.posting.posting_ledgerId_rateId_fkey",
+    "label": "Add foreign key \"posting_ledgerId_rateId_fkey\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "posting_ledgerId_rateId_fkey",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"posting_ledgerId_rateId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_ledgerId_rateId_fkey",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"posting_ledgerId_rateId_fkey\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"posting_ledgerId_rateId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"posting\"\nADD CONSTRAINT \"posting_ledgerId_rateId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"rateId\")\nREFERENCES \"public\".\"exchange_rate\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"posting_ledgerId_rateId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "posting_ledgerId_rateId_fkey",
+          "public",
+          "\"public\".\"posting\"",
+          "f",
+          "[\"ledgerId\",\"rateId\"]",
+          "\"public\".\"exchange_rate\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "trigger.posting.posting_currency_in_scope",
+    "label": "Guard currency scope on posting",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "posting"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous version",
+        "sql": "DROP TRIGGER IF EXISTS posting_currency_in_scope ON public.posting"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER posting_currency_in_scope BEFORE INSERT OR UPDATE OF \"currencyId\" ON public.posting FOR EACH ROW EXECUTE FUNCTION public.ledger_currency_in_scope('currencyId')"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.lot.lot_currency_in_scope",
+    "label": "Guard currency scope on lot",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous version",
+        "sql": "DROP TRIGGER IF EXISTS lot_currency_in_scope ON public.lot"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER lot_currency_in_scope BEFORE INSERT OR UPDATE OF \"currencyId\" ON public.lot FOR EACH ROW EXECUTE FUNCTION public.ledger_currency_in_scope('currencyId')"
+      }
+    ],
+    "postcheck": []
+  }
+]

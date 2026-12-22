@@ -46,6 +46,19 @@ enum AccountStatus {
   CLOSED = "CLOSED"
 }
 
+enum EntryKind {
+  @@type("pg/text@1")
+  POSTING  = "POSTING"
+  REVERSAL = "REVERSAL"
+}
+
+enum RateOrigin {
+  @@type("pg/text@1")
+  TABLE         = "TABLE"
+  USER_OVERRIDE = "USER_OVERRIDE"
+  DERIVED       = "DERIVED"
+}
+
 model Ledger {
   id                   Uuid         @id @onCreate(uuid(7))
   name                 String
@@ -63,6 +76,14 @@ model Ledger {
   ownCurrencies      Currency[]      @relation("CurrencyOwner")
   rates              ExchangeRate[]
   accounts           Account[]
+  operations         Operation[]
+  entries            JournalEntry[]
+  postings           Posting[]
+  lots               Lot[]
+  lotConsumptions    LotConsumption[]
+  assertions         BalanceAssertion[]
+  auditLogs          AuditLog[]
+  importRecords      ImportRecord[]
 
   @@map("ledger")
 }
@@ -99,6 +120,8 @@ model Currency {
   baseOfRates     ExchangeRate[] @relation("RateBase")
   quoteOfRates    ExchangeRate[] @relation("RateQuote")
   accounts        Account[]
+  postings        Posting[]
+  lots            Lot[]
 
   @@unique([ledgerId, code])
   @@index([code], unique: true, where: sql`"ledgerId" IS NULL`, name: "currency_system_code_key")
@@ -125,6 +148,7 @@ model ExchangeRate {
   quoteCurrency Currency       @relation("RateQuote", fields: [quoteCurrencyId], references: [id], onDelete: Restrict)
   supersedes    ExchangeRate?  @relation("RateSupersedes", fields: [ledgerId, supersedesId], references: [ledgerId, id], onDelete: Restrict)
   supersededBy  ExchangeRate[] @relation("RateSupersedes")
+  postings      Posting[]
 
   @@unique([ledgerId, id])
   @@check(expression: sql`"rate" > 0`, name: "exchange_rate_positive")
@@ -149,10 +173,198 @@ model Account {
   ledger   Ledger    @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
   parent   Account?  @relation("AccountTree", fields: [ledgerId, parentId], references: [ledgerId, id], onDelete: Restrict)
   children Account[] @relation("AccountTree")
+  postings Posting[]
+  lots     Lot[]
+  assertions BalanceAssertion[]
   currency Currency? @relation(fields: [currencyId], references: [id], onDelete: Restrict)
 
   @@unique([ledgerId, id])
   @@check(expression: sql`"kind" NOT IN ('ASSET', 'LIABILITY') OR "currencyId" IS NOT NULL`, name: "account_currency_required")
   @@check(expression: sql`"parentId" IS NULL OR "parentId" <> "id"`, name: "account_not_own_parent")
   @@map("account")
+}
+
+model Operation {
+  id                    Uuid     @id @onCreate(uuid(7))
+  ledgerId              Uuid
+  type                  String
+  effectiveAt           DateTime
+  effectiveDate         Date
+  recordedAt            DateTime @default(now())
+  description           String
+  externalRef           String?
+  evidenceRef           String?
+  payload               Json(storage: jsonb)
+  ruleVersion           Int
+  idempotencyKey        String
+  reversesOperationId   Uuid?
+  supersedesOperationId Uuid?
+  originalRecordedAt    DateTime?
+  originalCreatedBy     String?
+  createdAt             DateTime @default(now())
+  createdBy             String
+
+  ledger       Ledger         @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  reverses     Operation?     @relation("OperationReverses", fields: [ledgerId, reversesOperationId], references: [ledgerId, id], onDelete: Restrict)
+  reversedBy   Operation[]    @relation("OperationReverses")
+  supersedes   Operation?     @relation("OperationSupersedes", fields: [ledgerId, supersedesOperationId], references: [ledgerId, id], onDelete: Restrict)
+  supersededBy Operation[]    @relation("OperationSupersedes")
+  entries      JournalEntry[]
+
+  @@unique([ledgerId, id])
+  @@unique([ledgerId, idempotencyKey])
+  @@index([reversesOperationId], unique: true, where: sql`"reversesOperationId" IS NOT NULL`, name: "operation_reverses_key")
+  @@index([ledgerId, externalRef], unique: true, where: sql`"externalRef" IS NOT NULL`, name: "operation_external_ref_key")
+  @@check(expression: sql`btrim("type") <> ''`, name: "operation_type_present")
+  @@map("operation")
+}
+
+model JournalEntry {
+  id              Uuid             @id @onCreate(uuid(7))
+  ledgerId        Uuid
+  operationId     Uuid
+  effectiveAt     DateTime
+  kind            EntryKind
+  reversesEntryId Uuid?
+  seq             BigInt(storage: numeric)
+  createdTxid     Raw(sql`xid8`)   @default(sql`pg_current_xact_id()`)
+  createdAt       DateTime         @default(now())
+  createdBy       String
+
+  ledger     Ledger         @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  operation  Operation      @relation(fields: [ledgerId, operationId], references: [ledgerId, id], onDelete: Restrict)
+  reverses   JournalEntry?  @relation("EntryReverses", fields: [ledgerId, reversesEntryId], references: [ledgerId, id], onDelete: Restrict)
+  reversedBy JournalEntry[] @relation("EntryReverses")
+  postings   Posting[]
+
+  @@unique([ledgerId, id])
+  @@unique([ledgerId, seq])
+  @@check(expression: sql`"seq" > 0`, name: "journal_entry_seq_positive")
+  @@map("journal_entry")
+}
+
+model Posting {
+  id               Uuid                  @id @onCreate(uuid(7))
+  ledgerId         Uuid
+  entryId          Uuid
+  accountId        Uuid
+  currencyId       Uuid
+  amount           NumericString(38, 18)
+  functionalAmount NumericString(38, 18)
+  rate             NumericString(38, 18)
+  rateSource       String
+  rateId           Uuid?
+  rateEffectiveAt  DateTime
+  rateOrigin       RateOrigin
+  createdAt        DateTime              @default(now())
+  createdBy        String
+
+  ledger       Ledger           @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  entry        JournalEntry     @relation(fields: [ledgerId, entryId], references: [ledgerId, id], onDelete: Restrict)
+  account      Account          @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
+  currency     Currency         @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  exchangeRate ExchangeRate?    @relation(fields: [ledgerId, rateId], references: [ledgerId, id], onDelete: Restrict)
+  lots         Lot[]
+  consumptions LotConsumption[]
+
+  @@unique([ledgerId, id])
+  @@check(expression: sql`"rate" > 0`, name: "posting_rate_positive")
+  @@map("posting")
+}
+
+model Lot {
+  id                      Uuid                  @id @onCreate(uuid(7))
+  ledgerId                Uuid
+  accountId               Uuid
+  currencyId              Uuid
+  acquiredAt              DateTime
+  qtyInitial              NumericString(38, 18)
+  qtyRemaining            NumericString(38, 18)
+  unitCostFunctional      NumericString(38, 18)
+  costRemainingFunctional NumericString(38, 18)
+  sourcePostingId         Uuid
+  voided                  Boolean               @default(false)
+  createdAt               DateTime              @default(now())
+  createdBy               String
+
+  ledger        Ledger           @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  account       Account          @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
+  currency      Currency         @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  sourcePosting Posting          @relation(fields: [ledgerId, sourcePostingId], references: [ledgerId, id], onDelete: Restrict)
+  consumptions  LotConsumption[]
+
+  @@unique([ledgerId, id])
+  @@index([ledgerId, accountId, currencyId, acquiredAt])
+  @@map("lot")
+}
+
+model LotConsumption {
+  id             Uuid                  @id @onCreate(uuid(7))
+  ledgerId       Uuid
+  lotId          Uuid
+  postingId      Uuid
+  qty            NumericString(38, 18)
+  costFunctional NumericString(38, 18)
+  createdAt      DateTime              @default(now())
+  createdBy      String
+
+  ledger  Ledger  @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  lot     Lot     @relation(fields: [ledgerId, lotId], references: [ledgerId, id], onDelete: Restrict)
+  posting Posting @relation(fields: [ledgerId, postingId], references: [ledgerId, id], onDelete: Restrict)
+
+  @@unique([ledgerId, id])
+  @@check(expression: sql`"qty" > 0`, name: "lot_consumption_qty_positive")
+  @@map("lot_consumption")
+}
+
+model BalanceAssertion {
+  id           Uuid                  @id @onCreate(uuid(7))
+  ledgerId     Uuid
+  accountId    Uuid
+  asOf         DateTime
+  nativeAmount NumericString(38, 18)
+  evidenceRef  String?
+  createdAt    DateTime              @default(now())
+  createdBy    String
+
+  ledger  Ledger  @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  account Account @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
+
+  @@index([ledgerId, accountId, asOf])
+  @@map("balance_assertion")
+}
+
+model AuditLog {
+  id         Uuid                  @id @onCreate(uuid(7))
+  ledgerId   Uuid
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  at         DateTime              @default(now())
+  before     Json(storage: jsonb)?
+  after      Json(storage: jsonb)?
+  seq        BigInt(storage: numeric)
+  prevHash   String
+  hash       String
+
+  ledger Ledger @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+
+  @@unique([ledgerId, seq])
+  @@check(expression: sql`"prevHash" ~ '^[0-9a-f]{64}$' AND "hash" ~ '^[0-9a-f]{64}$'`, name: "audit_log_hash_format")
+  @@map("audit_log")
+}
+
+model ImportRecord {
+  id                Uuid     @id @onCreate(uuid(7))
+  exportCode        String
+  fileHash          String
+  importedAt        DateTime @default(now())
+  resultingLedgerId Uuid
+  createdAt         DateTime @default(now())
+  createdBy         String
+
+  resultingLedger Ledger @relation(fields: [resultingLedgerId], references: [id], onDelete: Restrict)
+
+  @@map("import_record")
 }
