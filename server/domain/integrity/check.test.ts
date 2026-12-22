@@ -43,8 +43,6 @@ function cleanSnapshot(): IntegritySnapshot {
     consumptionsByOriginal: conv.consumptions,
     lotsCreatedByOriginal: conv.lotsCreated.map((l) => l.id),
     lots: conv.lotsAfter,
-    functionalCode: "ARS",
-    balances: new Map([...computeBalances([e1, e2])].map(([id, b]) => [id, b.native])),
     now: at("2026-03-11T13:00:00Z"),
     timezone: "America/Argentina/Buenos_Aires",
     ledgerStatus: "ACTIVE",

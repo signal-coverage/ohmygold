@@ -1,10 +1,10 @@
 import { balanceEntry } from "@/server/domain/ledger/balance-entry";
 import type { Account, AccountKind, PlannedPosting } from "@/server/domain/ledger/types";
 import type { Lot, LotConsumption } from "@/server/domain/lots/lots";
-import { type Decimal, d, roundHalfEven } from "@/server/domain/money/decimal";
+import { type Decimal, roundHalfEven } from "@/server/domain/money/decimal";
 import type { Currency, Money } from "@/server/domain/money/money";
 import { type RateSnapshot, identityRate } from "@/server/domain/rates/rates";
-import { InsufficientBalanceError, InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
+import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
 
 const IMPLIED_RATE_SCALE = 18;
 
@@ -83,14 +83,4 @@ export function finishEntry(
     accounts: ctx.accounts,
   });
   return { postings: balanced, lotsCreated, consumptions, lotsAfter };
-}
-
-/**
- * Lots are ledger-wide, so a disposal from one account must also fit that account's own native balance.
- * Functional-currency overdrafts are not checked here (a product decision the spec leaves open).
- */
-export function assertCanSpend(ctx: PostingContext, accountId: string, qty: Money): void {
-  if (qty.currency.code === ctx.functional.code) return;
-  const available = ctx.balances.get(accountId) ?? d("0");
-  if (available.lessThan(qty.amount)) throw new InsufficientBalanceError(accountId, qty.amount, available);
 }

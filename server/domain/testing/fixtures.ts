@@ -1,6 +1,6 @@
 import type { Account, PostedEntry } from "@/server/domain/ledger/types";
 import { type Lot, newLot } from "@/server/domain/lots/lots";
-import { type Decimal, d } from "@/server/domain/money/decimal";
+import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import { RateNotFoundError, type RateSnapshot } from "@/server/domain/rates/rates";
 import type { PlannedEntry, PostingContext } from "@/server/domain/rules/types";
@@ -55,7 +55,7 @@ export function makeLot(o: { id: string; accountId: string; qty: string; cost: s
  * A PostingContext for tests. `rates` maps "BASE/QUOTE" to a rate string; every lookup is recorded in
  * `rateCalls` so tests can assert that no rate was needed.
  */
-export function makeContext(opts: { rates?: Record<string, string>; lots?: readonly Lot[]; effectiveAt?: Date; idPrefix?: string; balances?: Record<string, string> } = {}): {
+export function makeContext(opts: { rates?: Record<string, string>; lots?: readonly Lot[]; effectiveAt?: Date; idPrefix?: string } = {}): {
   ctx: PostingContext;
   rateCalls: string[];
 } {
@@ -65,22 +65,10 @@ export function makeContext(opts: { rates?: Record<string, string>; lots?: reado
   let counter = 0;
   const accounts = makeAccounts();
   const lots = opts.lots ?? [];
-  // Native balances: explicit when given (missing = 0); otherwise every non-functional asset account holds its own lots.
-  const balances = new Map<string, Decimal>();
-  if (opts.balances) {
-    for (const [id, value] of Object.entries(opts.balances)) balances.set(id, d(value));
-  } else {
-    for (const account of accounts.values()) {
-      if (account.kind !== "ASSET" || account.isSystem || !account.currency || account.currency === ARS.code) continue;
-      const held = lots.filter((l) => l.accountId === account.id && !l.voided).reduce((sum, l) => sum.plus(l.qtyRemaining), d("0"));
-      balances.set(account.id, held);
-    }
-  }
   const ctx: PostingContext = {
     functional: ARS,
     currencies: new Map([ARS, USD, USDC, BTC].map((c) => [c.code, c])),
     accounts,
-    balances,
     system: {
       openingBalances: "sys-opening",
       realizedFxGain: "sys-fx-gain",

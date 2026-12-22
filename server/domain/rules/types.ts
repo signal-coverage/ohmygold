@@ -1,7 +1,6 @@
 import { DomainError } from "@/server/domain/errors";
 import type { Account, PlannedPosting } from "@/server/domain/ledger/types";
 import type { Lot, LotConsumption } from "@/server/domain/lots/lots";
-import type { Decimal } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import type { RateSnapshot } from "@/server/domain/rates/rates";
 
@@ -25,11 +24,6 @@ export interface PostingContext {
   accounts: ReadonlyMap<string, Account>;
   system: SystemAccounts;
   lots: readonly Lot[];
-  /**
-   * Native balance per account as of the entry. Lots are ledger-wide, so this is what stops an account from
-   * being overdrawn in a non-functional currency. Missing accounts count as zero.
-   */
-  balances: ReadonlyMap<string, Decimal>;
   /** Throws RateNotFoundError or StaleRateError (R5). Base and quote are currency codes. */
   resolveRate(query: { base: string; quote: string }): RateSnapshot;
   newId(): string;
@@ -47,11 +41,5 @@ export interface PlannedEntry {
 export class InvalidOperationError extends DomainError {
   constructor(message: string) {
     super("OPERATION_INVALID", message);
-  }
-}
-
-export class InsufficientBalanceError extends DomainError {
-  constructor(accountId: string, wanted: Decimal, available: Decimal) {
-    super("BALANCE_INSUFFICIENT", `Account ${accountId} holds ${available.toString()}, cannot take ${wanted.toString()}`);
   }
 }

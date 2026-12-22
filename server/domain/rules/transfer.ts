@@ -4,7 +4,7 @@ import { type Decimal } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
 import { disposeAtCost } from "@/server/domain/rules/disposal";
-import { assertCanSpend, exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
+import { exactPosting, finishEntry, impliedRate, requireAccount, requirePositive, spotRates } from "@/server/domain/rules/helpers";
 import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
 
 /**
@@ -73,7 +73,6 @@ export function planTransfer(
     lots = moved.lots;
   }
   const rate = isFunctional ? identityRate(ctx.effectiveAt) : impliedRate(cost, p.amount.amount, ctx.effectiveAt, "LOT_COST");
-  assertCanSpend(ctx, from.id, p.fee ? p.amount.plus(p.fee.amount) : p.amount);
   postings.push(
     exactPosting(to.id, currency, p.amount.amount, cost, rate),
     exactPosting(from.id, currency, p.amount.amount.negated(), cost.negated(), rate),

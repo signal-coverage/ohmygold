@@ -3,7 +3,7 @@ import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lo
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planConversion } from "@/server/domain/rules/conversion";
-import { InsufficientBalanceError, InvalidOperationError, type PlannedEntry } from "@/server/domain/rules/types";
+import { InvalidOperationError, type PlannedEntry } from "@/server/domain/rules/types";
 import { ARS, USD, USDC, at, makeContext, makeLot } from "@/server/domain/testing/fixtures";
 
 const lotA = (): Lot =>
@@ -159,8 +159,9 @@ describe("planConversion", () => {
   });
 
   it("rejects converting more than the source account holds", () => {
-    const { ctx } = makeContext({ lots: [lotA()], balances: { "bank-usdc": "500" } });
-    expect(() => planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS) })).toThrow(InsufficientBalanceError);
+    const lots = [makeLot({ id: "W", accountId: "wallet-usdc-2", qty: "1000", cost: "1200000.00", when: "2026-01-01T00:00:00Z" })];
+    const { ctx } = makeContext({ lots });
+    expect(() => planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS) })).toThrow(InsufficientLotsError);
   });
 });
 

@@ -51,7 +51,6 @@ export {
 } from "@/server/domain/lots/lots";
 
 export {
-  InsufficientBalanceError,
   InvalidOperationError,
   RULE_VERSION,
   type PlannedEntry,

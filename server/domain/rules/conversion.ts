@@ -6,7 +6,6 @@ import type { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
 import { disposeAtCost } from "@/server/domain/rules/disposal";
 import {
-  assertCanSpend,
   exactPosting,
   finishEntry,
   impliedRate,
@@ -76,7 +75,6 @@ export function planConversion(
     lots = feeDisposal.lots;
   }
 
-  assertCanSpend(ctx, from.id, p.fee ? p.from.plus(p.fee.amount) : p.from);
   const lotsCreated =
     toCurrency.code === functionalCode
       ? []

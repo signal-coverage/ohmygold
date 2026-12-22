@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { InsufficientBalanceError } from "@/server/domain/rules/types";
 import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lots";
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
@@ -84,10 +83,10 @@ describe("planExpense", () => {
   });
 
   it("rejects spending from an account that does not hold the amount, even if other accounts do", () => {
-    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots: [lotA()], balances: { "wallet-usdc-2": "1000", "bank-usdc": "0" } });
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots: [lotA()] });
     expect(() =>
-      planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("500", USDC) }] }),
-    ).toThrow(InsufficientBalanceError);
+      planExpense(ctx, { assetAccountId: "wallet-usdc-2", lines: [{ accountId: "expense-food", amount: Money.of("500", USDC) }] }),
+    ).toThrow(InsufficientLotsError);
   });
 });
 
@@ -104,7 +103,7 @@ describe("planExpense per-account lots", () => {
 
   it("is insufficient when only another account holds the units", () => {
     const lots = [makeLot({ id: "W", accountId: "wallet-usdc-2", qty: "500", cost: "500000.00", when: "2025-01-01T00:00:00Z" })];
-    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots, balances: { "bank-usdc": "500" } });
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots });
     expect(() =>
       planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] }),
     ).toThrow(InsufficientLotsError);

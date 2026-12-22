@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { newLot, type Lot } from "@/server/domain/lots/lots";
+import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lots";
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planTransfer } from "@/server/domain/rules/transfer";
-import { InsufficientBalanceError, InvalidOperationError } from "@/server/domain/rules/types";
+import { InvalidOperationError } from "@/server/domain/rules/types";
 import { ARS, USD, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
 
 const lot = (id: string, qty: string, cost: string, when: string): Lot =>
@@ -83,10 +83,10 @@ describe("planTransfer", () => {
   });
 
   it("rejects moving more than the source account holds, fee included", () => {
-    const lots = [lot("A", "1000", "1200000.00", "2026-01-01T00:00:00Z")];
-    const empty = makeContext({ lots, balances: { "bank-usdc": "0" } }).ctx;
-    expect(() => planTransfer(empty, { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: Money.of("1", USDC) })).toThrow(InsufficientBalanceError);
-    const tight = makeContext({ lots, rates: { "USDC/ARS": "1200" }, balances: { "bank-usdc": "100" } }).ctx;
+    const elsewhere = [lot("A", "1000", "1200000.00", "2026-01-01T00:00:00Z")];
+    const empty = makeContext({ lots: elsewhere }).ctx;
+    expect(() => planTransfer(empty, { fromAccountId: "wallet-usdc-2", toAccountId: "bank-usdc", amount: Money.of("1", USDC) })).toThrow(InsufficientLotsError);
+    const tight = makeContext({ lots: [lot("T", "100", "120000.00", "2026-01-01T00:00:00Z")], rates: { "USDC/ARS": "1200" } }).ctx;
     expect(() =>
       planTransfer(tight, {
         fromAccountId: "bank-usdc",
@@ -94,7 +94,7 @@ describe("planTransfer", () => {
         amount: Money.of("100", USDC),
         fee: { amount: Money.of("1", USDC), expenseAccountId: "expense-fees" },
       }),
-    ).toThrow(InsufficientBalanceError);
+    ).toThrow(InsufficientLotsError);
   });
 
   it("rejects a fee in a currency other than the transferred one", () => {
