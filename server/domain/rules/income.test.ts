@@ -3,7 +3,7 @@ import { CurrencyNettingError } from "@/server/domain/ledger/balance-entry";
 import { Money } from "@/server/domain/money/money";
 import { planIncome } from "@/server/domain/rules/income";
 import { InvalidOperationError } from "@/server/domain/rules/types";
-import { ARS, USD, USDC, makeContext, makeLot } from "@/server/domain/testing/fixtures";
+import { ARS, USD, USDC, makeContext } from "@/server/domain/testing/fixtures";
 
 const show = (postings: { accountId: string; amount: { toString(): string }; functionalAmount: { toString(): string } }[]) =>
   postings.map((p) => [p.accountId, p.amount.toString(), p.functionalAmount.toString()]);

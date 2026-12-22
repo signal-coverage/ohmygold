@@ -22,6 +22,7 @@ function account(id: string, kind: Account["kind"], currency?: string, isSystem 
 export function makeAccounts(): Map<string, Account> {
   const list: Account[] = [
     account("bank-ars", "ASSET", "ARS"),
+    account("wallet-ars", "ASSET", "ARS"),
     account("bank-usdc", "ASSET", "USDC"),
     account("bank-usd", "ASSET", "USD"),
     account("wallet-usdc-2", "ASSET", "USDC"),

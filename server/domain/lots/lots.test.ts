@@ -7,6 +7,7 @@ import {
   newLot,
   peekFifoCost,
   restoreConsumptions,
+  transferLots,
   type Lot,
 } from "@/server/domain/lots/lots";
 import { ARS, at } from "@/server/domain/testing/fixtures";
@@ -125,5 +126,75 @@ describe("restoreConsumptions", () => {
     const lots = [lot("A", "100", "120000.00", "2026-01-01T00:00:00Z"), lot("B", "50", "62500.00", "2026-02-01T00:00:00Z")];
     const r = consumeFifo(lots, "bank-usdc", "USDC", d("120"), ARS, LATE);
     expect(view(restoreConsumptions(r.lots, r.consumptions))).toEqual(view(lots));
+  });
+});
+
+describe("transferLots", () => {
+  const move = (lots: readonly Lot[], qty: string, when = LATE) =>
+    transferLots(lots, {
+      fromAccountId: "bank-usdc",
+      toAccountId: "wallet-usdc-2",
+      currency: "USDC",
+      qty: d(qty),
+      functional: ARS,
+      at: when,
+      newId: (() => {
+        let n = 0;
+        return () => `T${++n}`;
+      })(),
+      sourcePostingRef: "posting#0",
+    });
+
+  it("moves part of a lot, keeping acquiredAt and cost, and the moved cost equals the source decrease", () => {
+    const A = lot("A", "100", "120000.00", "2026-01-01T00:00:00Z");
+    const r = move([A], "40");
+    expect(view(r.lots)).toEqual([
+      { id: "A", qty: "60", cost: "72000" },
+      { id: "T1", qty: "40", cost: "48000" },
+    ]);
+    const moved = r.created[0];
+    expect(moved.accountId).toBe("wallet-usdc-2");
+    expect(moved.acquiredAt.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+    expect(moved.qtyInitial.toString()).toBe("40");
+    expect(r.totalCost.toString()).toBe("48000");
+    expect(r.consumptions.map((c) => [c.lotId, c.qty.toString(), c.costFunctional.toString()])).toEqual([["A", "40", "48000"]]);
+  });
+
+  it("never loses a cent across successive partial moves", () => {
+    const third = lot("T", "3", "100.00", "2026-01-01T00:00:00Z");
+    const first = move([third], "1");
+    const second = move(first.lots, "2");
+    const total = [...first.created, ...second.created].reduce((sum, l) => sum.plus(l.costRemainingFunctional), d("0"));
+    expect(total.toString()).toBe("100");
+    expect(second.lots.filter((l) => l.accountId === "bank-usdc").every((l) => l.costRemainingFunctional.isZero())).toBe(true);
+  });
+
+  it("splits a move across lots, one destination lot per source lot, oldest first", () => {
+    const A = lot("A", "10", "10000.00", "2026-01-01T00:00:00Z");
+    const B = lot("B", "10", "12000.00", "2026-02-01T00:00:00Z");
+    const r = move([B, A], "15");
+    expect(r.created.map((l) => [l.qtyInitial.toString(), l.costRemainingFunctional.toString(), l.acquiredAt.toISOString().slice(0, 10)])).toEqual([
+      ["10", "10000", "2026-01-01"],
+      ["5", "6000", "2026-02-01"],
+    ]);
+  });
+
+  it("cannot move a lot acquired after the transfer date", () => {
+    const later = lot("L", "10", "12000.00", "2026-03-10T00:00:00Z");
+    expect(() => move([later], "1", at("2026-03-01T00:00:00Z"))).toThrow(InsufficientLotsError);
+  });
+
+  it("later spending from the destination follows the original acquisition order", () => {
+    const old = lot("OLD", "10", "10000.00", "2026-01-01T00:00:00Z");
+    const native = lot("NEW", "10", "12000.00", "2026-02-01T00:00:00Z", "USDC", "wallet-usdc-2");
+    const moved = move([old, native], "10", at("2026-03-01T00:00:00Z"));
+    const spend = consumeFifo(moved.lots, "wallet-usdc-2", "USDC", d("5"), ARS, LATE);
+    expect(spend.consumptions.map((c) => c.lotId)).toEqual(["T1"]);
+    expect(spend.totalCost.toString()).toBe("5000");
+  });
+
+  it("is insufficient when the source account holds less, however much others hold", () => {
+    const other = lot("O", "500", "600000.00", "2025-01-01T00:00:00Z", "USDC", "wallet-usdc-2");
+    expect(() => move([other], "1")).toThrow(InsufficientLotsError);
   });
 });

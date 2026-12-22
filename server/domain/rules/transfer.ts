@@ -1,5 +1,5 @@
 import { valuePosting } from "@/server/domain/ledger/valuation";
-import { peekFifoCost } from "@/server/domain/lots/lots";
+import { type Lot, type LotConsumption, transferLots } from "@/server/domain/lots/lots";
 import { type Decimal } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { identityRate } from "@/server/domain/rates/rates";
@@ -9,8 +9,9 @@ import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@
 
 /**
  * Transfer between own accounts in the same currency (R6): no INCOME/EXPENSE except an optional fee line.
- * Both legs carry the FIFO cost of the quantity (peeked, not consumed); nothing is realized. A fee is
- * disposed of first, so the transferred quantity is valued from the lots that remain.
+ * Lots move with the units: the source account's lots are consumed FIFO and the destination account receives
+ * lots with the same acquisition date and cost, so nothing is realized. A fee is disposed of first, so the
+ * transferred quantity is taken from the lots that remain.
  */
 export function planTransfer(
   ctx: PostingContext,
@@ -35,7 +36,8 @@ export function planTransfer(
 
   const postings = [];
   let lots = ctx.lots;
-  const consumptions = [];
+  const consumptions: LotConsumption[] = [];
+  const lotsCreated: Lot[] = [];
 
   if (p.fee) {
     requireAccount(ctx, p.fee.expenseAccountId, ["EXPENSE"]);
@@ -53,12 +55,28 @@ export function planTransfer(
   }
 
   const isFunctional = currency.code === ctx.functional.code;
-  const cost: Decimal = isFunctional ? p.amount.amount : peekFifoCost(lots, from.id, currency.code, p.amount.amount, ctx.functional, ctx.effectiveAt);
+  let cost: Decimal = p.amount.amount;
+  if (!isFunctional) {
+    const moved = transferLots(lots, {
+      fromAccountId: from.id,
+      toAccountId: to.id,
+      currency: currency.code,
+      qty: p.amount.amount,
+      functional: ctx.functional,
+      at: ctx.effectiveAt,
+      newId: ctx.newId,
+      sourcePostingRef: "posting#" + postings.length,
+    });
+    cost = moved.totalCost;
+    consumptions.push(...moved.consumptions);
+    lotsCreated.push(...moved.created);
+    lots = moved.lots;
+  }
   const rate = isFunctional ? identityRate(ctx.effectiveAt) : impliedRate(cost, p.amount.amount, ctx.effectiveAt, "LOT_COST");
   assertCanSpend(ctx, from.id, p.fee ? p.amount.plus(p.fee.amount) : p.amount);
   postings.push(
     exactPosting(to.id, currency, p.amount.amount, cost, rate),
     exactPosting(from.id, currency, p.amount.amount.negated(), cost.negated(), rate),
   );
-  return finishEntry(ctx, postings, [], consumptions, [...lots]);
+  return finishEntry(ctx, postings, lotsCreated, consumptions, [...lots]);
 }

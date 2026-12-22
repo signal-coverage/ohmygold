@@ -111,6 +111,39 @@ export function consumeFifo(
   return { consumptions, totalCost, lots: lots.map((l) => updated.get(l.id) ?? l) };
 }
 
+/**
+ * R20: moves `qty` between own accounts without realizing anything. Consumes the source account's lots FIFO and
+ * creates, per consumed lot, a destination lot with the same `acquiredAt` and the exact cost moved.
+ */
+export function transferLots(
+  lots: readonly Lot[],
+  p: {
+    fromAccountId: string;
+    toAccountId: string;
+    currency: string;
+    qty: Decimal;
+    functional: Currency;
+    at: Date;
+    newId: () => string;
+    sourcePostingRef: string;
+  },
+): { consumptions: LotConsumption[]; created: Lot[]; totalCost: Decimal; lots: Lot[] } {
+  const fifo = consumeFifo(lots, p.fromAccountId, p.currency, p.qty, p.functional, p.at);
+  const byId = new Map(lots.map((l) => [l.id, l]));
+  const created = fifo.consumptions.map((c) =>
+    newLot({
+      id: p.newId(),
+      accountId: p.toAccountId,
+      currency: p.currency,
+      acquiredAt: (byId.get(c.lotId) as Lot).acquiredAt,
+      qty: c.qty,
+      costFunctional: c.costFunctional,
+      sourcePostingRef: p.sourcePostingRef,
+    }),
+  );
+  return { consumptions: fifo.consumptions, created, totalCost: fifo.totalCost, lots: [...fifo.lots, ...created] };
+}
+
 export function peekFifoCost(lots: readonly Lot[], accountId: string, currency: string, qty: Decimal, functional: Currency, at: Date): Decimal {
   return consumeFifo(lots, accountId, currency, qty, functional, at).totalCost;
 }
