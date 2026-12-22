@@ -58,7 +58,12 @@ export async function resultOfReplay(tx: LedgerTx, prior: OperationRecord): Prom
 export async function postInTx(
   tx: LedgerTx,
   deps: UseCaseDeps,
-  input: { ledger: LedgerRecord; command: PostCommand; supersedesOperationId?: string },
+  input: {
+    ledger: LedgerRecord;
+    command: PostCommand;
+    /** Set when the operation replaces another one (a correction). */
+    supersedes?: { operationId: string; originalRecordedAt: Date; originalCreatedBy: string };
+  },
 ): Promise<PostedOperation> {
   const { ledger, command } = input;
   const { ids } = deps;
@@ -114,7 +119,11 @@ export async function postInTx(
     idempotencyKey: command.idempotencyKey,
     ...(command.externalRef !== undefined && { externalRef: command.externalRef }),
     ...(command.evidenceRef !== undefined && { evidenceRef: command.evidenceRef }),
-    ...(input.supersedesOperationId !== undefined && { supersedesOperationId: input.supersedesOperationId }),
+    ...(input.supersedes !== undefined && {
+      supersedesOperationId: input.supersedes.operationId,
+      originalRecordedAt: input.supersedes.originalRecordedAt,
+      originalCreatedBy: input.supersedes.originalCreatedBy,
+    }),
   });
 
   const postings: PostedPosting[] = planned.postings.map((p) => ({ ...p, id: ids.newId() }));
