@@ -322,8 +322,8 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
             operationId: operation.id,
             seq: 1,
             postings: [
-              { accountId: bank, currency: USDC, amount: "10.500001", functionalAmount: "12600.00", rate: "1200.123456789012345678" },
-              { accountId: salary, currency: ARS, amount: "-12600.00" },
+              { accountId: bank, currency: USDC, amount: "10.500001", functionalAmount: "12601.30", rate: "1200.123456789012345678" },
+              { accountId: salary, currency: ARS, amount: "-12601.30" },
             ],
           });
           await write(async (tx) => {
@@ -337,7 +337,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           const [first, second] = stored?.postings ?? [];
           expect(first).toMatchObject({ id: entry.postings[0]?.id, accountId: bank });
           expect(first?.currency).toMatchObject({ code: "USDC", scale: 6 });
-          expect([first?.amount.toFixed(), first?.functionalAmount.toFixed(), first?.rate.rate.toFixed()]).toEqual(["10.500001", "12600", "1200.123456789012345678"]);
+          expect([first?.amount.toFixed(), first?.functionalAmount.toFixed(), first?.rate.rate.toFixed()]).toEqual(["10.500001", "12601.3", "1200.123456789012345678"]);
           expect(first?.rate).toMatchObject({ source: "MANUAL", origin: "TABLE" });
           expect(first?.rate.effectiveAt.toISOString()).toBe(entry.effectiveAt.toISOString());
           expect(second?.currency.code).toBe("ARS");
