@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { StoreInvariantError } from "@/server/application/errors";
-import { SYSTEM_KEYS, fxClearingKey, systemAccountsFor } from "@/server/application/system-keys";
+import { SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS, fxClearingKey, fxClearingSpec, systemAccountsFor } from "@/server/application/system-keys";
 
 const byKey = new Map<string, string>([
   [SYSTEM_KEYS.openingBalances, "a-open"],
@@ -40,5 +40,23 @@ describe("system account keys", () => {
     missing.delete(SYSTEM_KEYS.rounding);
     expect(() => systemAccountsFor(missing)).toThrow(StoreInvariantError);
     expect(() => systemAccountsFor(byKey).fxClearing("BTC")).toThrow(StoreInvariantError);
+  });
+
+  it("describes each system account with the kind the posting rules expect", () => {
+    const kinds = Object.fromEntries(SYSTEM_ACCOUNT_SPECS.map((spec) => [spec.key, spec.kind]));
+    expect(kinds).toEqual({
+      [SYSTEM_KEYS.openingBalances]: "EQUITY",
+      [SYSTEM_KEYS.realizedFxGain]: "INCOME",
+      [SYSTEM_KEYS.realizedFxLoss]: "EXPENSE",
+      [SYSTEM_KEYS.rounding]: "EXPENSE",
+      [SYSTEM_KEYS.unreconciledDifference]: "EXPENSE",
+      [SYSTEM_KEYS.fees]: "EXPENSE",
+      [SYSTEM_KEYS.interestIncome]: "INCOME",
+    });
+    expect(SYSTEM_ACCOUNT_SPECS.every((spec) => spec.currency === undefined)).toBe(true);
+  });
+
+  it("describes an FX clearing account as an asset held in its own currency", () => {
+    expect(fxClearingSpec("USDC")).toMatchObject({ key: "FX_CLEARING:USDC", kind: "ASSET", currency: "USDC" });
   });
 });

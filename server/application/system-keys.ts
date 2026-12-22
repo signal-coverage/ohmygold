@@ -1,5 +1,5 @@
 import { StoreInvariantError } from "@/server/application/errors";
-import type { SystemAccounts } from "@/server/domain";
+import type { AccountKind, SystemAccounts } from "@/server/domain";
 
 /** Stable keys of the accounts every ledger owns. Stored in `account.systemKey`. */
 export const SYSTEM_KEYS = {
@@ -34,4 +34,28 @@ export function systemAccountsFor(byKey: ReadonlyMap<string, string>): SystemAcc
     fees: need(SYSTEM_KEYS.fees),
     fxClearing: (code) => need(fxClearingKey(code)),
   };
+}
+
+export interface SystemAccountSpec {
+  key: string;
+  name: string;
+  kind: AccountKind;
+  subtype: string;
+  /** Only FX clearing accounts are held in a currency. */
+  currency?: string;
+}
+
+/** The accounts `CreateLedger` seeds. FX clearing accounts are created lazily, one per currency. */
+export const SYSTEM_ACCOUNT_SPECS: readonly SystemAccountSpec[] = [
+  { key: SYSTEM_KEYS.openingBalances, name: "Opening Balances", kind: "EQUITY", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.realizedFxGain, name: "Realized FX Gain", kind: "INCOME", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.realizedFxLoss, name: "Realized FX Loss", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.rounding, name: "Rounding", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.unreconciledDifference, name: "Unreconciled Difference", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.fees, name: "Fees and Taxes", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.interestIncome, name: "Interest Income", kind: "INCOME", subtype: "SYSTEM" },
+];
+
+export function fxClearingSpec(currencyCode: string): SystemAccountSpec {
+  return { key: fxClearingKey(currencyCode), name: `FX Clearing ${currencyCode}`, kind: "ASSET", subtype: "SYSTEM", currency: currencyCode };
 }
