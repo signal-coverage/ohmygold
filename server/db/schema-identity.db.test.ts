@@ -125,9 +125,10 @@ describe("identity, catalog and chart of accounts", () => {
   it("restricts deleting a referenced currency, ledger or account", async () => {
     const usd = await insertCurrency();
     const ledgerId = await insertLedger(usd);
-    const parent = await insertAccount(ledgerId);
+    const custom = await insertCurrency({ ledgerId, code: "CUSTOM1" });
+    const parent = await insertAccount(ledgerId, { kind: "ASSET", currencyId: custom });
     await insertAccount(ledgerId, { parentId: parent });
-    await expectSqlError(db.query(`DELETE FROM currency WHERE id = $1`, [usd]), SQLSTATE.restrictViolation, SQLSTATE.foreignKeyViolation);
+    await expectSqlError(db.query(`DELETE FROM currency WHERE id = $1`, [custom]), SQLSTATE.restrictViolation, SQLSTATE.foreignKeyViolation);
     await expectSqlError(db.query(`DELETE FROM ledger WHERE id = $1`, [ledgerId]), SQLSTATE.restrictViolation, SQLSTATE.foreignKeyViolation);
     await expectSqlError(db.query(`DELETE FROM account WHERE id = $1`, [parent]), SQLSTATE.restrictViolation, SQLSTATE.foreignKeyViolation);
   });

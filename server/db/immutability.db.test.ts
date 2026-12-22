@@ -3,7 +3,7 @@ import { SQLSTATE, expectSqlError, newId, migratedDatabase } from "./testing/dat
 import { worldBuilders } from "./testing/world";
 
 const db = migratedDatabase();
-const { newWorld, insertOperation, insertEntry, insertBalancedPair, insertLot } = worldBuilders(db);
+const { newWorld, insertOperation, insertPostedEntry, insertLot } = worldBuilders(db);
 
 interface Fixture {
   ledgerId: string;
@@ -13,9 +13,9 @@ interface Fixture {
 /** One row in every append-only table of a fresh ledger. */
 async function seedAppendOnlyRows(): Promise<Fixture> {
   const w = await newWorld();
-  const operationId = await insertOperation(w.ledgerId);
-  const entryId = await insertEntry(w.ledgerId, operationId);
-  const [postingId] = await insertBalancedPair(w, entryId);
+  const { entryId, postingIds } = await insertPostedEntry(w);
+  const postingId = postingIds[0];
+  const operationId = (await db.query(`SELECT "operationId" FROM journal_entry WHERE id = $1`, [entryId])).rows[0].operationId as string;
   const lotId = await insertLot(w, postingId, w.accountA);
 
   const lotConsumption = newId();

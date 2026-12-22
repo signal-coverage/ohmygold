@@ -1,3 +1,4 @@
+import type pg from "pg";
 import { newId, type MigratedDatabase } from "./database";
 
 export interface World {
@@ -85,16 +86,44 @@ export function worldBuilders(db: MigratedDatabase) {
     return id;
   }
 
-  /** Inserts a balanced pair of postings (+amount on A, -amount on B) in a single transaction; returns both ids. */
-  async function insertBalancedPair(w: World, entryId: string, amount = "1"): Promise<[string, string]> {
-    const ids: [string, string] = [newId(), newId()];
-    await db.withClient(async (c) => {
+  /**
+   * Creates an operation, a journal entry and `body`'s postings in ONE transaction, the only way postings can be
+   * added (the entry is sealed when its transaction ends). Commits on success and rolls back if `body` throws.
+   */
+  async function inNewEntry<T>(w: Pick<World, "ledgerId">, body: (client: pg.Client, entryId: string) => Promise<T>): Promise<T> {
+    return db.withClient(async (c) => {
       await c.query("BEGIN");
-      await c.query(POSTING_SQL, [ids[0], w.ledgerId, entryId, w.accountA, w.currencyId, amount]);
-      await c.query(POSTING_SQL, [ids[1], w.ledgerId, entryId, w.accountB, w.currencyId, `-${amount}`]);
-      await c.query("COMMIT");
+      try {
+        const operationId = newId();
+        await c.query(
+          `INSERT INTO operation (id, "ledgerId", type, "effectiveAt", "effectiveDate", description, payload, "ruleVersion", "idempotencyKey", "createdBy")
+           VALUES ($1, $2, 'EXPENSE', '2026-03-01T12:00:00Z', '2026-03-01', 'test', '{}'::jsonb, 1, $3, 'test')`,
+          [operationId, w.ledgerId, `key-${operationId}`],
+        );
+        const entryId = newId();
+        await c.query(
+          `INSERT INTO journal_entry (id, "ledgerId", "operationId", "effectiveAt", kind, seq, "createdBy") VALUES ($1, $2, $3, '2026-03-01T12:00:00Z', 'POSTING', $4, 'test')`,
+          [entryId, w.ledgerId, operationId, nextSeq()],
+        );
+        const result = await body(c, entryId);
+        await c.query("COMMIT");
+        return result;
+      } catch (error) {
+        await c.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      }
     });
-    return ids;
+  }
+
+  /** A committed, balanced entry: +amount on account A and -amount on account B (rate 1). */
+  async function insertPostedEntry(w: World, amount = "1"): Promise<{ entryId: string; postingIds: [string, string] }> {
+    const postingIds: [string, string] = [newId(), newId()];
+    const entryId = await inNewEntry(w, async (c, id) => {
+      await c.query(POSTING_SQL, [postingIds[0], w.ledgerId, id, w.accountA, w.currencyId, amount]);
+      await c.query(POSTING_SQL, [postingIds[1], w.ledgerId, id, w.accountB, w.currencyId, `-${amount}`]);
+      return id;
+    });
+    return { entryId, postingIds };
   }
 
   async function insertLot(w: World, postingId: string, accountId: string, ledgerId = w.ledgerId): Promise<string> {
@@ -107,5 +136,5 @@ export function worldBuilders(db: MigratedDatabase) {
     return id;
   }
 
-  return { newWorld, insertOperation, insertEntry, insertPosting, insertBalancedPair, insertLot };
+  return { newWorld, insertOperation, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot };
 }

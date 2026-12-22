@@ -3461,5 +3461,179 @@
       }
     ],
     "postcheck": []
+  },
+  {
+    "id": "function.ledger_check_entry_balanced",
+    "label": "Create function ledger_check_entry_balanced()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "posting"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the balance check",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_check_entry_balanced() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nDECLARE\n  total numeric;\nBEGIN\n  SELECT COALESCE(SUM(\"functionalAmount\"), 0) INTO total FROM public.posting WHERE \"entryId\" = NEW.\"entryId\";\n  IF total <> 0 THEN\n    RAISE EXCEPTION 'journal entry % is unbalanced: functional amounts sum to %', NEW.\"entryId\", total\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n  RETURN NULL;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS posting_entry_balanced ON public.posting"
+      },
+      {
+        "description": "create the deferred constraint trigger",
+        "sql": "CREATE CONSTRAINT TRIGGER posting_entry_balanced AFTER INSERT ON public.posting DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ledger_check_entry_balanced()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_validate_posting",
+    "label": "Create function ledger_validate_posting()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "posting"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the posting validator",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_validate_posting() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nDECLARE\n  entry_txid xid8;\n  account_kind text;\n  account_currency uuid;\n  currency_scale integer;\n  currency_code text;\n  functional_id uuid;\n  functional_scale integer;\nBEGIN\n  SELECT e.\"createdTxid\" INTO entry_txid\n    FROM public.journal_entry e WHERE e.id = NEW.\"entryId\" AND e.\"ledgerId\" = NEW.\"ledgerId\";\n  IF FOUND AND entry_txid <> pg_current_xact_id() THEN\n    RAISE EXCEPTION 'journal entry % is sealed: postings can only be added in the transaction that created it', NEW.\"entryId\"\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n\n  SELECT a.kind, a.\"currencyId\" INTO account_kind, account_currency\n    FROM public.account a WHERE a.id = NEW.\"accountId\" AND a.\"ledgerId\" = NEW.\"ledgerId\";\n  IF FOUND AND account_kind IN ('ASSET', 'LIABILITY') AND account_currency IS DISTINCT FROM NEW.\"currencyId\" THEN\n    RAISE EXCEPTION 'posting currency % does not match the currency of % account %', NEW.\"currencyId\", account_kind, NEW.\"accountId\"\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n\n  SELECT c.scale, c.code INTO currency_scale, currency_code FROM public.currency c WHERE c.id = NEW.\"currencyId\";\n  IF NOT FOUND THEN RETURN NEW; END IF;\n  SELECT l.\"functionalCurrencyId\", fc.scale INTO functional_id, functional_scale\n    FROM public.ledger l JOIN public.currency fc ON fc.id = l.\"functionalCurrencyId\" WHERE l.id = NEW.\"ledgerId\";\n  IF NOT FOUND THEN RETURN NEW; END IF;\n\n  IF round(NEW.amount, currency_scale) <> NEW.amount THEN\n    RAISE EXCEPTION 'amount % has more than % decimals for currency %', NEW.amount, currency_scale, currency_code\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n  IF round(NEW.\"functionalAmount\", functional_scale) <> NEW.\"functionalAmount\" THEN\n    RAISE EXCEPTION 'functional amount % has more than % decimals', NEW.\"functionalAmount\", functional_scale\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n\n  IF NEW.\"currencyId\" = functional_id THEN\n    IF NEW.rate <> 1 OR NEW.\"functionalAmount\" <> NEW.amount THEN\n      RAISE EXCEPTION 'a posting in the functional currency must have rate 1 and functionalAmount = amount'\n        USING ERRCODE = 'check_violation', TABLE = 'posting';\n    END IF;\n  ELSIF abs(NEW.\"functionalAmount\" - NEW.amount * NEW.rate) > power(10::numeric, -functional_scale) THEN\n    RAISE EXCEPTION 'functional amount % is not amount % x rate % within one minor unit', NEW.\"functionalAmount\", NEW.amount, NEW.rate\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS posting_validate ON public.posting"
+      },
+      {
+        "description": "create the validator",
+        "sql": "CREATE TRIGGER posting_validate BEFORE INSERT ON public.posting FOR EACH ROW EXECUTE FUNCTION public.ledger_validate_posting()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_stamp_operation",
+    "label": "Create function ledger_stamp_operation()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "operation"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the operation stamp",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_stamp_operation() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nDECLARE\n  ledger_tz text;\nBEGIN\n  SELECT l.timezone INTO ledger_tz FROM public.ledger l WHERE l.id = NEW.\"ledgerId\";\n  IF FOUND AND NEW.\"effectiveDate\" <> (NEW.\"effectiveAt\" AT TIME ZONE ledger_tz)::date THEN\n    RAISE EXCEPTION 'effectiveDate % is not the local date of % in %', NEW.\"effectiveDate\", NEW.\"effectiveAt\", ledger_tz\n      USING ERRCODE = 'check_violation', TABLE = 'operation';\n  END IF;\n  NEW.\"recordedAt\" := now();\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS operation_stamp ON public.operation"
+      },
+      {
+        "description": "create the stamp",
+        "sql": "CREATE TRIGGER operation_stamp BEFORE INSERT ON public.operation FOR EACH ROW EXECUTE FUNCTION public.ledger_stamp_operation()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_guard_ledger",
+    "label": "Create function ledger_guard_ledger()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the ledger guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_ledger() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nBEGIN\n  IF TG_OP = 'UPDATE' AND NEW.\"functionalCurrencyId\" IS DISTINCT FROM OLD.\"functionalCurrencyId\" THEN\n    RAISE EXCEPTION 'ledger functional currency is immutable' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'INSERT' OR NEW.timezone IS DISTINCT FROM OLD.timezone THEN\n    PERFORM now() AT TIME ZONE NEW.timezone; -- raises invalid_parameter_value for an unknown zone\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS ledger_guard ON public.ledger"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER ledger_guard BEFORE INSERT OR UPDATE ON public.ledger FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_ledger()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_guard_account",
+    "label": "Create function ledger_guard_account()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "account"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the account guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_account() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nBEGIN\n  IF NEW.\"currencyId\" IS DISTINCT FROM OLD.\"currencyId\" OR NEW.\"ledgerId\" IS DISTINCT FROM OLD.\"ledgerId\" THEN\n    RAISE EXCEPTION 'account currency and ledger are immutable' USING ERRCODE = 'check_violation', TABLE = 'account';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS account_guard ON public.account"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER account_guard BEFORE UPDATE ON public.account FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_account()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_guard_currency",
+    "label": "Create function ledger_guard_currency()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "currency"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the currency guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_currency() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nBEGIN\n  IF OLD.\"ledgerId\" IS NULL THEN\n    RAISE EXCEPTION 'system catalog currency % is read-only', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n  IF NEW.\"ledgerId\" IS DISTINCT FROM OLD.\"ledgerId\" THEN\n    RAISE EXCEPTION 'currency ledger is immutable' USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  IF NEW.scale IS DISTINCT FROM OLD.scale AND (\n    EXISTS (SELECT 1 FROM public.account WHERE \"currencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.posting WHERE \"currencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.lot WHERE \"currencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.ledger WHERE \"functionalCurrencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.exchange_rate WHERE \"baseCurrencyId\" = OLD.id OR \"quoteCurrencyId\" = OLD.id)\n  ) THEN\n    RAISE EXCEPTION 'currency % scale is immutable once referenced', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS currency_guard ON public.currency"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER currency_guard BEFORE UPDATE OR DELETE ON public.currency FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_currency()"
+      }
+    ],
+    "postcheck": []
   }
 ]

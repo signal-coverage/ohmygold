@@ -7,35 +7,22 @@ const db = migratedDatabase();
 const TINY = "0.000000000000000001";
 const HUGE_NEGATIVE = "-99999999999999999999.999999999999999999";
 
-const { newWorld, insertOperation, insertEntry, insertPosting, insertLot } = worldBuilders(db);
+const { newWorld, insertOperation, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot } = worldBuilders(db);
 
 describe("journal, lots, assertions and audit schema", () => {
   it("round-trips numeric(38,18) amounts as identical decimal text", async () => {
     const w = await newWorld();
-    const entryId = await insertEntry(w.ledgerId, await insertOperation(w.ledgerId));
-    await db.withClient(async (c) => {
-      await c.query("BEGIN");
-      for (const [accountId, amount] of [[w.accountA, TINY], [w.accountB, `-${TINY}`]] as const) {
-        await c.query(POSTING_SQL, [newId(), w.ledgerId, entryId, accountId, w.currencyId, amount]);
-      }
-      await c.query("COMMIT");
-    });
-    const rows = (await db.query(`SELECT amount::text AS amount, "functionalAmount"::text AS f, rate::text AS rate FROM posting WHERE "entryId" = $1 ORDER BY amount DESC`, [entryId])).rows;
+    const tiny = await insertPostedEntry(w, TINY);
+    const rows = (await db.query(`SELECT amount::text AS amount, "functionalAmount"::text AS f, rate::text AS rate FROM posting WHERE "entryId" = $1 ORDER BY amount DESC`, [tiny.entryId])).rows;
     expect(rows.map((r) => r.amount)).toEqual([TINY, `-${TINY}`]);
     expect(rows.map((r) => r.f)).toEqual([TINY, `-${TINY}`]);
     expect(rows[0].rate).toBe("1.000000000000000000");
 
     const w2 = await newWorld();
-    const entry2 = await insertEntry(w2.ledgerId, await insertOperation(w2.ledgerId));
-    await db.withClient(async (c) => {
-      await c.query("BEGIN");
-      const positive = HUGE_NEGATIVE.slice(1);
-      await c.query(POSTING_SQL, [newId(), w2.ledgerId, entry2, w2.accountA, w2.currencyId, positive]);
-      await c.query(POSTING_SQL, [newId(), w2.ledgerId, entry2, w2.accountB, w2.currencyId, HUGE_NEGATIVE]);
-      await c.query("COMMIT");
-    });
-    const big = (await db.query(`SELECT amount::text AS amount FROM posting WHERE "entryId" = $1 ORDER BY amount`, [entry2])).rows;
-    expect(big.map((r) => r.amount)).toEqual([HUGE_NEGATIVE, HUGE_NEGATIVE.slice(1)]);
+    const huge = HUGE_NEGATIVE.slice(1);
+    const big = await insertPostedEntry(w2, huge);
+    const bigRows = (await db.query(`SELECT amount::text AS amount FROM posting WHERE "entryId" = $1 ORDER BY amount`, [big.entryId])).rows;
+    expect(bigRows.map((r) => r.amount)).toEqual([HUGE_NEGATIVE, huge]);
   });
 
   it("rejects a posting that points at an entry of another ledger", async () => {
@@ -48,8 +35,10 @@ describe("journal, lots, assertions and audit schema", () => {
   it("rejects a posting that points at an account of another ledger", async () => {
     const a = await newWorld();
     const b = await newWorld();
-    const entryOfA = await insertEntry(a.ledgerId, await insertOperation(a.ledgerId));
-    await expectSqlError(insertPosting(a, entryOfA, b.accountA, "1"), SQLSTATE.foreignKeyViolation);
+    await expectSqlError(
+      inNewEntry(a, (c, entryId) => c.query(POSTING_SQL, [newId(), a.ledgerId, entryId, b.accountA, a.currencyId, "1"])),
+      SQLSTATE.foreignKeyViolation,
+    );
   });
 
   it("rejects a posting in a currency custom to another ledger", async () => {
@@ -57,8 +46,10 @@ describe("journal, lots, assertions and audit schema", () => {
     const b = await newWorld();
     const customOfB = newId();
     await db.query(`INSERT INTO currency (id, "ledgerId", code, name, kind, scale, "createdBy") VALUES ($1, $2, 'XB1', 'x', 'FIAT', 2, 'test')`, [customOfB, b.ledgerId]);
-    const entryOfA = await insertEntry(a.ledgerId, await insertOperation(a.ledgerId));
-    await expectSqlError(insertPosting(a, entryOfA, a.accountA, "1", { currencyId: customOfB }), SQLSTATE.foreignKeyViolation);
+    await expectSqlError(
+      inNewEntry(a, (c, entryId) => c.query(POSTING_SQL, [newId(), a.ledgerId, entryId, a.accountA, customOfB, "1"])),
+      SQLSTATE.foreignKeyViolation,
+    );
   });
 
   it("rejects a posting whose rate row belongs to another ledger", async () => {
@@ -71,12 +62,13 @@ describe("journal, lots, assertions and audit schema", () => {
       `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "createdBy") VALUES ($1, $2, $3, $4, 2, now(), 's', 'MANUAL', 'test')`,
       [rateOfB, b.ledgerId, b.currencyId, otherCurrency],
     );
-    const entryOfA = await insertEntry(a.ledgerId, await insertOperation(a.ledgerId));
     await expectSqlError(
-      db.query(
-        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateId", "rateEffectiveAt", "rateOrigin", "createdBy")
-         VALUES ($1, $2, $3, $4, $5, 1, 1, 1, 'table', $6, now(), 'TABLE', 'test')`,
-        [newId(), a.ledgerId, entryOfA, a.accountA, a.currencyId, rateOfB],
+      inNewEntry(a, (c, entryId) =>
+        c.query(
+          `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateId", "rateEffectiveAt", "rateOrigin", "createdBy")
+           VALUES ($1, $2, $3, $4, $5, 1, 1, 1, 'table', $6, now(), 'TABLE', 'test')`,
+          [newId(), a.ledgerId, entryId, a.accountA, a.currencyId, rateOfB],
+        ),
       ),
       SQLSTATE.foreignKeyViolation,
     );
@@ -85,18 +77,15 @@ describe("journal, lots, assertions and audit schema", () => {
   it("rejects a lot whose account belongs to another ledger", async () => {
     const a = await newWorld();
     const b = await newWorld();
-    const entryOfA = await insertEntry(a.ledgerId, await insertOperation(a.ledgerId));
-    const postingOfA = await insertPosting(a, entryOfA, a.accountA, "1");
-    await expectSqlError(insertLot(a, postingOfA, b.accountA), SQLSTATE.foreignKeyViolation);
+    const { postingIds } = await insertPostedEntry(a);
+    await expectSqlError(insertLot(a, postingIds[0], b.accountA), SQLSTATE.foreignKeyViolation);
   });
 
   it("rejects a lot consumption that references a lot of another ledger", async () => {
     const a = await newWorld();
     const b = await newWorld();
-    const entryOfA = await insertEntry(a.ledgerId, await insertOperation(a.ledgerId));
-    const postingOfA = await insertPosting(a, entryOfA, a.accountA, "1");
-    const entryOfB = await insertEntry(b.ledgerId, await insertOperation(b.ledgerId));
-    const postingOfB = await insertPosting(b, entryOfB, b.accountA, "1");
+    const postingOfA = (await insertPostedEntry(a)).postingIds[0];
+    const postingOfB = (await insertPostedEntry(b)).postingIds[0];
     const lotOfB = await insertLot(b, postingOfB, b.accountA);
     await expectSqlError(
       db.query(`INSERT INTO lot_consumption (id, "ledgerId", "lotId", "postingId", qty, "costFunctional", "createdBy") VALUES ($1, $2, $3, $4, 1, 1, 'test')`, [newId(), a.ledgerId, lotOfB, postingOfA]),

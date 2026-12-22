@@ -75,6 +75,192 @@ $fn$`,
       ],
     ]),
   ),
+
+  // Entry integrity (spec section 6 and rules R3, R4, R7, R17).
+  // Balance: every journal entry sums to zero in functional currency, checked when the transaction commits.
+  hardeningStep('function.ledger_check_entry_balanced', 'Create function ledger_check_entry_balanced()', 'posting', [
+    [
+      'create or replace the balance check',
+      `CREATE OR REPLACE FUNCTION public.ledger_check_entry_balanced() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+DECLARE
+  total numeric;
+BEGIN
+  SELECT COALESCE(SUM("functionalAmount"), 0) INTO total FROM public.posting WHERE "entryId" = NEW."entryId";
+  IF total <> 0 THEN
+    RAISE EXCEPTION 'journal entry % is unbalanced: functional amounts sum to %', NEW."entryId", total
+      USING ERRCODE = 'check_violation', TABLE = 'posting';
+  END IF;
+  RETURN NULL;
+END
+$fn$`,
+    ],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS posting_entry_balanced ON public.posting'],
+    [
+      'create the deferred constraint trigger',
+      'CREATE CONSTRAINT TRIGGER posting_entry_balanced AFTER INSERT ON public.posting DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ledger_check_entry_balanced()',
+    ],
+  ]),
+
+  // Sealing, currency match (R3), scale (R7) and the functional amount and rate snapshot (R4). Checks that depend
+  // on a parent row that does not exist are skipped so the foreign key reports the real problem.
+  hardeningStep('function.ledger_validate_posting', 'Create function ledger_validate_posting()', 'posting', [
+    [
+      'create or replace the posting validator',
+      `CREATE OR REPLACE FUNCTION public.ledger_validate_posting() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+DECLARE
+  entry_txid xid8;
+  account_kind text;
+  account_currency uuid;
+  currency_scale integer;
+  currency_code text;
+  functional_id uuid;
+  functional_scale integer;
+BEGIN
+  SELECT e."createdTxid" INTO entry_txid
+    FROM public.journal_entry e WHERE e.id = NEW."entryId" AND e."ledgerId" = NEW."ledgerId";
+  IF FOUND AND entry_txid <> pg_current_xact_id() THEN
+    RAISE EXCEPTION 'journal entry % is sealed: postings can only be added in the transaction that created it', NEW."entryId"
+      USING ERRCODE = 'check_violation', TABLE = 'posting';
+  END IF;
+
+  SELECT a.kind, a."currencyId" INTO account_kind, account_currency
+    FROM public.account a WHERE a.id = NEW."accountId" AND a."ledgerId" = NEW."ledgerId";
+  IF FOUND AND account_kind IN ('ASSET', 'LIABILITY') AND account_currency IS DISTINCT FROM NEW."currencyId" THEN
+    RAISE EXCEPTION 'posting currency % does not match the currency of % account %', NEW."currencyId", account_kind, NEW."accountId"
+      USING ERRCODE = 'check_violation', TABLE = 'posting';
+  END IF;
+
+  SELECT c.scale, c.code INTO currency_scale, currency_code FROM public.currency c WHERE c.id = NEW."currencyId";
+  IF NOT FOUND THEN RETURN NEW; END IF;
+  SELECT l."functionalCurrencyId", fc.scale INTO functional_id, functional_scale
+    FROM public.ledger l JOIN public.currency fc ON fc.id = l."functionalCurrencyId" WHERE l.id = NEW."ledgerId";
+  IF NOT FOUND THEN RETURN NEW; END IF;
+
+  IF round(NEW.amount, currency_scale) <> NEW.amount THEN
+    RAISE EXCEPTION 'amount % has more than % decimals for currency %', NEW.amount, currency_scale, currency_code
+      USING ERRCODE = 'check_violation', TABLE = 'posting';
+  END IF;
+  IF round(NEW."functionalAmount", functional_scale) <> NEW."functionalAmount" THEN
+    RAISE EXCEPTION 'functional amount % has more than % decimals', NEW."functionalAmount", functional_scale
+      USING ERRCODE = 'check_violation', TABLE = 'posting';
+  END IF;
+
+  IF NEW."currencyId" = functional_id THEN
+    IF NEW.rate <> 1 OR NEW."functionalAmount" <> NEW.amount THEN
+      RAISE EXCEPTION 'a posting in the functional currency must have rate 1 and functionalAmount = amount'
+        USING ERRCODE = 'check_violation', TABLE = 'posting';
+    END IF;
+  ELSIF abs(NEW."functionalAmount" - NEW.amount * NEW.rate) > power(10::numeric, -functional_scale) THEN
+    RAISE EXCEPTION 'functional amount % is not amount % x rate % within one minor unit', NEW."functionalAmount", NEW.amount, NEW.rate
+      USING ERRCODE = 'check_violation', TABLE = 'posting';
+  END IF;
+  RETURN NEW;
+END
+$fn$`,
+    ],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS posting_validate ON public.posting'],
+    [
+      'create the validator',
+      'CREATE TRIGGER posting_validate BEFORE INSERT ON public.posting FOR EACH ROW EXECUTE FUNCTION public.ledger_validate_posting()',
+    ],
+  ]),
+
+  // R17: effectiveDate is the local date of effectiveAt in the ledger timezone; recordedAt is always the database clock.
+  hardeningStep('function.ledger_stamp_operation', 'Create function ledger_stamp_operation()', 'operation', [
+    [
+      'create or replace the operation stamp',
+      `CREATE OR REPLACE FUNCTION public.ledger_stamp_operation() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+DECLARE
+  ledger_tz text;
+BEGIN
+  SELECT l.timezone INTO ledger_tz FROM public.ledger l WHERE l.id = NEW."ledgerId";
+  IF FOUND AND NEW."effectiveDate" <> (NEW."effectiveAt" AT TIME ZONE ledger_tz)::date THEN
+    RAISE EXCEPTION 'effectiveDate % is not the local date of % in %', NEW."effectiveDate", NEW."effectiveAt", ledger_tz
+      USING ERRCODE = 'check_violation', TABLE = 'operation';
+  END IF;
+  NEW."recordedAt" := now();
+  RETURN NEW;
+END
+$fn$`,
+    ],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS operation_stamp ON public.operation'],
+    [
+      'create the stamp',
+      'CREATE TRIGGER operation_stamp BEFORE INSERT ON public.operation FOR EACH ROW EXECUTE FUNCTION public.ledger_stamp_operation()',
+    ],
+  ]),
+
+  // Immutable identity: Ledger.functionalCurrencyId, a valid IANA timezone, Account.currencyId and Account.ledgerId.
+  hardeningStep('function.ledger_guard_ledger', 'Create function ledger_guard_ledger()', 'ledger', [
+    [
+      'create or replace the ledger guard',
+      `CREATE OR REPLACE FUNCTION public.ledger_guard_ledger() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW."functionalCurrencyId" IS DISTINCT FROM OLD."functionalCurrencyId" THEN
+    RAISE EXCEPTION 'ledger functional currency is immutable' USING ERRCODE = 'check_violation', TABLE = 'ledger';
+  END IF;
+  IF TG_OP = 'INSERT' OR NEW.timezone IS DISTINCT FROM OLD.timezone THEN
+    PERFORM now() AT TIME ZONE NEW.timezone; -- raises invalid_parameter_value for an unknown zone
+  END IF;
+  RETURN NEW;
+END
+$fn$`,
+    ],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS ledger_guard ON public.ledger'],
+    ['create the guard', 'CREATE TRIGGER ledger_guard BEFORE INSERT OR UPDATE ON public.ledger FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_ledger()'],
+  ]),
+  hardeningStep('function.ledger_guard_account', 'Create function ledger_guard_account()', 'account', [
+    [
+      'create or replace the account guard',
+      `CREATE OR REPLACE FUNCTION public.ledger_guard_account() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF NEW."currencyId" IS DISTINCT FROM OLD."currencyId" OR NEW."ledgerId" IS DISTINCT FROM OLD."ledgerId" THEN
+    RAISE EXCEPTION 'account currency and ledger are immutable' USING ERRCODE = 'check_violation', TABLE = 'account';
+  END IF;
+  RETURN NEW;
+END
+$fn$`,
+    ],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS account_guard ON public.account'],
+    ['create the guard', 'CREATE TRIGGER account_guard BEFORE UPDATE ON public.account FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_account()'],
+  ]),
+
+  // Currency catalog: system currencies (ledgerId IS NULL) are read-only; a custom currency keeps its owner and
+  // cannot change scale once an account, posting, lot, ledger or rate uses it.
+  hardeningStep('function.ledger_guard_currency', 'Create function ledger_guard_currency()', 'currency', [
+    [
+      'create or replace the currency guard',
+      `CREATE OR REPLACE FUNCTION public.ledger_guard_currency() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF OLD."ledgerId" IS NULL THEN
+    RAISE EXCEPTION 'system catalog currency % is read-only', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';
+  END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  IF NEW."ledgerId" IS DISTINCT FROM OLD."ledgerId" THEN
+    RAISE EXCEPTION 'currency ledger is immutable' USING ERRCODE = 'check_violation', TABLE = 'currency';
+  END IF;
+  IF NEW.scale IS DISTINCT FROM OLD.scale AND (
+    EXISTS (SELECT 1 FROM public.account WHERE "currencyId" = OLD.id)
+    OR EXISTS (SELECT 1 FROM public.posting WHERE "currencyId" = OLD.id)
+    OR EXISTS (SELECT 1 FROM public.lot WHERE "currencyId" = OLD.id)
+    OR EXISTS (SELECT 1 FROM public.ledger WHERE "functionalCurrencyId" = OLD.id)
+    OR EXISTS (SELECT 1 FROM public.exchange_rate WHERE "baseCurrencyId" = OLD.id OR "quoteCurrencyId" = OLD.id)
+  ) THEN
+    RAISE EXCEPTION 'currency % scale is immutable once referenced', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';
+  END IF;
+  RETURN NEW;
+END
+$fn$`,
+    ],
+    ['drop any previous trigger', 'DROP TRIGGER IF EXISTS currency_guard ON public.currency'],
+    ['create the guard', 'CREATE TRIGGER currency_guard BEFORE UPDATE OR DELETE ON public.currency FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_currency()'],
+  ]),
 ];
 
 export default class M extends Migration<Start, End> {
