@@ -22,6 +22,8 @@ The spec spans several independent subsystems, so it is split into five plans, e
 
 This plan touches neither Next.js nor Prisma.
 
+> **Update (2026-12-22):** the series was renumbered when Plan 2 was written (per-account lots amendment + database foundation, then repositories/use cases). See `2026-12-22-ohmygold-per-account-lots-and-schema.md` for the current list. The ledger-wide lot guards in this plan (`PostingContext.balances`, `assertCanSpend`) are removed there.
+
 ## Global Constraints
 
 - Money is `decimal.js` in code and (later) `numeric(38,18)` in the database. **Never `number`, anywhere.**
