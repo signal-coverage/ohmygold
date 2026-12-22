@@ -69,6 +69,7 @@ export {
   AlreadyReversedError,
   CannotReverseReversalError,
   LotInUseError,
+  ReversalDateError,
   planReversal,
   type ReversalInput,
   type ReversalPlan,

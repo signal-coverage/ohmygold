@@ -77,6 +77,15 @@ describe("write side, end to end on the real database", () => {
     expect(await counts(ledgerId)).toEqual(before);
   });
 
+  it("lets a mistaken, reversed lot entry be entered again at an earlier date", async () => {
+    const { deps } = realDeps(db);
+    const { ledgerId, actor, commands, post } = await bootstrapLedger(deps);
+    const mistaken = await post(commands.income("25", { effectiveAt: "2026-03-10T10:00:00.000Z" }));
+    await reverseOperation(deps, { ledgerId, actor, operationId: mistaken.operationId, idempotencyKey: "undo-mistake", reason: "wrong date" });
+    await expect(post(commands.income("25", { effectiveAt: "2026-03-09T10:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
+    expect((await runIntegrityCheck(deps, { ledgerId, actor })).findings).toEqual([]);
+  });
+
   it("leaves the ledger untouched when an operation is rejected", async () => {
     const { deps } = realDeps(db);
     const { ledgerId, commands, post } = await bootstrapLedger(deps);

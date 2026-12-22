@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { toChainRows } from "@/server/application/audit";
-import { ForbiddenError, IdempotencyConflictError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
+import { ForbiddenError, IdempotencyConflictError, OperationNotFoundError, OutOfOrderLotActivityError, ValidationError } from "@/server/application/errors";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
-import { AlreadyReversedError, CannotReverseReversalError, LedgerArchivedError, LotInUseError, PeriodLockedError, d, verifyChain } from "@/server/domain";
+import { AlreadyReversedError, CannotReverseReversalError, LedgerArchivedError, LotInUseError, PeriodLockedError, ReversalDateError, d, verifyChain } from "@/server/domain";
 
 async function setup() {
   const base = await setupPostingWorld();
@@ -95,12 +95,48 @@ describe("reverseOperation", () => {
 
     it("refuses an explicit date inside a locked period, and writes nothing", async () => {
       const { post, commands, reverse, run, stats, world } = await setup();
-      const original = await post(commands.opening());
+      const original = await post(commands.opening({ effectiveAt: "2026-03-02T12:00:00.000Z" }));
       await run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-15" }));
       world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
       const before = await stats();
       await expect(reverse(original.operationId, { effectiveAt: new Date("2026-03-05T12:00:00.000Z") })).rejects.toBeInstanceOf(PeriodLockedError);
       expect(await stats()).toEqual(before);
+    });
+
+    it("refuses an explicit date before the original or in the future, and writes nothing", async () => {
+      const { post, commands, reverse, stats, world } = await setup();
+      const original = await post(commands.opening());
+      world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+      const before = await stats();
+      await expect(reverse(original.operationId, { effectiveAt: new Date("2026-02-01T12:00:00.000Z") })).rejects.toBeInstanceOf(ReversalDateError);
+      await expect(reverse(original.operationId, { effectiveAt: new Date("2099-01-01T12:00:00.000Z") })).rejects.toBeInstanceOf(ReversalDateError);
+      expect(await stats()).toEqual(before);
+    });
+
+    it("dates the mirror at the original's own instant when the original is future-dated", async () => {
+      const { post, commands, reverse, run } = await setup();
+      const original = await post(commands.opening({ effectiveAt: "2026-04-01T12:00:00.000Z" })); // the clock is 2026-03-10
+      const reversed = await reverse(original.operationId);
+      expect((await run("read", (tx) => tx.operations.get(reversed.reversalOperationId)))?.effectiveAt.toISOString()).toBe("2026-04-01T12:00:00.000Z");
+    });
+
+    it("refuses to backdate a reversal behind later activity on the lots it restores, and writes nothing", async () => {
+      const { post, commands, reverse, stats } = await setup();
+      await post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }));
+      const spent = await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));
+      await post(commands.income({ effectiveAt: "2026-03-10T10:00:00.000Z" }));
+      await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-10T11:00:00.000Z" }));
+      const before = await stats();
+      await expect(reverse(spent.operationId, { effectiveAt: new Date("2026-03-09T12:00:00.000Z") })).rejects.toBeInstanceOf(OutOfOrderLotActivityError);
+      expect(await stats()).toEqual(before);
+      await expect(reverse(spent.operationId)).resolves.toMatchObject({ replayed: false }); // today's date stays consistent
+    });
+
+    it("lets a mistaken income that was reversed be entered again at the right, earlier date", async () => {
+      const { post, commands, reverse } = await setup();
+      const mistaken = await post(commands.income({ effectiveAt: "2026-03-10T10:00:00.000Z" }));
+      await reverse(mistaken.operationId);
+      await expect(post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
     });
 
     it("accepts an explicit date in an open period", async () => {

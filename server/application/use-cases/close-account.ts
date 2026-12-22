@@ -5,9 +5,8 @@ import { requireAccount, requireActiveLedger } from "@/server/application/use-ca
 import { d } from "@/server/domain";
 
 /**
- * Closes an account so nothing more can be posted to it (R13). Balance-sheet accounts must be empty first: zero native
- * and functional balance and no open lot. Income, expense and equity accounts hold period results and may close any
- * time. Closing a closed account does nothing and leaves no audit row.
+ * Closes an account so nothing more can be posted to it (R13). The account must be empty first (R9): zero native
+ * and functional balance, whatever its kind, and no open lot. Closing a closed account does nothing and leaves no audit row.
  */
 export async function closeAccount(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; accountId: string }): Promise<void> {
   await deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
@@ -16,7 +15,7 @@ export async function closeAccount(deps: UseCaseDeps, input: { ledgerId: string;
     if (account.isSystem) throw new ValidationError(["accountId: system accounts cannot be closed"]);
     if (account.status === "CLOSED") return;
 
-    if (account.kind === "ASSET" || account.kind === "LIABILITY") {
+    {
       const postings = (await tx.entries.all()).flatMap((e) => e.postings).filter((p) => p.accountId === account.id);
       const native = postings.reduce((sum, p) => sum.plus(p.amount), d("0"));
       const functional = postings.reduce((sum, p) => sum.plus(p.functionalAmount), d("0"));

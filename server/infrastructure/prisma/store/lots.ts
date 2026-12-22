@@ -140,14 +140,15 @@ export function createLots(tx: DbTx, env: StoreEnv, currencies: CurrencyCatalog)
             FROM lot l
             JOIN posting p ON p.id = l."sourcePostingId" AND p."ledgerId" = l."ledgerId"
             JOIN journal_entry e ON e.id = p."entryId" AND e."ledgerId" = p."ledgerId"
-            WHERE l."ledgerId" = ${ledgerId} AND l."accountId" = ${accountId} AND l."currencyId" = ${currencyId}
+            WHERE l."ledgerId" = ${ledgerId} AND l."accountId" = ${accountId} AND l."currencyId" = ${currencyId} AND NOT l.voided
             UNION ALL
             SELECT e."effectiveAt" AS at
             FROM lot_consumption c
             JOIN lot l ON l.id = c."lotId" AND l."ledgerId" = c."ledgerId"
             JOIN posting p ON p.id = c."postingId" AND p."ledgerId" = c."ledgerId"
             JOIN journal_entry e ON e.id = p."entryId" AND e."ledgerId" = p."ledgerId"
-            WHERE c."ledgerId" = ${ledgerId} AND l."accountId" = ${accountId} AND l."currencyId" = ${currencyId}
+            WHERE c."ledgerId" = ${ledgerId} AND l."accountId" = ${accountId} AND l."currencyId" = ${currencyId} AND NOT l.voided
+              AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r."ledgerId" = e."ledgerId" AND r."reversesEntryId" = e.id)
           ) x`
           .returnsRow({ v: text })
           .build(),

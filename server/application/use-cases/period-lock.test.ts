@@ -44,6 +44,15 @@ describe("advanceLockedThrough", () => {
     const { lock, world, lockedThrough } = await setup();
     world.clock.set(new Date("2026-03-20T02:30:00.000Z")); // still the 19th in Buenos Aires
     await expect(lock("2026-03-20")).rejects.toBeInstanceOf(ValidationError);
+    await lock("2026-03-18");
+    expect(await lockedThrough()).toBe("2026-03-18");
+  });
+
+  it("refuses to lock today: a day that has not ended would wedge every posting and default-dated reversal of the day", async () => {
+    const { lock, lockedThrough, world } = await setup();
+    world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+    await expect(lock("2026-03-20")).rejects.toBeInstanceOf(ValidationError);
+    expect(await lockedThrough()).toBeUndefined();
     await lock("2026-03-19");
     expect(await lockedThrough()).toBe("2026-03-19");
   });

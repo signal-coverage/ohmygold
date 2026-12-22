@@ -66,10 +66,18 @@ describe("closeAccount", () => {
     expect(await statusOf(ids.bank)).toBe("OPEN");
   });
 
-  it("lets an income or expense account close with its period result in it", async () => {
-    const { close, post, commands, ids, statusOf } = await setup();
+  it("refuses to close an income or expense account that carries a balance (R9), whatever its kind", async () => {
+    const { close, post, commands, ids, statusOf, stats } = await setup();
     await post(commands.opening({ amount: { currency: "ARS", amount: "1000" } }));
     await post(commands.expenseArs("250"));
+    const before = await stats();
+    await expect(close(ids.food)).rejects.toBeInstanceOf(ValidationError);
+    expect(await statusOf(ids.food)).toBe("OPEN");
+    expect(await stats()).toEqual(before);
+  });
+
+  it("closes an income or expense account that has nothing in it", async () => {
+    const { close, ids, statusOf } = await setup();
     await close(ids.food);
     expect(await statusOf(ids.food)).toBe("CLOSED");
   });
