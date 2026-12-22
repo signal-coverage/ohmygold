@@ -1,0 +1,162 @@
+import { type AuditRow, verifyChain } from "@/server/domain/audit/chain";
+import { computeBalances } from "@/server/domain/integrity/balances";
+import type { Account, PostedEntry, PostedPosting } from "@/server/domain/ledger/types";
+import { Decimal, d, roundHalfEven } from "@/server/domain/money/decimal";
+import type { Currency } from "@/server/domain/money/money";
+
+export type IntegrityCode =
+  | "ENTRY_NOT_BALANCED"
+  | "CURRENCY_NOT_NETTED"
+  | "RATE_MISMATCH"
+  | "ACCOUNT_CURRENCY_MISMATCH"
+  | "CROSS_LEDGER_REFERENCE"
+  | "REVERSAL_NOT_MIRROR"
+  | "SEQ_GAP"
+  | "CLOSED_ACCOUNT_NONZERO"
+  | "ASSERTION_MISMATCH"
+  | "CURRENCY_INVARIANT"
+  | "AUDIT_CHAIN_BROKEN";
+
+export interface IntegrityFinding {
+  code: IntegrityCode;
+  entryId?: string;
+  accountId?: string;
+  message: string;
+}
+
+export interface IntegritySnapshot {
+  ledgerId: string;
+  functional: Currency;
+  accounts: readonly Account[];
+  entries: readonly PostedEntry[];
+  assertions: readonly { accountId: string; asOf: Date; nativeAmount: Decimal }[];
+  audit?: readonly AuditRow[];
+}
+
+/** Read-only verification of the ledger invariants (spec section 9). An empty result means clean. */
+export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
+  const findings: IntegrityFinding[] = [];
+  const add = (f: IntegrityFinding) => findings.push(f);
+  const accounts = new Map(s.accounts.map((a) => [a.id, a]));
+  const entriesById = new Map(s.entries.map((e) => [e.id, e]));
+  const minorUnit = new Decimal(10).pow(-s.functional.scale);
+
+  for (const entry of s.entries) {
+    if (entry.ledgerId !== s.ledgerId) {
+      add({ code: "CROSS_LEDGER_REFERENCE", entryId: entry.id, message: `Entry ${entry.id} belongs to ledger ${entry.ledgerId}` });
+    }
+    checkBalance(entry, s.functional, add);
+    for (const posting of entry.postings) checkPosting(entry, posting, accounts, s, minorUnit, add);
+    if (entry.kind === "REVERSAL") checkMirror(entry, entriesById.get(entry.reversesEntryId ?? ""), add);
+  }
+
+  [...s.entries]
+    .map((e) => e.seq)
+    .sort((a, b) => a - b)
+    .forEach((seq, index) => {
+      if (seq !== index + 1) add({ code: "SEQ_GAP", message: `Expected entry seq ${index + 1} but found ${seq}` });
+    });
+
+  const balances = computeBalances(s.entries);
+  for (const account of s.accounts) {
+    const balance = balances.get(account.id);
+    if (account.status === "CLOSED" && balance && (!balance.native.isZero() || !balance.functional.isZero())) {
+      add({ code: "CLOSED_ACCOUNT_NONZERO", accountId: account.id, message: `Closed account ${account.id} still has a balance` });
+    }
+  }
+
+  for (const assertion of s.assertions) {
+    const derived = computeBalances(s.entries.filter((e) => e.effectiveAt.getTime() <= assertion.asOf.getTime()))
+      .get(assertion.accountId)?.native ?? d("0");
+    if (!derived.equals(assertion.nativeAmount)) {
+      add({
+        code: "ASSERTION_MISMATCH",
+        accountId: assertion.accountId,
+        message: `Declared ${assertion.nativeAmount.toString()} but derived ${derived.toString()} as of ${assertion.asOf.toISOString()}`,
+      });
+    }
+  }
+
+  checkCurrencyInvariant(s, balances, add);
+
+  if (s.audit && !verifyChain(s.audit).ok) {
+    add({ code: "AUDIT_CHAIN_BROKEN", message: "The audit hash chain does not verify" });
+  }
+  return findings;
+}
+
+function checkBalance(entry: PostedEntry, functional: Currency, add: (f: IntegrityFinding) => void): void {
+  const functionalSum = entry.postings.reduce((sum, p) => sum.plus(p.functionalAmount), d("0"));
+  if (!functionalSum.isZero()) {
+    add({ code: "ENTRY_NOT_BALANCED", entryId: entry.id, message: `Entry ${entry.id} sums to ${functionalSum.toString()} in functional currency` });
+  }
+  const native = new Map<string, Decimal>();
+  for (const p of entry.postings) {
+    if (p.currency.code !== functional.code) native.set(p.currency.code, (native.get(p.currency.code) ?? d("0")).plus(p.amount));
+  }
+  for (const [code, net] of native) {
+    if (!net.isZero()) add({ code: "CURRENCY_NOT_NETTED", entryId: entry.id, message: `Entry ${entry.id} nets ${net.toString()} ${code}` });
+  }
+}
+
+function checkPosting(
+  entry: PostedEntry,
+  posting: PostedPosting,
+  accounts: ReadonlyMap<string, Account>,
+  s: IntegritySnapshot,
+  minorUnit: Decimal,
+  add: (f: IntegrityFinding) => void,
+): void {
+  const account = accounts.get(posting.accountId);
+  if (!account || account.ledgerId !== s.ledgerId) {
+    add({ code: "CROSS_LEDGER_REFERENCE", entryId: entry.id, accountId: posting.accountId, message: `Posting ${posting.id} references account ${posting.accountId} outside this ledger` });
+  } else if ((account.kind === "ASSET" || account.kind === "LIABILITY") && account.currency !== posting.currency.code) {
+    add({ code: "ACCOUNT_CURRENCY_MISMATCH", entryId: entry.id, accountId: account.id, message: `Account ${account.id} holds ${account.currency}, posting is ${posting.currency.code}` });
+  }
+
+  const inFunctional = posting.currency.code === s.functional.code;
+  const expected = inFunctional ? posting.amount : roundHalfEven(posting.amount.times(posting.rate.rate), s.functional.scale);
+  const tolerance = inFunctional ? d("0") : minorUnit;
+  if (posting.functionalAmount.minus(expected).abs().greaterThan(tolerance)) {
+    add({ code: "RATE_MISMATCH", entryId: entry.id, accountId: posting.accountId, message: `Posting ${posting.id}: functional ${posting.functionalAmount.toString()} differs from ${expected.toString()}` });
+  }
+}
+
+function checkMirror(entry: PostedEntry, original: PostedEntry | undefined, add: (f: IntegrityFinding) => void): void {
+  const mirrors =
+    original !== undefined &&
+    original.postings.length === entry.postings.length &&
+    entry.postings.every((p, i) => {
+      const o = original.postings[i];
+      return (
+        p.accountId === o.accountId &&
+        p.currency.code === o.currency.code &&
+        p.amount.plus(o.amount).isZero() &&
+        p.functionalAmount.plus(o.functionalAmount).isZero() &&
+        p.rate.rate.equals(o.rate.rate) &&
+        p.rate.source === o.rate.source
+      );
+    });
+  if (!mirrors) add({ code: "REVERSAL_NOT_MIRROR", entryId: entry.id, message: `Reversal ${entry.id} is not an exact mirror of ${entry.reversesEntryId}` });
+}
+
+/** R20: for each non-functional currency, a zero native balance across holdings must have a zero functional balance. */
+function checkCurrencyInvariant(
+  s: IntegritySnapshot,
+  balances: ReturnType<typeof computeBalances>,
+  add: (f: IntegrityFinding) => void,
+): void {
+  const totals = new Map<string, { native: Decimal; functional: Decimal }>();
+  for (const account of s.accounts) {
+    if (account.kind !== "ASSET" || account.isSystem || !account.currency || account.currency === s.functional.code) continue;
+    const balance = balances.get(account.id);
+    if (!balance) continue;
+    const t = totals.get(account.currency) ?? { native: d("0"), functional: d("0") };
+    totals.set(account.currency, { native: t.native.plus(balance.native), functional: t.functional.plus(balance.functional) });
+  }
+  for (const [code, t] of totals) {
+    if (t.native.isZero() && !t.functional.isZero()) {
+      add({ code: "CURRENCY_INVARIANT", message: `${code} has a zero native balance but ${t.functional.toString()} functional value left` });
+    }
+  }
+}
