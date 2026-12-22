@@ -295,6 +295,11 @@ model Lot {
 
   @@unique([ledgerId, id])
   @@index([ledgerId, accountId, currencyId, acquiredAt])
+  @@check(expression: sql`"qtyInitial" > 0 AND "unitCostFunctional" >= 0`, name: "lot_initial_positive")
+  @@check(expression: sql`"qtyRemaining" >= 0 AND "qtyRemaining" <= "qtyInitial"`, name: "lot_qty_within_initial")
+  @@check(expression: sql`"costRemainingFunctional" >= 0`, name: "lot_cost_non_negative")
+  @@check(expression: sql`"qtyRemaining" > 0 OR "costRemainingFunctional" = 0`, name: "lot_empty_has_no_cost")
+  @@check(expression: sql`NOT "voided" OR "qtyRemaining" = 0`, name: "lot_voided_is_empty")
   @@map("lot")
 }
 

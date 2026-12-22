@@ -4359,6 +4359,33 @@
               ]
             },
             "lot": {
+              "checks": [
+                {
+                  "expression": "\"costRemainingFunctional\" >= 0",
+                  "name": "lot_cost_non_negative_423e7bd5",
+                  "prefix": "lot_cost_non_negative"
+                },
+                {
+                  "expression": "\"qtyRemaining\" > 0 OR \"costRemainingFunctional\" = 0",
+                  "name": "lot_empty_has_no_cost_028e70f0",
+                  "prefix": "lot_empty_has_no_cost"
+                },
+                {
+                  "expression": "\"qtyInitial\" > 0 AND \"unitCostFunctional\" >= 0",
+                  "name": "lot_initial_positive_7dc9957a",
+                  "prefix": "lot_initial_positive"
+                },
+                {
+                  "expression": "\"qtyRemaining\" >= 0 AND \"qtyRemaining\" <= \"qtyInitial\"",
+                  "name": "lot_qty_within_initial_cb6c9a6d",
+                  "prefix": "lot_qty_within_initial"
+                },
+                {
+                  "expression": "NOT \"voided\" OR \"qtyRemaining\" = 0",
+                  "name": "lot_voided_is_empty_05d64ad8",
+                  "prefix": "lot_voided_is_empty"
+                }
+              ],
               "columns": {
                 "accountId": {
                   "codecId": "pg/uuid@1",
@@ -5379,7 +5406,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "35540b97fde1bb176d6a3166d6b04a2f69c6ea76fd46a734e44c3d7370d20943"
+    "storageHash": "761c767f812f5161a9178226d64d07dcc4a2a20528d507556e2fc43af3a6b33d"
   },
   "execution": {
     "executionHash": "90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d",

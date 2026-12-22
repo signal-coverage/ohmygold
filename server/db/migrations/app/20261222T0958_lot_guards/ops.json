@@ -1,0 +1,299 @@
+[
+  {
+    "id": "checkConstraint.lot.lot_cost_non_negative_423e7bd5",
+    "label": "Add check constraint \"lot_cost_non_negative_423e7bd5\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "lot_cost_non_negative_423e7bd5",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lot_cost_non_negative_423e7bd5\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_cost_non_negative_423e7bd5",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"lot_cost_non_negative_423e7bd5\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"lot_cost_non_negative_423e7bd5\"",
+        "sql": "ALTER TABLE \"public\".\"lot\" ADD CONSTRAINT \"lot_cost_non_negative_423e7bd5\" CHECK (\"costRemainingFunctional\" >= 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"lot_cost_non_negative_423e7bd5\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "lot_cost_non_negative_423e7bd5",
+          "public",
+          "\"public\".\"lot\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.lot.lot_empty_has_no_cost_028e70f0",
+    "label": "Add check constraint \"lot_empty_has_no_cost_028e70f0\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "lot_empty_has_no_cost_028e70f0",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lot_empty_has_no_cost_028e70f0\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_empty_has_no_cost_028e70f0",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"lot_empty_has_no_cost_028e70f0\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"lot_empty_has_no_cost_028e70f0\"",
+        "sql": "ALTER TABLE \"public\".\"lot\" ADD CONSTRAINT \"lot_empty_has_no_cost_028e70f0\" CHECK (\"qtyRemaining\" > 0 OR \"costRemainingFunctional\" = 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"lot_empty_has_no_cost_028e70f0\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "lot_empty_has_no_cost_028e70f0",
+          "public",
+          "\"public\".\"lot\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.lot.lot_initial_positive_7dc9957a",
+    "label": "Add check constraint \"lot_initial_positive_7dc9957a\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "lot_initial_positive_7dc9957a",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lot_initial_positive_7dc9957a\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_initial_positive_7dc9957a",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"lot_initial_positive_7dc9957a\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"lot_initial_positive_7dc9957a\"",
+        "sql": "ALTER TABLE \"public\".\"lot\" ADD CONSTRAINT \"lot_initial_positive_7dc9957a\" CHECK (\"qtyInitial\" > 0 AND \"unitCostFunctional\" >= 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"lot_initial_positive_7dc9957a\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "lot_initial_positive_7dc9957a",
+          "public",
+          "\"public\".\"lot\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.lot.lot_qty_within_initial_cb6c9a6d",
+    "label": "Add check constraint \"lot_qty_within_initial_cb6c9a6d\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "lot_qty_within_initial_cb6c9a6d",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lot_qty_within_initial_cb6c9a6d\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_qty_within_initial_cb6c9a6d",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"lot_qty_within_initial_cb6c9a6d\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"lot_qty_within_initial_cb6c9a6d\"",
+        "sql": "ALTER TABLE \"public\".\"lot\" ADD CONSTRAINT \"lot_qty_within_initial_cb6c9a6d\" CHECK (\"qtyRemaining\" >= 0 AND \"qtyRemaining\" <= \"qtyInitial\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"lot_qty_within_initial_cb6c9a6d\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "lot_qty_within_initial_cb6c9a6d",
+          "public",
+          "\"public\".\"lot\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.lot.lot_voided_is_empty_05d64ad8",
+    "label": "Add check constraint \"lot_voided_is_empty_05d64ad8\" on \"lot\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "lot_voided_is_empty_05d64ad8",
+        "table": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"lot_voided_is_empty_05d64ad8\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "lot_voided_is_empty_05d64ad8",
+          "public",
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"lot_voided_is_empty_05d64ad8\" on \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"lot_voided_is_empty_05d64ad8\"",
+        "sql": "ALTER TABLE \"public\".\"lot\" ADD CONSTRAINT \"lot_voided_is_empty_05d64ad8\" CHECK (NOT \"voided\" OR \"qtyRemaining\" = 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"lot_voided_is_empty_05d64ad8\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "lot_voided_is_empty_05d64ad8",
+          "public",
+          "\"public\".\"lot\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "function.ledger_guard_lot",
+    "label": "Create function ledger_guard_lot()",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the lot guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_lot() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nBEGIN\n  IF (NEW.id, NEW.\"ledgerId\", NEW.\"accountId\", NEW.\"currencyId\", NEW.\"acquiredAt\", NEW.\"qtyInitial\",\n      NEW.\"unitCostFunctional\", NEW.\"sourcePostingId\", NEW.\"createdAt\", NEW.\"createdBy\")\n     IS DISTINCT FROM\n     (OLD.id, OLD.\"ledgerId\", OLD.\"accountId\", OLD.\"currencyId\", OLD.\"acquiredAt\", OLD.\"qtyInitial\",\n      OLD.\"unitCostFunctional\", OLD.\"sourcePostingId\", OLD.\"createdAt\", OLD.\"createdBy\") THEN\n    RAISE EXCEPTION 'only qtyRemaining, costRemainingFunctional and voided may change on a lot'\n      USING ERRCODE = 'check_violation', TABLE = 'lot';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS lot_guard ON public.lot"
+      },
+      {
+        "description": "create the guard",
+        "sql": "CREATE TRIGGER lot_guard BEFORE UPDATE ON public.lot FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_lot()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.lot.lot_never_removed",
+    "label": "Reject DELETE and TRUNCATE on lot",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop any previous row trigger",
+        "sql": "DROP TRIGGER IF EXISTS lot_no_delete ON public.lot"
+      },
+      {
+        "description": "reject DELETE",
+        "sql": "CREATE TRIGGER lot_no_delete BEFORE DELETE ON public.lot FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation()"
+      },
+      {
+        "description": "drop any previous statement trigger",
+        "sql": "DROP TRIGGER IF EXISTS lot_no_truncate ON public.lot"
+      },
+      {
+        "description": "reject TRUNCATE",
+        "sql": "CREATE TRIGGER lot_no_truncate BEFORE TRUNCATE ON public.lot FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_mutation()"
+      }
+    ],
+    "postcheck": []
+  }
+]
