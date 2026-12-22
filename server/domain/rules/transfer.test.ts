@@ -7,7 +7,7 @@ import { InsufficientBalanceError, InvalidOperationError } from "@/server/domain
 import { USD, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
 
 const lot = (id: string, qty: string, cost: string, when: string): Lot =>
-  newLot({ id, currency: "USDC", acquiredAt: at(when), qty: d(qty), costFunctional: d(cost), sourcePostingRef: "p" });
+  newLot({ accountId: "bank-usdc", id, currency: "USDC", acquiredAt: at(when), qty: d(qty), costFunctional: d(cost), sourcePostingRef: "p" });
 
 const show = (postings: { accountId: string; amount: { toString(): string }; functionalAmount: { toString(): string } }[]) =>
   postings.map((p) => [p.accountId, p.amount.toString(), p.functionalAmount.toString()]);

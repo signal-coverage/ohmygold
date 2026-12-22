@@ -20,7 +20,7 @@ import { ARS, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/serv
 
 const TZ = "America/Argentina/Buenos_Aires";
 const lotA = (): Lot =>
-  newLot({ id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
+  newLot({ accountId: "bank-usdc", id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
 
 function conversion() {
   const { ctx } = makeContext({ lots: [lotA()] });

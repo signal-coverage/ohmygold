@@ -83,6 +83,7 @@ export function planConversion(
       : [
           newLot({
             id: ctx.newId(),
+            accountId: to.id,
             currency: toCurrency.code,
             acquiredAt: ctx.effectiveAt,
             qty: p.to.amount,

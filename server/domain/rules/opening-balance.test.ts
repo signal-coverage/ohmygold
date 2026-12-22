@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AmountPrecisionError, Money } from "@/server/domain/money/money";
 import { planOpeningBalance } from "@/server/domain/rules/opening-balance";
 import { InvalidOperationError } from "@/server/domain/rules/types";
-import { ARS, USD, USDC, makeContext } from "@/server/domain/testing/fixtures";
+import { ARS, USD, USDC, makeContext, makeLot } from "@/server/domain/testing/fixtures";
 
 const show = (postings: { accountId: string; amount: { toString(): string }; functionalAmount: { toString(): string } }[]) =>
   postings.map((p) => [p.accountId, p.amount.toString(), p.functionalAmount.toString()]);
@@ -87,5 +87,17 @@ describe("planOpeningBalance", () => {
   it("rejects an account that is neither asset nor liability", () => {
     const { ctx } = makeContext();
     expect(() => planOpeningBalance(ctx, { accountId: "income-salary", amount: Money.of("5", ARS) })).toThrow(InvalidOperationError);
+  });
+});
+
+describe("planOpeningBalance lots", () => {
+  it("creates the lot in the opened account", () => {
+    const { ctx } = makeContext();
+    const entry = planOpeningBalance(ctx, {
+      accountId: "wallet-usdc-2",
+      amount: Money.of("10", USDC),
+      cost: { kind: "EXPLICIT", functional: Money.of("12000.00", ARS) },
+    });
+    expect(entry.lotsCreated.map((l) => l.accountId)).toEqual(["wallet-usdc-2"]);
   });
 });

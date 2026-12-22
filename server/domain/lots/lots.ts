@@ -6,6 +6,8 @@ const UNIT_COST_SCALE = 18;
 
 export interface Lot {
   id: string;
+  /** The account that holds the units; lots never span accounts. */
+  accountId: string;
   currency: string;
   acquiredAt: Date;
   qtyInitial: Decimal;
@@ -30,8 +32,8 @@ export class InvalidQuantityError extends DomainError {
 }
 
 export class InsufficientLotsError extends DomainError {
-  constructor(currency: string, wanted: Decimal, available: Decimal) {
-    super("LOTS_INSUFFICIENT", `Cannot dispose of ${wanted.toString()} ${currency}: lots hold only ${available.toString()}`);
+  constructor(accountId: string, currency: string, wanted: Decimal, available: Decimal) {
+    super("LOTS_INSUFFICIENT", `Cannot dispose of ${wanted.toString()} ${currency} from account ${accountId}: its lots hold only ${available.toString()}`);
   }
 }
 
@@ -43,6 +45,7 @@ export class LotNotFoundError extends DomainError {
 
 export function newLot(input: {
   id: string;
+  accountId: string;
   currency: string;
   acquiredAt: Date;
   qty: Decimal;
@@ -53,6 +56,7 @@ export function newLot(input: {
   if (!input.qty.greaterThan(0)) throw new InvalidQuantityError(input.qty);
   return {
     id: input.id,
+    accountId: input.accountId,
     currency: input.currency,
     acquiredAt: input.acquiredAt,
     qtyInitial: input.qty,
@@ -65,11 +69,12 @@ export function newLot(input: {
 }
 
 /**
- * R20: consumes the oldest lots first, only among lots acquired at or before `at`. A full consumption takes
+ * R20: consumes the oldest lots of one account first, only among lots acquired at or before `at`. A full consumption takes
  * exactly the lot's remaining cost.
  */
 export function consumeFifo(
   lots: readonly Lot[],
+  accountId: string,
   currency: string,
   qty: Decimal,
   functional: Currency,
@@ -78,10 +83,10 @@ export function consumeFifo(
   if (!qty.greaterThan(0)) throw new InvalidQuantityError(qty);
 
   const usable = lots
-    .filter((l) => l.currency === currency && !l.voided && l.qtyRemaining.greaterThan(0) && l.acquiredAt.getTime() <= at.getTime())
+    .filter((l) => l.accountId === accountId && l.currency === currency && !l.voided && l.qtyRemaining.greaterThan(0) && l.acquiredAt.getTime() <= at.getTime())
     .sort((a, b) => a.acquiredAt.getTime() - b.acquiredAt.getTime() || a.id.localeCompare(b.id));
   const available = usable.reduce((sum, l) => sum.plus(l.qtyRemaining), qty.minus(qty));
-  if (available.lessThan(qty)) throw new InsufficientLotsError(currency, qty, available);
+  if (available.lessThan(qty)) throw new InsufficientLotsError(accountId, currency, qty, available);
 
   const updated = new Map<string, Lot>();
   const consumptions: LotConsumption[] = [];
@@ -106,8 +111,8 @@ export function consumeFifo(
   return { consumptions, totalCost, lots: lots.map((l) => updated.get(l.id) ?? l) };
 }
 
-export function peekFifoCost(lots: readonly Lot[], currency: string, qty: Decimal, functional: Currency, at: Date): Decimal {
-  return consumeFifo(lots, currency, qty, functional, at).totalCost;
+export function peekFifoCost(lots: readonly Lot[], accountId: string, currency: string, qty: Decimal, functional: Currency, at: Date): Decimal {
+  return consumeFifo(lots, accountId, currency, qty, functional, at).totalCost;
 }
 
 export function restoreConsumptions(lots: readonly Lot[], consumptions: readonly LotConsumption[]): Lot[] {

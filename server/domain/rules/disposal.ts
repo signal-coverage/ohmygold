@@ -35,7 +35,7 @@ export function disposeAtCost(
     };
   }
 
-  const fifo = consumeFifo(lots, currency.code, qty.amount, ctx.functional, ctx.effectiveAt);
+  const fifo = consumeFifo(lots, assetAccountId, currency.code, qty.amount, ctx.functional, ctx.effectiveAt);
   const creditPosting = exactPosting(
     assetAccountId,
     currency,

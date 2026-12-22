@@ -4,10 +4,10 @@ import { InsufficientLotsError, newLot, type Lot } from "@/server/domain/lots/lo
 import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planExpense } from "@/server/domain/rules/expense";
-import { ARS, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
+import { ARS, USDC, at, makeContext, makeLot } from "@/server/domain/testing/fixtures";
 
 const lotA = (): Lot =>
-  newLot({ id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
+  newLot({ accountId: "bank-usdc", id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
 
 const show = (postings: { accountId: string; amount: { toString(): string }; functionalAmount: { toString(): string } }[]) =>
   postings.map((p) => [p.accountId, p.amount.toString(), p.functionalAmount.toString()]);
@@ -76,7 +76,7 @@ describe("planExpense", () => {
   });
 
   it("cannot consume a lot acquired after the expense date", () => {
-    const later = newLot({ id: "L", currency: "USDC", acquiredAt: at("2026-03-10T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
+    const later = newLot({ accountId: "bank-usdc", id: "L", currency: "USDC", acquiredAt: at("2026-03-10T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
     const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots: [later], effectiveAt: at("2026-03-01T12:00:00Z") });
     expect(() =>
       planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] }),
@@ -88,5 +88,25 @@ describe("planExpense", () => {
     expect(() =>
       planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("500", USDC) }] }),
     ).toThrow(InsufficientBalanceError);
+  });
+});
+
+describe("planExpense per-account lots", () => {
+  it("consumes only the paying account's lots", () => {
+    const lots = [
+      makeLot({ id: "W", accountId: "wallet-usdc-2", qty: "500", cost: "500000.00", when: "2025-01-01T00:00:00Z" }),
+      makeLot({ id: "B", accountId: "bank-usdc", qty: "500", cost: "600000.00", when: "2026-01-01T00:00:00Z" }),
+    ];
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots });
+    const entry = planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] });
+    expect(entry.consumptions.map((c) => c.lotId)).toEqual(["B"]);
+  });
+
+  it("is insufficient when only another account holds the units", () => {
+    const lots = [makeLot({ id: "W", accountId: "wallet-usdc-2", qty: "500", cost: "500000.00", when: "2025-01-01T00:00:00Z" })];
+    const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, lots, balances: { "bank-usdc": "500" } });
+    expect(() =>
+      planExpense(ctx, { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] }),
+    ).toThrow(InsufficientLotsError);
   });
 });

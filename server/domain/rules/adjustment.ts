@@ -30,6 +30,7 @@ export function planAdjustment(
       : [
           newLot({
             id: ctx.newId(),
+            accountId: account.id,
             currency: currency.code,
             acquiredAt: ctx.effectiveAt,
             qty,
@@ -40,7 +41,7 @@ export function planAdjustment(
     return finishEntry(ctx, [asset, counter], lotsCreated, [], [...ctx.lots, ...lotsCreated]);
   }
 
-  const fifo = inFunctional ? undefined : consumeFifo(ctx.lots, currency.code, qty, ctx.functional, ctx.effectiveAt);
+  const fifo = inFunctional ? undefined : consumeFifo(ctx.lots, account.id, currency.code, qty, ctx.functional, ctx.effectiveAt);
   assertCanSpend(ctx, account.id, p.amount);
   const cost = fifo ? fifo.totalCost : qty;
   const rate = fifo ? impliedRate(cost, qty, ctx.effectiveAt, "LOT_COST") : identityRate(ctx.effectiveAt);

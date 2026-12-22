@@ -53,7 +53,7 @@ export function planTransfer(
   }
 
   const isFunctional = currency.code === ctx.functional.code;
-  const cost: Decimal = isFunctional ? p.amount.amount : peekFifoCost(lots, currency.code, p.amount.amount, ctx.functional, ctx.effectiveAt);
+  const cost: Decimal = isFunctional ? p.amount.amount : peekFifoCost(lots, from.id, currency.code, p.amount.amount, ctx.functional, ctx.effectiveAt);
   const rate = isFunctional ? identityRate(ctx.effectiveAt) : impliedRate(cost, p.amount.amount, ctx.effectiveAt, "LOT_COST");
   assertCanSpend(ctx, from.id, p.fee ? p.amount.plus(p.fee.amount) : p.amount);
   postings.push(
