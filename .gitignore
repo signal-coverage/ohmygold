@@ -42,3 +42,6 @@ next-env.d.ts
 
 # sdd execution workspace
 /.superpowers/
+node_modules/
+dist/
+.env
