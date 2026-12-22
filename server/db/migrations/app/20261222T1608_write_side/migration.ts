@@ -4,6 +4,25 @@ import endContract from '../../snapshots/5fe8709817d19f99642fb0b488a2a536775449e
 import type { Contract as Start } from '../../snapshots/7861b8859db96f2853c3b62187b1b348fc63ab3c6210d59c59d2b7017ff5fbd6/contract';
 import startContract from '../../snapshots/7861b8859db96f2853c3b62187b1b348fc63ab3c6210d59c59d2b7017ff5fbd6/contract.json' with { type: 'json' };
 import { Migration, MigrationCLI, col, lit, rawSql, sql } from '@prisma/orm-postgres/migration';
+import postgres from '@prisma/orm-postgres/runtime';
+import { contractFromJson } from '@prisma/orm-postgres/static';
+
+// The query builder over the END contract; it connects lazily, so building it here opens no connection.
+const { sql: db, contract } = postgres({ contract: contractFromJson<End>(endContract) });
+
+// System currency catalog (ledgerId NULL). The application role cannot insert these rows, so they are seeded here.
+// Ids are fixed so every environment shares them. Seeding rides this migration because a data-only migration would
+// start and end at the same contract hash, which Prisma rejects.
+const SYSTEM_CURRENCIES = [
+  { id: '541fc762-355c-4101-8d2b-4700e930ee2f', code: 'ARS', name: 'Argentine Peso', kind: 'FIAT', scale: 2 },
+  { id: 'ec2d4c26-3134-42ba-9ef2-12fb6e892a99', code: 'USD', name: 'US Dollar', kind: 'FIAT', scale: 2 },
+  { id: 'b9942892-8bb9-4870-a696-59f0a049fcc6', code: 'EUR', name: 'Euro', kind: 'FIAT', scale: 2 },
+  { id: '3d82090e-9cdb-4c82-be0c-5cbefee00657', code: 'BRL', name: 'Brazilian Real', kind: 'FIAT', scale: 2 },
+  { id: 'ad9cbadb-7bde-423d-8db0-0b7c812fde23', code: 'USDC', name: 'USD Coin', kind: 'CRYPTO', scale: 6 },
+  { id: '9f97d580-f22a-45e8-a34e-9982e2840a2f', code: 'USDT', name: 'Tether', kind: 'CRYPTO', scale: 6 },
+  { id: '80e68b5e-80bd-4d80-873b-600d7bd7caf6', code: 'BTC', name: 'Bitcoin', kind: 'CRYPTO', scale: 8 },
+  { id: 'e9c6e1ef-0e7f-493e-bfac-96fbb4a0d360', code: 'ETH', name: 'Ether', kind: 'CRYPTO', scale: 18 },
+] as const;
 
 // HARDENING (hand-authored rawSql; rides this migration because a migration needs a real contract change).
 // Write-side guarantees Prisma does not model: grants and triggers. Unreleased migrations are amended in place;
@@ -214,6 +233,12 @@ export default class M extends Migration<Start, End> {
         index: 'journal_entry_reverses_key_b0a87a85',
         columns: ['reversesEntryId'],
         extras: { where: sql`"reversesEntryId" IS NOT NULL`, unique: true },
+      }),
+      this.dataTransform(contract, 'seed-system-currencies', {
+        run: () =>
+          db.public.currency.insert(
+            SYSTEM_CURRENCIES.map((c) => ({ id: c.id, code: c.code, name: c.name, kind: c.kind, scale: c.scale, createdBy: 'system' })),
+          ),
       }),
       ...hardening,
     ];
