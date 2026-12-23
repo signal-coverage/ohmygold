@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const API_ROOT = path.resolve(__dirname);
-const FORBIDDEN_PACKAGES = /^(react|react-dom|pg|@prisma|@heroui)(\/|$)|^next(\/|$)/;
+const FORBIDDEN_PACKAGES = /^(react|react-dom|pg|exceljs|@prisma|@heroui)(\/|$)|^next(\/|$)/;
 const PERSISTENCE_LAYERS = /^@\/server\/(db|infrastructure)(\/|$)/;
 const IMPORT_RE = /(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
 
