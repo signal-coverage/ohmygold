@@ -96,7 +96,7 @@ describe("runIntegrityCheck", () => {
   it("runs as one consistent read: snapshot isolation, nothing written", async () => {
     const { world, ledgerId, stats } = await setup();
     const scopes: { scope: LedgerScope; opts: RunOptions | undefined }[] = [];
-    const spy: UnitOfWork = { run: (scope, fn, opts) => (scopes.push({ scope, opts }), world.unitOfWork.run(scope, fn, opts)) };
+    const spy: UnitOfWork = { listLedgers: (actor) => world.unitOfWork.listLedgers(actor), run: (scope, fn, opts) => (scopes.push({ scope, opts }), world.unitOfWork.run(scope, fn, opts)) };
     const before = await stats();
     await runIntegrityCheck({ ...world.deps, uow: spy }, { ledgerId, actor: OWNER });
     expect(scopes).toHaveLength(1);

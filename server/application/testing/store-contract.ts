@@ -123,6 +123,21 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           await expect(run("write", (tx) => tx.ledgers.bumpSeq(), stranger)).rejects.toBeInstanceOf(NotAMemberError);
         });
 
+        it("lists the ledgers an actor belongs to with their role, and nothing for a stranger", async () => {
+          const second = await harness.seedLedger();
+          // The database may hold ledgers from other tests, so look at this test's ledgers and at users nobody else uses.
+          const viewerId = `viewer-${randomUUID()}`;
+          await write((tx) => tx.members.add(viewerId, "VIEWER"));
+          await write((tx) => tx.ledgers.update({ status: "ARCHIVED", lockedThrough: "2026-02-28" }));
+          const mine = (await harness.unitOfWork.listLedgers(actor)).filter((l) => [ledgerId, second.ledgerId].includes(l.id));
+          expect(mine.map((l) => l.id).sort()).toEqual([ledgerId, second.ledgerId].sort());
+          expect(mine.find((l) => l.id === ledgerId)).toEqual({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", timezone: SEED_TIMEZONE, status: "ARCHIVED", role: "OWNER", lockedThrough: "2026-02-28" });
+          expect(mine.find((l) => l.id === second.ledgerId)).toMatchObject({ status: "ACTIVE", role: "OWNER" });
+          expect(mine.find((l) => l.id === second.ledgerId)?.lockedThrough).toBeUndefined();
+          expect(await harness.unitOfWork.listLedgers({ userId: viewerId })).toEqual([expect.objectContaining({ id: ledgerId, role: "VIEWER" })]);
+          expect(await harness.unitOfWork.listLedgers({ userId: `stranger-${randomUUID()}` })).toEqual([]);
+        });
+
         it("rejects adding the same member twice", async () => {
           await expect(write((tx) => tx.members.add(OWNER.userId, "EDITOR"))).rejects.toThrow();
         });

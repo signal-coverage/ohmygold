@@ -36,7 +36,22 @@ export interface RunOptions {
   isolation?: "REPEATABLE_READ_READ_ONLY";
 }
 
+/** What a user sees of a ledger before choosing one. */
+export interface LedgerSummary {
+  id: string;
+  name: string;
+  /** Code of the functional currency. */
+  functionalCurrency: string;
+  timezone: string;
+  status: LedgerStatus;
+  role: Role;
+  /** Local date `YYYY-MM-DD`. */
+  lockedThrough?: string;
+}
+
 export interface UnitOfWork {
+  /** The ledgers the actor is a member of, archived ones included, ordered by name then id. Needs no ledger scope. */
+  listLedgers(actor: Actor): Promise<LedgerSummary[]>;
   /**
    * Runs `fn` in one atomic unit: everything it writes is committed, or nothing is when `fn` or the commit throws.
    * Throws `NotAMemberError` when the actor is not a member (read and write) and `ForbiddenError` for a VIEWER writing.

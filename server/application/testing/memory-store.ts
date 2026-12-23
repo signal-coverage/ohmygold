@@ -5,6 +5,7 @@ import type {
   AuditRecord,
   Clock,
   LedgerRecord,
+  LedgerSummary,
   LedgerTx,
   NewConsumption,
   OperationRecord,
@@ -77,6 +78,23 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
   }
 
   const unitOfWork: UnitOfWork = {
+    async listLedgers(actor) {
+      const found: LedgerSummary[] = [];
+      for (const { ledger, members } of state.ledgers.values()) {
+        const member = members.find((m) => m.userId === actor.userId);
+        if (!member) continue;
+        found.push({
+          id: ledger.id,
+          name: ledger.name,
+          functionalCurrency: ledger.functional.code,
+          timezone: ledger.timezone,
+          status: ledger.status,
+          role: member.role,
+          ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
+        });
+      }
+      return found.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    },
     async run(scope, fn) {
       const { ledgerId, actor, mode } = scope;
       const execute = async (writable: boolean) => {

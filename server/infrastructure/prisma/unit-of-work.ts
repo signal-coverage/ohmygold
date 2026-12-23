@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ForbiddenError, NotAMemberError } from "@/server/application/errors";
-import type { Clock, Ids, LedgerScope, LedgerTx, RunOptions, UnitOfWork } from "@/server/application/ports";
+import type { Actor, Clock, Ids, LedgerScope, LedgerSummary, LedgerTx, RunOptions, UnitOfWork } from "@/server/application/ports";
 import type { Db } from "@/server/db/client";
 import { isRetryable, mapStoreError } from "@/server/infrastructure/prisma/errors";
 import { createLedgerTx } from "@/server/infrastructure/prisma/store";
@@ -61,7 +61,45 @@ export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWo
     });
   }
 
+  async function discover(actor: Actor): Promise<LedgerSummary[]> {
+    return db.transaction(async (tx) => {
+      if (opts.assumeRole) await tx.query(tx.raw.sql`SELECT set_config('role', ${opts.assumeRole}, true) AS v`.returnsRow(text).build());
+      await tx.query(tx.raw.sql`SELECT set_config('app.user_id', ${actor.userId}, true) AS v`.returnsRow(text).build());
+      const rows = await tx.query(
+        tx.raw.sql`
+          SELECT l.id::text AS id, l.name AS name, c.code AS fc, l.timezone AS tz, l.status::text AS status, m.role::text AS role,
+                 coalesce(to_char(l."lockedThrough", 'YYYY-MM-DD'), '') AS locked
+          FROM ledger l
+          JOIN ledger_member m ON m."ledgerId" = l.id AND m."userId" = ${actor.userId}
+          JOIN currency c ON c.id = l."functionalCurrencyId"
+          ORDER BY l.name, l.id`
+          .returnsRow({ id: "pg/text@1", name: "pg/text@1", fc: "pg/text@1", tz: "pg/text@1", status: "pg/text@1", role: "pg/text@1", locked: "pg/text@1" })
+          .build(),
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        functionalCurrency: r.fc,
+        timezone: r.tz,
+        status: r.status as LedgerSummary["status"],
+        role: r.role as LedgerSummary["role"],
+        ...(r.locked !== "" && { lockedThrough: r.locked }),
+      }));
+    });
+  }
+
   return {
+    async listLedgers(actor) {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await discover(actor);
+        } catch (error) {
+          if (isRetryable(error) && attempt < MAX_RETRIES) continue;
+          throw mapStoreError(error);
+        }
+      }
+    },
+
     async run<T>(scope: LedgerScope, fn: (tx: LedgerTx) => Promise<T>, runOpts?: RunOptions): Promise<T> {
       const readOnlySnapshot = runOpts?.isolation === "REPEATABLE_READ_READ_ONLY";
       for (let attempt = 0; ; attempt++) {
