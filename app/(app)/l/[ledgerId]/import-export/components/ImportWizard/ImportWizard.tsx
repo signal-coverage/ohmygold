@@ -44,7 +44,7 @@ export function ImportWizard() {
             {stage.target === undefined ? (
               <ImportConfirm onConfirm={runImport} onBack={back} />
             ) : (
-              <ReplaceConfirm onConfirm={runImport} onBack={back} />
+              <ReplaceConfirm lastSeq={stage.target.lastSeq} fileEntries={stage.preview.summary.entries} onConfirm={runImport} onBack={back} />
             )}
           </>
         )}

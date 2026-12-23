@@ -64,7 +64,7 @@ Everything is under **Import and export** in a ledger. The template is also unde
 
 1. **Export this ledger** downloads one `.xlsx` with its accounts, categories, rates and operations. Any member can do it, also in an archived ledger.
 2. To import, choose a file and a name for the new ledger, and press **Check the file**. The report shows the balances the import would give, or every problem with its sheet, row and column. Nothing is stored yet.
-3. Press **Import**. If you ticked **Replace**, type the name of the current ledger: once the new one is complete, the old one is archived. Only an owner can do this, and nothing is deleted.
+3. Press **Import**. If you ticked **Replace**, type the name of the current ledger: once the new one is complete, the old one is archived. Only an owner can do this, and nothing is deleted. The page compares the number of entries of the ledger and of the file, warns when the file has fewer, and lists what the new ledger will not have. Set the period lock again afterwards.
 
 Things to know:
 

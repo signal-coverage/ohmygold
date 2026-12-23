@@ -162,6 +162,8 @@ describe("the report", () => {
     expect(title).toHaveFocus();
     expect(screen.getByText(/Nothing has been stored yet/)).toBeInTheDocument();
     expect(screen.getByText("Operations").nextElementSibling).toHaveTextContent("12");
+    expect(screen.queryByText(/Current ledger:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Not carried over" })).not.toBeInTheDocument();
     const row = within(screen.getByRole("table", { name: "Balances after the import" })).getByRole("row", { name: /Bank USD/ });
     expect(row).toHaveTextContent("1,500.50 USD");
     expect(row).toHaveTextContent("-1,800,600.25 ARS");
@@ -320,6 +322,31 @@ describe("replacing the ledger", () => {
     await userEvent.click(button);
     expect(await screen.findByRole("heading", { name: "Personal was replaced" })).toBeInTheDocument();
     expect(sentTo("import")).toEqual([{ file: expect.any(File), name: "Copy", ledgerId: expect.any(String), replaceLedgerId: LEDGER_A, expectedLastSeq: "14", confirm: "true" }]);
+  });
+
+  it("lists what the new ledger will not have, and says to set the lock again", async () => {
+    await setup();
+    await check({ replace: true });
+    const list = within(await screen.findByRole("list", { name: "Not carried over" }));
+    const items = list.getAllByRole("listitem").map((item) => item.textContent);
+    expect(items).toHaveLength(6);
+    for (const [i, what] of [/period lock.*closed periods can be changed.*set it again/i, /balance assertions/i, /rate settings.*display currency/i, /other members.*roles/i, /audit history/i, /tags/i].entries()) expect(items[i]).toMatch(what);
+  });
+
+  it.each([
+    ["15", 14, true],
+    ["14", 14, false],
+    ["9", 14, false],
+    ["9007199254740993", 14, true],
+  ])("compares the %s entries of the ledger with the %i of the file, and warns only when the file has fewer", async (lastSeq, entries, isWarned) => {
+    answers.preview = () => Response.json(preview({ summary: { ...preview().summary, entries }, target: { ledgerId: LEDGER_A, lastSeq } }));
+    await setup();
+    await check({ replace: true });
+    const count = BigInt(lastSeq).toLocaleString("en-US");
+    expect(await screen.findByText(`Current ledger: ${count} entries · File: ${entries} entries`)).toBeInTheDocument();
+    const warning = "The file has fewer entries than the current ledger; replacing will archive entries the file does not contain.";
+    if (isWarned) expect(screen.getByText(warning)).toBeInTheDocument();
+    else expect(screen.queryByText(warning)).not.toBeInTheDocument();
   });
 
   it("explains that both ledgers are active when the old one had changed", async () => {

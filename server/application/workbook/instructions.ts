@@ -2,6 +2,8 @@
 export const INSTRUCTIONS: readonly string[] = [
   "This workbook is a copy, not a backup. Importing it always creates a new ledger with new ids and a new audit trail; it never changes or restores an existing one.",
   "The Journal check and the file's checksum detect corruption, not authenticity: anybody can edit this file.",
+  "Not in this file: the period lock, balance assertions, rate settings and each member's display currency, other members and their roles, audit history, and tags. A ledger made from it starts without them.",
+  "Set the period lock again after importing: until then, periods that were closed can be changed.",
   "",
   "General rules",
   "Do not rename sheets or columns. Every cell is text: enter 1200.50, not a formatted number. Formulas are refused.",
