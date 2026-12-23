@@ -13,6 +13,4 @@ export interface TextFieldProps {
   placeholder?: string;
   isRequired?: boolean;
   isDisabled?: boolean;
-  /** Text shown at the end of the input, such as a currency code. */
-  suffix?: string;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Description, FieldError, Input, InputGroup, Label, TextField as HeroTextField } from "@heroui/react";
+import { Description, FieldError, Input, Label, TextField as HeroTextField } from "@heroui/react";
 import type { TextFieldProps } from "./types";
 
 export function TextField({
@@ -16,7 +16,6 @@ export function TextField({
   placeholder,
   isRequired,
   isDisabled,
-  suffix,
 }: TextFieldProps) {
   return (
     <HeroTextField
@@ -32,14 +31,7 @@ export function TextField({
       validationBehavior="aria"
     >
       <Label>{label}</Label>
-      {suffix === undefined ? (
-        <Input placeholder={placeholder} inputMode={inputMode} autoComplete="off" />
-      ) : (
-        <InputGroup fullWidth>
-          <InputGroup.Input placeholder={placeholder} inputMode={inputMode} autoComplete="off" />
-          <InputGroup.Suffix>{suffix}</InputGroup.Suffix>
-        </InputGroup>
-      )}
+      <Input placeholder={placeholder} inputMode={inputMode} autoComplete="off" />
       {description !== undefined && <Description>{description}</Description>}
       <FieldError>{errorMessage}</FieldError>
     </HeroTextField>
