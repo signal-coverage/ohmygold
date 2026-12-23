@@ -8,6 +8,7 @@ import {
   RatesIcon,
   ReportsIcon,
   SettingsIcon,
+  TransferIcon,
 } from "@/components/icons";
 import type { NavGroup } from "./types";
 
@@ -35,6 +36,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     heading: "Administration",
     items: [
+      { label: "Import and export", section: "/import-export", icon: TransferIcon },
       { label: "Settings", section: "/settings", icon: SettingsIcon },
       { label: "Audit", section: "/audit", icon: AuditIcon },
     ],

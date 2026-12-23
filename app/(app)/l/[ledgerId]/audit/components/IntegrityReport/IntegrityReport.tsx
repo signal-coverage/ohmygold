@@ -1,12 +1,11 @@
 "use client";
 
 import { Alert } from "@/components/ui/Alert";
-import { formatInstant } from "@/lib/format";
+import { countText, formatInstant } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { FindingsTable } from "../FindingsTable";
 import { FACTS, HASH, NOTE } from "./styles";
 import type { IntegrityReportProps } from "./types";
-import { countText } from "./utils";
 
 /** The result of a check and exactly which history it read. */
 export function IntegrityReport({ report, checkedAt, accounts }: IntegrityReportProps) {

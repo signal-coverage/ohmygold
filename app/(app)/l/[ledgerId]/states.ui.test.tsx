@@ -12,6 +12,7 @@ import { AccountsScreen } from "./accounts/components/AccountsScreen";
 import { AssertionsScreen } from "./assertions/components/AssertionsScreen";
 import { AuditScreen } from "./audit/components/AuditScreen";
 import { DashboardScreen } from "./components/DashboardScreen";
+import { ImportExportScreen } from "./import-export/components/ImportExportScreen";
 import { JournalScreen } from "./journal/components/JournalScreen";
 import { NewOperationScreen } from "./operations/new/components/NewOperationScreen";
 import { RatesScreen } from "./rates/components/RatesScreen";
@@ -24,12 +25,24 @@ import { SettingsScreen } from "./settings/components/SettingsScreen";
 
 vi.mock("next/navigation", async () => (await import("@/lib/testing/navigation")).navigationMock("/l/x/page"));
 
+let fetched: ReturnType<typeof vi.fn<typeof fetch>>;
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
   // The statement needs an account and the rates page opens its form from a link: both read the same query.
+  // The import and export page downloads and uploads files outside tRPC. An empty answer is a download.
+  fetched = vi.fn(async () => new Response(new Blob()));
+  vi.stubGlobal("fetch", fetched);
+  URL.createObjectURL = () => "blob:x";
+  URL.revokeObjectURL = () => {};
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   nav.reset(`account=${BANK_ARS.id}&base=USD&quote=ARS`);
 });
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const BASIS = { rateSource: "manual", maxAgeMs: 0 };
 const MONTH = { month: "2026-12", income: "0.00", expense: "0.00", net: "0.00", inflow: "0.00", outflow: "0.00" };
@@ -40,6 +53,7 @@ const DATA: ApiHandlers = {
     { id: "r", base: "USD", quote: "ARS", rate: "1250", effectiveAt: NOW, source: "manual", sourceType: "MANUAL", createdAt: NOW },
   ],
   "audit.integrityCheck": () => ({ findings: [], checkedEntries: 1 }),
+  "workbook.imports.list": () => [],
   "report.balances": () => ({ asOf: NOW, lines: [balance(BANK_ARS, "1000"), balance(BANK_USD, "10")] }),
   "report.netWorth": () => partialNetWorth(),
   "report.incomeExpense": () => ({
@@ -80,6 +94,7 @@ const LOADED: [string, ReactNode][] = [
   ["Cash flow", <CashFlowScreen key="" />],
   ["Statement", <StatementScreen key="" />],
   ["Net worth bridge", <BridgeScreen key="" />],
+  ["Import and export", <ImportExportScreen key="" />],
 ];
 /** These read nothing until they are asked to. */
 const STILL: [string, ReactNode][] = [
@@ -143,6 +158,7 @@ describe.each([
     }
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(calls.map((call) => call.path).filter((path) => !READS.has(path))).toEqual([]);
+    expect(fetched.mock.calls.filter(([, init]) => init?.method !== undefined)).toEqual([]);
   });
 });
 

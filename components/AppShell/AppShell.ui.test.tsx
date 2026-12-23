@@ -46,6 +46,7 @@ describe("AppShell", () => {
       ["Cash flow", `/l/${LEDGER_A}/reports/cash-flow`],
       ["Statement", `/l/${LEDGER_A}/reports/statement`],
       ["Net worth bridge", `/l/${LEDGER_A}/reports/bridge`],
+      ["Import and export", `/l/${LEDGER_A}/import-export`],
       ["Settings", `/l/${LEDGER_A}/settings`],
       ["Audit", `/l/${LEDGER_A}/audit`],
     ]);

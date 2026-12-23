@@ -8,6 +8,7 @@ import OperationSvg from "./operation.svg";
 import RatesSvg from "./rates.svg";
 import ReportsSvg from "./reports.svg";
 import SettingsSvg from "./settings.svg";
+import TransferSvg from "./transfer.svg";
 import type { Icon } from "./types";
 
 export type { Icon } from "./types";
@@ -23,3 +24,4 @@ export const OperationIcon: Icon = OperationSvg;
 export const RatesIcon: Icon = RatesSvg;
 export const ReportsIcon: Icon = ReportsSvg;
 export const SettingsIcon: Icon = SettingsSvg;
+export const TransferIcon: Icon = TransferSvg;
