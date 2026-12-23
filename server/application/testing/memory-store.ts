@@ -51,6 +51,7 @@ export interface MemoryState {
 
 const norm = (text: string): string => text.trim().toLowerCase();
 const noop = (): void => {};
+const byImportDate = (a: ImportRecord, b: ImportRecord): number => a.importedAt.getTime() - b.importedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 function invariant(condition: unknown, message: string): asserts condition {
   if (!condition) throw new StoreInvariantError(message);
@@ -469,10 +470,11 @@ function createTx(
         invariant(record.resultingLedgerId === ledgerId, `the unit of work is scoped to ledger ${ledgerId}, not ${record.resultingLedgerId}`);
         edit({ imports: [...data().imports, { ...record }] });
       },
+      async list() {
+        return [...(holder.data?.imports ?? [])].sort(byImportDate);
+      },
       async byFileHash(fileHash) {
-        return [...(holder.data?.imports ?? []), ...memberImports()]
-          .filter((r) => r.fileHash === fileHash)
-          .sort((a, b) => a.importedAt.getTime() - b.importedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        return [...(holder.data?.imports ?? []), ...memberImports()].filter((r) => r.fileHash === fileHash).sort(byImportDate);
       },
     },
   };

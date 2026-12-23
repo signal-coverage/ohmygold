@@ -326,6 +326,8 @@ export interface LedgerTx {
   imports: {
     /** `resultingLedgerId` must be the scope's ledger. */
     add(record: ImportRecord): Promise<void>;
+    /** The imports the scope's ledger came from, oldest first. */
+    list(): Promise<ImportRecord[]>;
     /** Imports of the file into any ledger the actor is a member of (not just the scope's), oldest first. */
     byFileHash(fileHash: string): Promise<ImportRecord[]>;
   };

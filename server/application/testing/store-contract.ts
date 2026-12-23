@@ -186,6 +186,16 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           expect(await read((tx) => tx.imports.byFileHash("unknown"))).toEqual([]);
         });
 
+        it("lists the imports of the scope's ledger only, oldest first", async () => {
+          const second = await harness.seedLedger();
+          await harness.unitOfWork.run({ ledgerId: second.ledgerId, actor: second.actor, mode: "write" }, (tx) => tx.imports.add(record({ resultingLedgerId: second.ledgerId })));
+          const later = { ...record(), importedAt: D2 };
+          const first = record();
+          await write((tx) => tx.imports.add(later));
+          await write((tx) => tx.imports.add(first));
+          expect(await read((tx) => tx.imports.list())).toEqual([first, later]);
+        });
+
         it("hides the record from somebody who is not a member of the resulting ledger", async () => {
           const mine = record();
           await write((tx) => tx.imports.add(mine));

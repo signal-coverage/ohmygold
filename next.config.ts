@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // CommonJS that reads and writes the workbooks: loaded by Node as it is, which is also how the tests run it.
+  serverExternalPackages: ["exceljs"],
   turbopack: {
     rules: {
       // Icons only: an svg imported from anywhere else keeps Next's own image handling.

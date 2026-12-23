@@ -26,6 +26,6 @@ export function createLedgerTx(tx: DbTx, env: StoreEnv): LedgerTx {
     lots: createLots(tx, env, currencies),
     audit: createAudit(tx, env),
     assertions: createAssertions(tx, env),
-    imports: createImports(tx),
+    imports: createImports(tx, env),
   };
 }

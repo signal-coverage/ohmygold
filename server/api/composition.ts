@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import type { WorkbookFiles } from "@/server/api/workbook-http";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { createDb } from "@/server/db/client";
+import { MAX_FILE_BYTES } from "@/server/infrastructure/excel/limits";
 import { createUnitOfWork } from "@/server/infrastructure/prisma/unit-of-work";
 
 declare global {
@@ -23,4 +25,13 @@ export function getDeps(): UseCaseDeps {
     ids: { newId: randomUUID },
   };
   return globalThis.__ohmygoldDeps;
+}
+
+/** The `.xlsx` adapter, loaded on first use: the tRPC route shares this module and never opens a workbook. */
+export function getWorkbookFiles(): WorkbookFiles {
+  return {
+    maxFileBytes: MAX_FILE_BYTES,
+    read: async (bytes, filename) => (await import("@/server/infrastructure/excel/reader")).readWorkbook(bytes, filename),
+    write: async (data, opts) => (await import("@/server/infrastructure/excel/writer")).writeWorkbook(data, opts),
+  };
 }
