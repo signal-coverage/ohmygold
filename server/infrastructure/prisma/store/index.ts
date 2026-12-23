@@ -16,7 +16,7 @@ export function createLedgerTx(tx: DbTx, env: StoreEnv): LedgerTx {
   const currencies = createCurrencies(tx);
   return {
     ledgers: createLedgers(tx, env, currencies),
-    members: createMembers(tx, env),
+    members: createMembers(tx, env, currencies),
     currencies: currencies.repo,
     accounts: createAccounts(tx, env, currencies),
     rates: createRates(tx, env, currencies),

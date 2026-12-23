@@ -20,8 +20,10 @@ export interface Ids {
 /**
  * `read` sees a stable snapshot. `write` locks the ledger first (R16) and requires OWNER or EDITOR.
  * `create` is only for a ledger that does not exist yet: nobody is a member, so there is nothing to check or lock.
+ * `member` is a write that any member may run, a VIEWER and an archived ledger included, and it takes no ledger lock:
+ * it only changes the actor's own presentation settings (`members.setDisplayCurrency`) and never the journal (R8).
  */
-export type LedgerMode = "read" | "write" | "create";
+export type LedgerMode = "read" | "write" | "create" | "member";
 
 export interface LedgerScope {
   ledgerId: string;
@@ -53,6 +55,20 @@ export interface LedgerRecord {
   lastSeq: number;
   defaultRateSource: string;
   rateMaxAgeDays: number;
+}
+
+/** An account with the chart-of-accounts fields the domain `Account` leaves out. */
+export interface AccountInfo extends Account {
+  subtype: string;
+  parentId?: string;
+  systemKey?: string;
+}
+
+export interface MemberInfo {
+  userId: string;
+  role: Role;
+  /** Code of the currency this member prefers reports in; absent means the ledger's functional currency. */
+  displayCurrency?: string;
 }
 
 export interface NewLedger {
@@ -199,6 +215,11 @@ export interface LedgerTx {
   members: {
     get(userId: string): Promise<{ role: Role } | null>;
     add(userId: string, role: Role): Promise<void>;
+    /** Ordered by user id. */
+    list(): Promise<MemberInfo[]>;
+    displayCurrency(userId: string): Promise<string | null>;
+    /** `null` clears it. Throws for a code that is not a currency of the ledger. Only for the member's own row. */
+    setDisplayCurrency(userId: string, code: string | null): Promise<void>;
   };
   currencies: {
     /** System catalog plus the ledger's own currencies. */
@@ -207,6 +228,8 @@ export interface LedgerTx {
   };
   accounts: {
     all(): Promise<Account[]>;
+    /** Every account with its subtype, parent and system key, ordered by name then id. */
+    info(): Promise<AccountInfo[]>;
     create(account: NewAccount): Promise<Account>;
     update(id: string, patch: { status?: "OPEN" | "CLOSED"; name?: string }): Promise<void>;
     /** `systemKey -> accountId`. */
@@ -216,6 +239,8 @@ export interface LedgerTx {
     /** Every rate of the pair, in either direction, effective at or before `at` (superseded ones included, R5). */
     candidates(base: string, quote: string, at: Date): Promise<ExchangeRate[]>;
     add(rate: NewRate): Promise<ExchangeRate>;
+    /** Every rate of the ledger, superseded ones included, ordered by `effectiveAt` then id. */
+    all(): Promise<ExchangeRate[]>;
   };
   operations: {
     byIdempotencyKey(key: string): Promise<OperationRecord | null>;
@@ -223,6 +248,8 @@ export interface LedgerTx {
     insert(operation: NewOperation): Promise<void>;
     reversalOf(operationId: string): Promise<OperationRecord | null>;
     findDuplicates(query: DuplicateQuery): Promise<OperationRecord[]>;
+    /** Every operation, reversals included, oldest `recordedAt` first. */
+    all(): Promise<OperationRecord[]>;
   };
   entries: {
     /** The operation must exist and `entry.seq` must equal `lastSeq`. Postings are stored in array order. */

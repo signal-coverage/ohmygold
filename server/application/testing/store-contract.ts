@@ -230,6 +230,81 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           await expect(write((tx) => tx.rates.add(rate({ rate: "1", at: D1, supersedesId: randomUUID() })))).rejects.toThrow();
         });
       });
+
+      describe("read ports", () => {
+        const newRate = (over: { rate: string; at: Date; supersedesId?: string }) => ({
+          id: randomUUID(),
+          base: "USDC",
+          quote: "ARS",
+          rate: d(over.rate),
+          effectiveAt: over.at,
+          source: "MANUAL",
+          sourceType: "MANUAL" as const,
+          ...(over.supersedesId && { supersedesId: over.supersedesId }),
+        });
+
+        it("lists accounts with their subtype, parent and system key, ordered by name", async () => {
+          const parentId = randomUUID();
+          await write(async (tx) => {
+            await tx.accounts.create({ id: parentId, kind: "EXPENSE", name: "Home", subtype: "HOME", openedAt: "2026-01-01" });
+            await tx.accounts.create({ id: randomUUID(), kind: "EXPENSE", name: "Rent", subtype: "RENT", parentId, openedAt: "2026-01-01" });
+          });
+          const info = await read((tx) => tx.accounts.info());
+          expect(info.find((a) => a.name === "Rent")).toMatchObject({ subtype: "RENT", parentId, isSystem: false, kind: "EXPENSE", status: "OPEN" });
+          expect(info.find((a) => a.name === "Home")).toMatchObject({ subtype: "HOME", isSystem: false });
+          expect(info.find((a) => a.name === "Home")?.parentId).toBeUndefined();
+          expect(info.find((a) => a.systemKey === SYSTEM_KEYS.rounding)).toMatchObject({ isSystem: true, kind: "EXPENSE" });
+          expect(info.find((a) => a.name === SEEDED.cashArs)?.systemKey).toBeUndefined();
+          const names = info.map((a) => a.name);
+          expect(names).toEqual([...names].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
+          expect(info.map((a) => a.id).sort()).toEqual((await read((tx) => tx.accounts.all())).map((a) => a.id).sort());
+        });
+
+        it("lists every rate, superseded ones included, oldest first", async () => {
+          const original = newRate({ rate: "1000", at: new Date("2026-03-01T00:00:00.000Z") });
+          const correction = newRate({ rate: "1010", at: new Date("2026-03-01T00:00:00.000Z"), supersedesId: original.id });
+          const later = newRate({ rate: "1100", at: new Date("2026-03-05T00:00:00.000Z") });
+          await write(async (tx) => {
+            await tx.rates.add(later);
+            await tx.rates.add(original);
+            await tx.rates.add(correction);
+          });
+          const all = await read((tx) => tx.rates.all());
+          expect(all).toHaveLength(3);
+          expect(all[2]?.id).toBe(later.id);
+          expect(all.slice(0, 2).map((r) => r.id).sort()).toEqual([original.id, correction.id].sort());
+          expect(all.find((r) => r.id === correction.id)).toMatchObject({ supersedesId: original.id, base: "USDC", quote: "ARS" });
+          expect(all.every((r) => r.createdAt instanceof Date)).toBe(true);
+        });
+
+        it("lists the members and keeps each member's display currency", async () => {
+          await write((tx) => tx.members.add("viewer", "VIEWER"));
+          expect(await read((tx) => tx.members.list())).toEqual([
+            { userId: OWNER.userId, role: "OWNER" },
+            { userId: "viewer", role: "VIEWER" },
+          ].sort((x, y) => (x.userId < y.userId ? -1 : 1)));
+          expect(await read((tx) => tx.members.displayCurrency(OWNER.userId))).toBeNull();
+          await harness.unitOfWork.run({ ledgerId, actor, mode: "member" }, (tx) => tx.members.setDisplayCurrency(OWNER.userId, "USDC"));
+          expect(await read((tx) => tx.members.displayCurrency(OWNER.userId))).toBe("USDC");
+          expect((await read((tx) => tx.members.list())).find((m) => m.userId === OWNER.userId)).toEqual({ userId: OWNER.userId, role: "OWNER", displayCurrency: "USDC" });
+          await harness.unitOfWork.run({ ledgerId, actor, mode: "member" }, (tx) => tx.members.setDisplayCurrency(OWNER.userId, null));
+          expect(await read((tx) => tx.members.displayCurrency(OWNER.userId))).toBeNull();
+        });
+
+        it("lets a VIEWER change their own display currency in member mode but still refuses a write", async () => {
+          await write((tx) => tx.members.add("viewer", "VIEWER"));
+          const viewer: Actor = { userId: "viewer" };
+          await harness.unitOfWork.run({ ledgerId, actor: viewer, mode: "member" }, (tx) => tx.members.setDisplayCurrency("viewer", "ARS"));
+          expect(await run("read", (tx) => tx.members.displayCurrency("viewer"), viewer)).toBe("ARS");
+          await expect(run("write", (tx) => tx.ledgers.bumpSeq(), viewer)).rejects.toBeInstanceOf(ForbiddenError);
+        });
+
+        it("rejects an unknown display currency and a member mode run by a stranger", async () => {
+          await expect(harness.unitOfWork.run({ ledgerId, actor, mode: "member" }, (tx) => tx.members.setDisplayCurrency(OWNER.userId, "NOPE"))).rejects.toThrow();
+          expect(await read((tx) => tx.members.displayCurrency(OWNER.userId))).toBeNull();
+          await expect(harness.unitOfWork.run({ ledgerId, actor: { userId: "stranger" }, mode: "member" }, (tx) => tx.members.setDisplayCurrency("stranger", "ARS"))).rejects.toBeInstanceOf(NotAMemberError);
+        });
+      });
     }
 
     if (parts.includes("journal")) {
@@ -252,6 +327,20 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
         await tx.entries.insert(entry);
         return { operation, entry, cash, salary };
       };
+
+      describe("read ports", () => {
+        it("lists every operation with its recording time, oldest first, reversals included", async () => {
+          const first = await write((tx) => postCash(tx, "10", { description: "first" }));
+          const second = await write((tx) => postCash(tx, "20", { description: "second", at: D2, effectiveDate: "2026-03-12" }));
+          const reversal = newOperation({ type: "REVERSAL", description: "undo", reversesOperationId: first.operation.id, effectiveAt: D2, effectiveDate: "2026-03-12" });
+          await write((tx) => tx.operations.insert(reversal));
+          const all = await read((tx) => tx.operations.all());
+          expect(all.map((o) => o.id)).toEqual([first.operation.id, second.operation.id, reversal.id]);
+          expect(all.every((o) => o.recordedAt instanceof Date)).toBe(true);
+          expect(all[2]).toMatchObject({ type: "REVERSAL", reversesOperationId: first.operation.id });
+          for (let i = 1; i < all.length; i++) expect(all[i]!.recordedAt.getTime()).toBeGreaterThanOrEqual(all[i - 1]!.recordedAt.getTime());
+        });
+      });
 
       describe("operations", () => {
         it("stores an operation and finds it by id and by idempotency key", async () => {

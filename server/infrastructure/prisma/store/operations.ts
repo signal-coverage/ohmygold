@@ -77,6 +77,13 @@ export function createOperations(tx: DbTx, env: StoreEnv): LedgerTx["operations"
       });
     },
 
+    async all() {
+      const rows = await tx.orm.public.Operation.where({ ledgerId }).orderBy((o) => o.recordedAt.asc()).all();
+      return rows
+        .map((row) => toRecord(row as OperationRow))
+        .sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    },
+
     async reversalOf(operationId) {
       const row = await tx.orm.public.Operation.where({ ledgerId, reversesOperationId: operationId }).first();
       return row ? toRecord(row as OperationRow) : null;

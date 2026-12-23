@@ -38,7 +38,7 @@ interface AccountRow extends Account {
  */
 export interface LedgerData {
   ledger: LedgerRecord;
-  members: readonly { userId: string; role: Role }[];
+  members: readonly { userId: string; role: Role; displayCurrency?: string }[];
   currencies: readonly Currency[];
   accounts: readonly AccountRow[];
   rates: readonly ExchangeRate[];
@@ -175,6 +175,26 @@ function createTx(holder: { data: LedgerData | undefined }, env: { ledgerId: str
         invariant(!data().members.some((m) => m.userId === userId), `${userId} is already a member`);
         edit({ members: [...data().members, { userId, role }] });
       },
+      async list() {
+        return [...data().members]
+          .sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0))
+          .map(({ userId, role, displayCurrency }) => ({ userId, role, ...(displayCurrency !== undefined && { displayCurrency }) }));
+      },
+      async displayCurrency(userId) {
+        return holder.data?.members.find((x) => x.userId === userId)?.displayCurrency ?? null;
+      },
+      async setDisplayCurrency(userId, code) {
+        const { members } = data();
+        invariant(members.some((x) => x.userId === userId), `${userId} is not a member`);
+        invariant(code === null || hasCurrency(code), `unknown currency ${code}`);
+        edit({
+          members: members.map((x) => {
+            if (x.userId !== userId) return x;
+            const kept = { userId: x.userId, role: x.role };
+            return code === null ? kept : { ...kept, displayCurrency: code };
+          }),
+        });
+      },
     },
 
     currencies: {
@@ -190,6 +210,16 @@ function createTx(holder: { data: LedgerData | undefined }, env: { ledgerId: str
     accounts: {
       async all() {
         return data().accounts.map(toAccount);
+      },
+      async info() {
+        return [...data().accounts]
+          .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+          .map((row) => ({
+            ...toAccount(row),
+            subtype: row.subtype,
+            ...(row.parentId !== undefined && { parentId: row.parentId }),
+            ...(row.systemKey !== undefined && { systemKey: row.systemKey }),
+          }));
       },
       async create(a) {
         const { accounts } = data();
@@ -243,6 +273,9 @@ function createTx(holder: { data: LedgerData | undefined }, env: { ledgerId: str
         edit({ rates: [...rates, stored] });
         return stored;
       },
+      async all() {
+        return [...data().rates].sort((a, b) => a.effectiveAt.getTime() - b.effectiveAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      },
     },
 
     operations: {
@@ -260,6 +293,9 @@ function createTx(holder: { data: LedgerData | undefined }, env: { ledgerId: str
         invariant(o.supersedesOperationId === undefined || operations.some((x) => x.id === o.supersedesOperationId), `operation ${o.supersedesOperationId} does not exist`);
         invariant(o.reversesOperationId === undefined || !operations.some((x) => x.reversesOperationId === o.reversesOperationId), `operation ${o.reversesOperationId} is already reversed`);
         edit({ operations: [...operations, { ...o, payload: toJson(o.payload), recordedAt: clock.now(), createdBy: actorId }] });
+      },
+      async all() {
+        return [...data().operations].sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
       },
       async reversalOf(operationId) {
         return holder.data?.operations.find((o) => o.reversesOperationId === operationId) ?? null;

@@ -28,6 +28,19 @@ export function createAccounts(tx: DbTx, env: StoreEnv, currencies: CurrencyCata
       return Promise.all(rows.map(toAccount));
     },
 
+    async info() {
+      const rows = await tx.orm.public.Account.where({ ledgerId }).orderBy((a) => a.name.asc()).all();
+      const infos = await Promise.all(
+        rows.map(async (row) => ({
+          ...(await toAccount(row)),
+          subtype: row.subtype,
+          ...(row.parentId !== null && { parentId: row.parentId }),
+          ...(row.systemKey !== null && { systemKey: row.systemKey }),
+        })),
+      );
+      return infos.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    },
+
     async create(a) {
       const currencyId = a.currency === undefined ? undefined : await currencies.repo.idOf(a.currency);
       const row = await tx.orm.public.Account.create({

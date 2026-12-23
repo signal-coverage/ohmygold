@@ -55,6 +55,12 @@ export function createRates(tx: DbTx, env: StoreEnv, currencies: CurrencyCatalog
       return Promise.all(rows.map(toRate));
     },
 
+    async all() {
+      const rows = await tx.orm.public.ExchangeRate.where({ ledgerId }).orderBy((r) => r.effectiveAt.asc()).all();
+      const rates = await Promise.all(rows.map(toRate));
+      return rates.sort((a, b) => a.effectiveAt.getTime() - b.effectiveAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    },
+
     async add(r) {
       const catalog = await currencies.idsByCode();
       const baseCurrencyId = catalog.get(r.base);

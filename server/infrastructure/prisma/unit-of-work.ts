@@ -27,7 +27,7 @@ const text = { v: "pg/text@1" } as const;
  *
  * 1. `REPEATABLE READ, READ ONLY` first, when asked (the integrity check).
  * 2. Assume the application role, so row level security applies, and set `app.user_id` / `app.ledger_id`.
- * 3. Check membership (not for `create`), refuse a VIEWER in write mode.
+ * 3. Check membership (not for `create`), refuse a VIEWER in write mode. `member` mode only checks membership.
  * 4. Write mode locks the ledger row with `FOR NO KEY UPDATE` (R16): runs on one ledger are serialized.
  *    `create` takes an advisory lock on the id instead, since there is no row yet.
  * Deadlocks and serialization failures (40P01, 40001) re-run the whole unit, up to three times.
