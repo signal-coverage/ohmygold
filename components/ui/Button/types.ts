@@ -20,5 +20,8 @@ export interface ButtonProps {
   isIconOnly?: boolean;
   /** Required when the content is only an icon. */
   ariaLabel?: string;
+  /** For a button that shows and hides something: whether it is shown, and the id of what it controls. */
+  ariaExpanded?: boolean;
+  ariaControls?: string;
   onPress?: () => void;
 }

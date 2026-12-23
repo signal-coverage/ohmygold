@@ -2,10 +2,12 @@
 
 import { Description, FieldError, Label, ListBox, Select as HeroSelect } from "@heroui/react";
 import { DEFAULT_PLACEHOLDER } from "./consts";
+import { HIDDEN_LABEL } from "./styles";
 import type { SelectProps } from "./types";
 
 export function Select({
   label,
+  isLabelHidden = false,
   options,
   value,
   onChange,
@@ -28,7 +30,7 @@ export function Select({
       isInvalid={errorMessage !== undefined}
       validationBehavior="aria"
     >
-      <Label>{label}</Label>
+      <Label className={isLabelHidden ? HIDDEN_LABEL : undefined}>{label}</Label>
       <HeroSelect.Trigger>
         <HeroSelect.Value />
         <HeroSelect.Indicator />

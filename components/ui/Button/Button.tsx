@@ -16,6 +16,8 @@ export function Button({
   isFullWidth,
   isIconOnly,
   ariaLabel,
+  ariaExpanded,
+  ariaControls,
   onPress,
 }: ButtonProps) {
   const isExplained = disabledReason !== undefined;
@@ -29,6 +31,8 @@ export function Button({
       isIconOnly={isIconOnly}
       fullWidth={isFullWidth}
       aria-label={ariaLabel}
+      aria-expanded={ariaExpanded}
+      aria-controls={ariaControls}
       aria-disabled={isExplained || undefined}
       onPress={isExplained ? undefined : onPress}
     >

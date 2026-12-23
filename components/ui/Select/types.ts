@@ -5,6 +5,8 @@ export interface SelectOption {
 
 export interface SelectProps {
   label: string;
+  /** Keeps the label for screen readers only, where the context already says what the control is. */
+  isLabelHidden?: boolean;
   options: readonly SelectOption[];
   /** `null` while nothing is chosen. */
   value: string | null;
