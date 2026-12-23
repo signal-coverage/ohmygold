@@ -95,6 +95,18 @@ describe("cashFlow", () => {
     expect(report.total).toEqual({ inflow: "1000.00", outflow: "300.00", net: "700.00" });
   });
 
+  it("takes a reversed expense back out of the outflow instead of adding an inflow", () => {
+    const reversal = entry({ id: "e3", seq: 3, at: "2026-03-06T15:00:00Z", kind: "REVERSAL", reverses: "e2", lines: [["food", "ARS", "-300", "-300"], ["bank", "ARS", "300", "300"]] });
+    const report = cashFlow({ accounts, entries: [lunch, reversal], timezone: TZ, from: "2026-03-01", to: "2026-03-31", functional: ARS });
+    expect(report.total).toEqual({ inflow: "0.00", outflow: "0.00", net: "0.00" });
+  });
+
+  it("takes a reversed income back out of the inflow", () => {
+    const reversal = entry({ id: "e3", seq: 3, at: "2026-02-11T15:00:00Z", kind: "REVERSAL", reverses: "e1", lines: [["salary", "ARS", "1000", "1000"], ["bank", "ARS", "-1000", "-1000"]] });
+    const report = cashFlow({ accounts, entries: [salary, reversal], timezone: TZ, from: "2026-02-01", to: "2026-02-28", functional: ARS });
+    expect(report.total).toEqual({ inflow: "0.00", outflow: "0.00", net: "0.00" });
+  });
+
   it("does not count a transfer between own accounts", () => {
     const transfer = entry({ id: "e6", seq: 6, at: "2026-03-09T15:00:00Z", lines: [["bank2", "ARS", "50", "50"], ["bank", "ARS", "-50", "-50"]] });
     const report = cashFlow({ accounts, entries: [transfer], timezone: TZ, from: "2026-03-01", to: "2026-03-31", functional: ARS });

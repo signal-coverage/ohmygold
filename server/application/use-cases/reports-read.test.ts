@@ -66,6 +66,17 @@ describe("read use cases", () => {
     expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER, recordedUpTo: before })).toMatchObject({ total: "900.00" });
   });
 
+  it("recordedUpTo without asOf values the holdings as they were valued then, not at today's rate age", async () => {
+    const { world, ledgerId, post, commands } = await setup();
+    await post(commands.income());
+    const before = world.clock.now();
+    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER })).toMatchObject({ total: "12900.00", complete: true });
+    world.clock.set(new Date("2026-04-20T15:00:00.000Z"));
+    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER, recordedUpTo: before })).toMatchObject({ total: "12900.00", complete: true });
+    const balances = await getBalances(world.deps, { ledgerId, actor: OWNER, recordedUpTo: before });
+    expect(balances.asOf).toBe(before.toISOString());
+  });
+
   it("getAccountStatement lists the account's lines and refuses an unknown account", async () => {
     const { world, ledgerId, ids } = await setup();
     const statement = await getAccountStatement(world.deps, { ledgerId, actor: OWNER, accountId: ids.cash });

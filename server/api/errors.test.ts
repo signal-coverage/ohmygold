@@ -9,6 +9,7 @@ import {
   OperationNotFoundError,
   OutOfOrderLotActivityError,
   StoreInvariantError,
+  ApplicationError,
   ValidationError,
 } from "@/server/application/errors";
 import { toTrpcError } from "@/server/api/errors";
@@ -28,7 +29,6 @@ describe("toTrpcError", () => {
     ["an unknown operation", new OperationNotFoundError("o1"), "NOT_FOUND"],
     ["an unknown account", new AccountNotFoundError("a1"), "NOT_FOUND"],
     ["a reused idempotency key", new IdempotencyConflictError("k"), "CONFLICT"],
-    ["a concurrency failure", new ConcurrencyError("deadlock"), "CONFLICT"],
     ["a locked period", new PeriodLockedError("2026-03-01", "2026-03-31"), "UNPROCESSABLE_CONTENT"],
     ["an archived ledger", new LedgerArchivedError(), "UNPROCESSABLE_CONTENT"],
     ["a missing rate", new RateNotFoundError({ base: "USDC", quote: "ARS", at: new Date(), source: "MANUAL", maxAgeMs: 1 }), "UNPROCESSABLE_CONTENT"],
@@ -58,6 +58,26 @@ describe("toTrpcError", () => {
     const mapped = toTrpcError(new StoreInvariantError("account has an unknown currency"), silent);
     expect(mapped.code).toBe("INTERNAL_SERVER_ERROR");
     expect(mapped.message).not.toContain("unknown currency");
+  });
+
+  it("tells the caller to retry on a concurrency failure without the database message", () => {
+    const mapped = toTrpcError(new ConcurrencyError("the database aborted the transaction (40P01): deadlock detected on relation ledger_x"), silent);
+    expect(mapped.code).toBe("CONFLICT");
+    expect(mapped.message).not.toContain("relation");
+    expect(mapped.message).toMatch(/try again/i);
+  });
+
+  it("treats a rejected statement as internal, never echoing the database message", () => {
+    const log = vi.fn();
+    const rejected = new (class extends ApplicationError {
+      constructor() {
+        super("STORE_CONSTRAINT", "numeric field overflow");
+      }
+    })();
+    const mapped = toTrpcError(rejected, log);
+    expect(mapped.code).toBe("INTERNAL_SERVER_ERROR");
+    expect(mapped.message).not.toContain("overflow");
+    expect(log).toHaveBeenCalledWith(rejected);
   });
 
   it("passes an error that is already a TRPCError through", () => {

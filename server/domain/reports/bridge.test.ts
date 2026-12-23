@@ -33,7 +33,7 @@ const rates = [
   rate("r3", "USDC", "ARS", "1200", "2026-03-10T00:00:00Z"),
   rate("r4", "USDC", "ARS", "1250", "2026-03-31T00:00:00Z"),
 ];
-const base = { entries, accounts, timezone: TZ, from: "2026-01-01", to: "2026-03-31", functional: ARS, display: ARS, rates, policy: POLICY };
+const base = { entries, accounts, timezone: TZ, from: "2026-01-01", to: "2026-03-31", functional: ARS, display: ARS, rates, policy: POLICY, now: new Date("2026-12-31T00:00:00Z") };
 
 describe("bookIdentity", () => {
   it("splits functional postings so book = income - expenses + realizedFx + equityAndOpening", () => {
@@ -89,8 +89,30 @@ describe("netWorthBridge", () => {
       complete: true,
     });
     const { income, expenses, realizedFx, equityAndOpening, unrealizedFxChange, translationDifference } = bridge.lines;
-    const sum = d(income).minus(expenses).plus(realizedFx).plus(equityAndOpening).plus(unrealizedFxChange).plus(translationDifference!);
+    const sum = d(income).minus(expenses).plus(realizedFx).plus(equityAndOpening).plus(unrealizedFxChange!).plus(translationDifference!);
     expect(sum.toFixed(6)).toBe(d(bridge.closing).minus(bridge.opening).toFixed(6));
+  });
+
+  it("does not turn an unvalued holding into an unrealized loss", () => {
+    const bridge = netWorthBridge({ ...base, rates: [rates[0]!], policy: { source: "MANUAL", maxAgeMs: 7 * DAY } });
+    expect(bridge.closing).toBe("8800.00");
+    expect(bridge.lines.unrealizedFxChange).toBeNull();
+    expect(bridge.reconciles).toBe(false);
+    expect(bridge.complete).toBe(false);
+    const inUsdc = netWorthBridge({ ...base, display: USDC, rates: [rates[0]!], policy: { source: "MANUAL", maxAgeMs: 7 * DAY } });
+    expect(inUsdc.lines.unrealizedFxChange).toBeNull();
+    expect(inUsdc.lines.translationDifference).toBeNull();
+  });
+
+  it("closes a period that is still running at now, not at its last day", () => {
+    const future = entry({ id: "e6", seq: 6, at: "2026-03-20T15:00:00Z", lines: [["food", "ARS", "100", "100"], ["bank", "ARS", "-100", "-100"]] });
+    const now = new Date("2026-03-15T12:00:00Z");
+    const bridge = netWorthBridge({ ...base, entries: [...entries, future], now });
+    expect(bridge.closingAt).toBe(now.toISOString());
+    // Bank 8800 + 6 USDC at the 1200 rate known on the 15th: not the 1250 of the 31st, nor the 100 not yet spent.
+    expect(bridge.closing).toBe("16000.00");
+    expect(bridge.lines.expenses).toBe("1000.00");
+    expect(bridge).toMatchObject({ reconciles: true, complete: true });
   });
 
   it("says so when a closing rate is missing instead of inventing one", () => {

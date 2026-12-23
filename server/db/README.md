@@ -106,6 +106,17 @@ The ledger row is the only lock. Under it a use case reads what it needs, plans 
 - `reverseOperation` takes its own key. `correctOperation` posts the replacement under the key it was given and the reversal under `reversal:<key>`; a replay must match the operation it supersedes.
 - Replays are decided inside the unit, under the lock, so ten concurrent identical calls create one operation.
 
+### Read side and API
+
+- Reports are pure functions of one snapshot: `readReport` loads the ledger in a single `REPEATABLE READ` read-only transaction (any member, archived ledgers included) and the domain computes from it. They never lock and never write.
+- `recordedUpTo` reproduces what the ledger said at a recording time (R18). Without `asOf`, a report is also dated at `recordedUpTo`; with neither, at now. Entries dated after that instant are future and stay out of balances, net worth and the bridge (R17) but remain in the journal and statements.
+- A holding with no usable rate is listed in `unvalued` and the report is `complete: false`. The net worth bridge then returns `null` for the unrealized FX change (and the display-currency translation difference) rather than a figure that would pass the missing value off as a loss.
+- The bridge of a period that has not ended closes at now (`closingAt`), not at its last day.
+- Cash flow takes a reversal back out of the side of the entry it reverses; realized FX from a conversion still counts as inflow or outflow (decision 7).
+- tRPC (`server/api`): every data procedure is `protectedProcedure`; a non-member gets FORBIDDEN, never an empty report. Application and domain errors keep their message and map to a tRPC code; database errors (`STORE_CONSTRAINT`, `STORE_INVARIANT`) become a generic 500 and a concurrency failure says only "try again". Money crosses the wire as decimal text and instants as ISO strings (no superjson).
+- Running it: set `DATABASE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in the environment, then `npm run dev`. `proxy.ts` protects pages (sign-in and sign-up stay public) and leaves `/api` to answer 401 as JSON.
+
+
 ### Test tiers
 
 | Tier | How | Covers |

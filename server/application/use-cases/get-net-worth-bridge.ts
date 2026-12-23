@@ -21,6 +21,7 @@ export async function getNetWorthBridge(deps: UseCaseDeps, input: PeriodReportIn
       display: ctx.display,
       rates: ctx.rates,
       policy: ctx.policy,
+      now: parsed.recordedUpTo ?? ctx.now,
     }),
   );
 }

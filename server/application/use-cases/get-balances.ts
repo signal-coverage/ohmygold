@@ -9,7 +9,7 @@ const schema = z.object({ ...reportBase, asOf: instant.optional() });
 export interface GetBalancesInput {
   ledgerId: string;
   actor: Actor;
-  /** Defaults to now. Entries dated later are future and stay out (R17). */
+  /** Defaults to `recordedUpTo` when given (so the report reproduces), else now. Entries dated later are future and stay out (R17). */
   asOf?: Date;
   recordedUpTo?: Date;
 }
@@ -18,7 +18,7 @@ export interface GetBalancesInput {
 export async function getBalances(deps: UseCaseDeps, input: GetBalancesInput): Promise<{ asOf: string; lines: BalanceLine[] }> {
   const parsed = parseInput(schema, input);
   return readReport(deps, parsed, (ctx) => {
-    const asOf = parsed.asOf ?? ctx.now;
+    const asOf = parsed.asOf ?? parsed.recordedUpTo ?? ctx.now;
     return { asOf: asOf.toISOString(), lines: nativeBalances(entriesAsOf(ctx.entries, asOf), ctx.accounts) };
   });
 }

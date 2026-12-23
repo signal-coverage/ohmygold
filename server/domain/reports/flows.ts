@@ -144,7 +144,8 @@ export interface CashFlowReport {
 
 /**
  * Cash flow in the functional currency. Per entry, the net change of the non-system ASSET accounts is an inflow when
- * positive and an outflow when negative, so a transfer between own accounts shows nothing (decision 7).
+ * positive and an outflow when negative, so a transfer between own accounts shows nothing (decision 7). A reversal subtracts
+ * from the side of the entry it reverses, so a correction leaves both gross columns as if the original never happened.
  */
 export function cashFlow(input: Range & { functional: Currency }): CashFlowReport {
   const scale = input.functional.scale;
@@ -152,10 +153,16 @@ export function cashFlow(input: Range & { functional: Currency }): CashFlowRepor
   const inflow = new Map<string, Decimal>();
   const outflow = new Map<string, Decimal>();
 
+  const cashNet = (entry: PostedEntry) => sum(entry.postings.filter((p) => cash.has(p.accountId)).map((p) => p.functionalAmount));
+  const byId = new Map(input.entries.map((e) => [e.id, e]));
+
   for (const { entry, month } of inRange(input.entries, input)) {
-    const net = sum(entry.postings.filter((p) => cash.has(p.accountId)).map((p) => p.functionalAmount));
-    if (net.greaterThan(0)) add(inflow, month, net.toFixed());
-    else if (net.lessThan(0)) add(outflow, month, net.negated().toFixed());
+    const net = cashNet(entry);
+    // A reversal takes the original back out of the side it was on (a negative amount there); it is not money moving the other way.
+    const original = entry.kind === "REVERSAL" && entry.reversesEntryId !== undefined ? byId.get(entry.reversesEntryId) : undefined;
+    const side = original === undefined ? net : cashNet(original);
+    if (side.greaterThan(0)) add(inflow, month, net.toFixed());
+    else if (side.lessThan(0)) add(outflow, month, net.negated().toFixed());
   }
 
   const zero = d("0");

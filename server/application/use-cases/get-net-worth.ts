@@ -12,6 +12,7 @@ export interface GetNetWorthInput {
   asOf?: Date;
   /** Defaults to the member's saved setting, else the functional currency. */
   displayCurrency?: string;
+  /** Reproduces the report as the ledger knew it then. Without `asOf`, the report is also dated then (R18). */
   recordedUpTo?: Date;
 }
 
@@ -19,7 +20,7 @@ export interface GetNetWorthInput {
 export async function getNetWorth(deps: UseCaseDeps, input: GetNetWorthInput): Promise<NetWorthReport> {
   const parsed = parseInput(schema, input);
   return readReport(deps, parsed, (ctx) => {
-    const asOf = parsed.asOf ?? ctx.now;
+    const asOf = parsed.asOf ?? parsed.recordedUpTo ?? ctx.now;
     const entries = entriesAsOf(ctx.entries, asOf);
     return netWorth({ accounts: ctx.accounts, balances: nativeBalances(entries, ctx.accounts), display: ctx.display, rates: ctx.rates, asOf, policy: ctx.policy });
   });

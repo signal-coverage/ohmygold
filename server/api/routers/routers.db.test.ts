@@ -130,9 +130,9 @@ describe("operation, report, settings and audit routers", () => {
     const range = { ledgerId, from: "2026-03-01", to: "2026-03-31" };
     expect((await api.report.incomeExpense(range)).complete).toBe(true);
     expect((await api.report.cashFlow(range)).currency).toBe("ARS");
-    // The rate is from 9 March: past a week the bridge must say it cannot value the USDC, not value it anyway.
+    // March has not ended: the bridge closes at the ledger's now, with the rate known then (the staleness case is a unit test).
     expect(await api.report.bridge({ ledgerId, from: "2026-03-01", to: "2026-03-10" })).toMatchObject({ reconciles: true, complete: true });
-    expect(await api.report.bridge(range)).toMatchObject({ reconciles: true, complete: false });
+    expect(await api.report.bridge(range)).toMatchObject({ reconciles: true, complete: true });
     expect((await api.report.statement({ ledgerId, accountId: ids.bank })).lines.length).toBeGreaterThan(0);
 
     const check = await api.audit.integrityCheck({ ledgerId });

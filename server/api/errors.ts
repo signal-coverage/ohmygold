@@ -5,6 +5,9 @@ import { DomainError } from "@/server/domain";
 /** Domain errors that mean "the input is malformed", as opposed to "the request is valid but the books refuse it". */
 const MALFORMED_INPUT = new Set(["DECIMAL_INVALID", "AMOUNT_PRECISION", "QTY_INVALID", "RATE_INVALID", "TIMEZONE_INVALID", "OPERATION_INVALID"]);
 
+/** A concurrency error carries the database's own text; the caller only needs to know a retry is the answer. */
+const CONCURRENCY_MESSAGE = "The ledger was busy. Try again.";
+
 type Code = ConstructorParameters<typeof TRPCError>[0]["code"];
 
 function codeOf(error: ApplicationError | DomainError): Code | undefined {
@@ -22,7 +25,8 @@ function codeOf(error: ApplicationError | DomainError): Code | undefined {
     case "CONCURRENCY":
       return "CONFLICT";
     case "STORE_INVARIANT":
-      return undefined; // a bug or corrupt data, never the caller's doing
+    case "STORE_CONSTRAINT":
+      return undefined; // a bug, corrupt data or a database rule: its message is the database's, never the caller's to read
     default:
       return error instanceof DomainError && MALFORMED_INPUT.has(error.code) ? "BAD_REQUEST" : "UNPROCESSABLE_CONTENT";
   }
@@ -37,7 +41,7 @@ export function toTrpcError(error: unknown, log: (error: unknown) => void = cons
   if (error instanceof TRPCError) return error;
   if (error instanceof ApplicationError || error instanceof DomainError) {
     const code = codeOf(error);
-    if (code !== undefined) return new TRPCError({ code, message: error.message, cause: error });
+    if (code !== undefined) return new TRPCError({ code, message: error.code === "CONCURRENCY" ? CONCURRENCY_MESSAGE : error.message, cause: error });
   }
   log(error);
   return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Something went wrong. Try again, and tell us if it keeps happening." });
