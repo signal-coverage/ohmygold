@@ -19,7 +19,7 @@ describe("LedgerBoundary", () => {
       </LedgerBoundary>,
       { "ledger.overview": () => overview() },
     );
-    expect(screen.getByRole("status", { name: "Loading ledger" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Cargando el libro" })).toBeInTheDocument();
     expect(await screen.findByText(`${LEDGER_A} Personal OWNER writable`)).toBeInTheDocument();
   });
 
@@ -31,7 +31,7 @@ describe("LedgerBoundary", () => {
       { "ledger.overview": () => overview({ ledger: { status: "ARCHIVED" } }) },
     );
     expect(await screen.findByText(/read-only$/)).toBeInTheDocument();
-    expect(screen.getByText("This ledger is archived")).toBeInTheDocument();
+    expect(screen.getByText("Este libro está archivado")).toBeInTheDocument();
   });
 
   it.each(["FORBIDDEN", "NOT_FOUND", "BAD_REQUEST"])("explains a ledger that cannot be opened (%s) without offering a retry", async (code) => {
@@ -45,9 +45,9 @@ describe("LedgerBoundary", () => {
         },
       },
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("does not exist or you are not a member");
+    expect(await screen.findByRole("alert")).toHaveTextContent("no existe o usted no es miembro");
     expect(screen.queryByText("raw server text")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
   });
 
   it.each(["FORBIDDEN", "NOT_FOUND", "UNAUTHORIZED"])("closes an open ledger when a refresh answers %s", async (code) => {
@@ -66,7 +66,7 @@ describe("LedgerBoundary", () => {
     await screen.findByText(/writable$/);
     isRevoked = true;
     await act(() => queryClient.invalidateQueries());
-    expect(await screen.findByRole("alert")).toHaveTextContent("The ledger could not be opened");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo abrir el libro");
     expect(screen.queryByText(/Personal/)).not.toBeInTheDocument();
   });
 
@@ -79,13 +79,13 @@ describe("LedgerBoundary", () => {
       {
         "ledger.overview": () => {
           attempts += 1;
-          if (attempts === 1) throw apiError("Something went wrong.", { code: "INTERNAL_SERVER_ERROR" });
+          if (attempts === 1) throw apiError("Algo salió mal.", { code: "INTERNAL_SERVER_ERROR" });
           return overview();
         },
       },
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Algo salió mal.");
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(await screen.findByText(/writable$/)).toBeInTheDocument();
   });
 
@@ -103,7 +103,7 @@ describe("LedgerBoundary", () => {
       </LedgerBoundary>,
     );
     expect(screen.queryByText(/Personal/)).not.toBeInTheDocument();
-    expect(screen.getByRole("status", { name: "Loading ledger" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Cargando el libro" })).toBeInTheDocument();
   });
 
   it("starts its pages afresh for another ledger, so a draft never crosses over", async () => {

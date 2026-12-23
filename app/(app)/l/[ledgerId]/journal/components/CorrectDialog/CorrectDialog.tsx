@@ -7,9 +7,9 @@ import type { CorrectDialogProps } from "./types";
 
 export function CorrectDialog({ item, accounts, onClose }: CorrectDialogProps) {
   return (
-    <Modal title={item === undefined ? "Correct" : `Correct ${item.description}`} isOpen={item !== undefined} onClose={onClose} size="lg">
+    <Modal title={item === undefined ? "Corregir" : `Corregir ${item.description}`} isOpen={item !== undefined} onClose={onClose} size="lg">
       {item !== undefined && (
-        <QueryState query={accounts} loadingLabel="Loading accounts" errorTitle="The accounts could not be loaded">
+        <QueryState query={accounts} loadingLabel="Cargando cuentas" errorTitle="No se pudieron cargar las cuentas">
           {(list) => <CorrectForm item={item} accounts={list} onDone={onClose} />}
         </QueryState>
       )}

@@ -21,7 +21,7 @@ const silent = () => {};
 
 describe("toTrpcError", () => {
   it.each([
-    ["a validation error", new ValidationError(["name: must not be blank"]), "BAD_REQUEST"],
+    ["a validation error", new ValidationError(["name: no puede estar vacío"]), "BAD_REQUEST"],
     ["a domain input error", new AmountPrecisionError(d("1.234"), ARS), "BAD_REQUEST"],
     ["a user who is not a member", new NotAMemberError("u1", "l1"), "FORBIDDEN"],
     ["a viewer writing", new ForbiddenError("viewers cannot write"), "FORBIDDEN"],
@@ -64,7 +64,7 @@ describe("toTrpcError", () => {
     const mapped = toTrpcError(new ConcurrencyError("the database aborted the transaction (40P01): deadlock detected on relation ledger_x"), silent);
     expect(mapped.code).toBe("CONFLICT");
     expect(mapped.message).not.toContain("relation");
-    expect(mapped.message).toMatch(/try again/i);
+    expect(mapped.message).toMatch(/inténtelo de nuevo/i);
   });
 
   it("treats a rejected statement as internal, never echoing the database message", () => {

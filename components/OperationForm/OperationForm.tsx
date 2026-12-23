@@ -27,11 +27,11 @@ export function OperationForm({ type, accounts, original, submitLabel, onSubmit,
   }
 
   return (
-    <Form label="Operation" submitLabel={submitLabel} onSubmit={submit} isSubmitting={form.isSubmitting} readOnlyReason={readOnlyReason} error={errorContent()} actions={actions}>
+    <Form label="Operación" submitLabel={submitLabel} onSubmit={submit} isSubmitting={form.isSubmitting} readOnlyReason={readOnlyReason} error={errorContent()} actions={actions}>
       {header}
       <Fields form={form} book={book} />
-      <DateTimeField label="When" value={values.at} onChange={(at) => setField("at", at)} timezone={book.timezone} errorMessage={errors.at} isRequired />
-      <TextField label="Description" value={values.description} onChange={(text) => setField("description", text)} errorMessage={errors.description} isRequired />
+      <DateTimeField label="Cuándo" value={values.at} onChange={(at) => setField("at", at)} errorMessage={errors.at} isRequired />
+      <TextField label="Descripción" value={values.description} onChange={(text) => setField("description", text)} errorMessage={errors.description} isRequired />
       {overriddenBase !== undefined && <RateOverrideField form={form} book={book} base={overriddenBase} />}
     </Form>
   );

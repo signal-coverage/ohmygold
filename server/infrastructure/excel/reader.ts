@@ -7,6 +7,7 @@ import { MAX_CELLS, MAX_CELL_CHARS, MAX_COLUMNS, MAX_FILE_BYTES, MAX_ROWS_PER_SH
 import { DAMAGED, TOO_MUCH_TEXT, refuse } from "@/server/infrastructure/excel/refuse";
 import { TagBudget, plainXml, scanTags } from "@/server/infrastructure/excel/xml";
 import { openZip, storeZip, type OpenedZip } from "@/server/infrastructure/excel/zip";
+import { figureText } from "@/server/domain/money/number-format";
 
 const ZIP_SIGNATURE = Buffer.from("PK\x03\x04", "latin1");
 /** Start of the container of a legacy `.xls` and of any password-protected Office file. */
@@ -35,19 +36,19 @@ export async function readWorkbook(bytes: Uint8Array, filename: string, limits: 
 }
 
 function checkFile(bytes: Uint8Array, filename: string): void {
-  if (!filename.toLowerCase().endsWith(WORKBOOK_EXTENSION)) refuse(`only ${WORKBOOK_EXTENSION} files can be imported`);
-  if (bytes.byteLength === 0) refuse("the file is empty");
+  if (!filename.toLowerCase().endsWith(WORKBOOK_EXTENSION)) refuse(`solo se pueden importar archivos ${WORKBOOK_EXTENSION}`);
+  if (bytes.byteLength === 0) refuse("el archivo está vacío");
   const startsWith = (signature: Buffer) => signature.equals(bytes.subarray(0, signature.length));
-  if (startsWith(COMPOUND_FILE_SIGNATURE)) refuse("the file is an old .xls workbook or is protected with a password; save it as a plain .xlsx");
-  if (!startsWith(ZIP_SIGNATURE)) refuse("the file is not an Excel workbook, whatever its name says");
-  if (bytes.byteLength > MAX_FILE_BYTES) refuse(`the file is larger than ${MAX_FILE_BYTES / 1024 / 1024} MiB`);
+  if (startsWith(COMPOUND_FILE_SIGNATURE)) refuse("el archivo es un libro .xls antiguo o está protegido con contraseña; guárdelo como .xlsx simple");
+  if (!startsWith(ZIP_SIGNATURE)) refuse("el archivo no es de Excel, aunque su nombre lo diga");
+  if (bytes.byteLength > MAX_FILE_BYTES) refuse(`el archivo supera los ${MAX_FILE_BYTES / 1024 / 1024} MiB`);
 }
 
 function refuseActiveContent(zip: OpenedZip): void {
   if (!zip.has(WORKBOOK_PART) || !zip.has(RELATIONSHIPS_PART) || !zip.has(CONTENT_TYPES_PART)) refuse(DAMAGED);
   const names = zip.names.join("\n");
-  if (/vbaProject|macrosheets|activeX/i.test(names) || /macroEnabled|vbaProject/i.test(zip.read(CONTENT_TYPES_PART))) refuse("the file contains macros; save it as a plain .xlsx");
-  if (/externalLinks|connections\.xml|queryTables|embeddings/i.test(names)) refuse("the file has links to external data; remove them and save it again");
+  if (/vbaProject|macrosheets|activeX/i.test(names) || /macroEnabled|vbaProject/i.test(zip.read(CONTENT_TYPES_PART))) refuse("el archivo contiene macros; guárdelo como .xlsx simple");
+  if (/externalLinks|connections\.xml|queryTables|embeddings/i.test(names)) refuse("el archivo tiene vínculos a datos externos; quítelos y guárdelo de nuevo");
 }
 
 /** The workbook's sheets in tab order, with the archive entries that hold them. */
@@ -70,7 +71,7 @@ function listSheets(zip: OpenedZip): { sheets: { name: string; part: string }[];
     sheets.push({ name, part: target.part });
   });
   if (sheets.length === 0) refuse(DAMAGED);
-  if (sheets.length > MAX_SHEETS) refuse(`the file has ${sheets.length} sheets; at most ${MAX_SHEETS} are allowed`);
+  if (sheets.length > MAX_SHEETS) refuse(`el archivo tiene ${sheets.length} hojas; se permiten como máximo ${MAX_SHEETS}`);
 
   const sharedStrings = [...targets.values()].find((t) => t.type === "sharedStrings")?.part;
   if (sharedStrings !== undefined && !zip.has(sharedStrings)) refuse(DAMAGED);
@@ -123,19 +124,19 @@ function scanSheet(name: string, source: string, budget: TagBudget, counter: { c
     if (start === -1 || end !== -1) return; // Outside the cells: never handed on, so never interpreted.
 
     if (tag.name === "row" && tag.kind !== "close") {
-      if (++rows > MAX_ROWS_PER_SHEET + 1) throw new WorkbookError([{ sheet: name, message: `the sheet has more than ${MAX_ROWS_PER_SHEET} rows` }]);
+      if (++rows > MAX_ROWS_PER_SHEET + 1) throw new WorkbookError([{ sheet: name, message: `la hoja tiene más de ${MAX_ROWS_PER_SHEET} filas` }]);
       const number = /^[1-9]\d{0,6}$/.exec(tag.attribute("r") ?? "");
       if (!number || Number(number[0]) <= row || Number(number[0]) > MAX_ROW_NUMBER) damaged();
       row = Number(number![0]);
       column = 0;
       cell = undefined;
     } else if (tag.name === "c" && tag.kind !== "close") {
-      if (++counter.cells > MAX_CELLS) refuse("the file is too large: it has too many cells");
+      if (++counter.cells > MAX_CELLS) refuse("el archivo es demasiado grande: tiene demasiadas celdas");
       const address = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(tag.attribute("r") ?? "");
       if (!address || Number(address[2]) !== row) return damaged();
       const index = columnIndex(address[1]!);
       if (index <= column) damaged();
-      if (index > MAX_COLUMNS) throw new WorkbookError([{ sheet: name, row, column: address[1]!, message: `the sheet has values beyond its first ${MAX_COLUMNS} columns` }]);
+      if (index > MAX_COLUMNS) throw new WorkbookError([{ sheet: name, row, column: address[1]!, message: `la hoja tiene valores más allá de sus primeras ${MAX_COLUMNS} columnas` }]);
       column = index;
       const type = tag.attribute("t");
       cell = { address: address[0], isNumber: type === undefined || type === "n" };
@@ -152,7 +153,7 @@ function scanSheet(name: string, source: string, budget: TagBudget, counter: { c
 
 const columnIndex = (letters: string): number => [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
 
-const TOO_LONG = `is longer than the ${MAX_CELL_CHARS} characters a cell can hold`;
+const TOO_LONG = `supera los ${MAX_CELL_CHARS} caracteres que admite una celda`;
 
 /** Any number of cells may use a shared string, so one that no cell can hold refuses the file before exceljs sees it. */
 function checkedStrings(source: string, budget: TagBudget): string {
@@ -163,13 +164,13 @@ function checkedStrings(source: string, budget: TagBudget): string {
   let isPhonetic = false; // Pronunciation hints are not part of the text.
   scanTags(xml, budget, (tag) => {
     if (tag.name === "si" && tag.kind !== "close") {
-      if (++count > MAX_CELLS) refuse("the file is too large: it has too many cells");
+      if (++count > MAX_CELLS) refuse("el archivo es demasiado grande: tiene demasiadas celdas");
       chars = 0;
     } else if (tag.name === "rPh") isPhonetic = tag.kind === "open";
     else if (tag.name === "t" && tag.kind === "open") textStart = tag.end;
     else if (tag.name === "t" && tag.kind === "close" && !isPhonetic) {
       chars += textLength(xml.slice(textStart, tag.start));
-      if (chars > MAX_CELL_CHARS) refuse(`a text of the file ${TOO_LONG}`);
+      if (chars > MAX_CELL_CHARS) refuse(`un texto del archivo ${TOO_LONG}`);
     }
   });
   return xml;
@@ -225,7 +226,7 @@ async function loadCells(sheets: readonly ScannedSheet[], sharedStrings: string 
 
 /** `flat` remembers the text of each formatted string: every cell that uses a shared one holds the same object. */
 function rawCell(cell: ExcelJS.Cell, sheet: ScannedSheet, flat: Map<object, string>): RawCell {
-  if (sheet.formulas.has(cell.address)) return { problem: "is a formula; formulas are never evaluated: enter the value as text" };
+  if (sheet.formulas.has(cell.address)) return { problem: "es una fórmula; las fórmulas nunca se calculan: escriba el valor como texto" };
   switch (cell.type) {
     case ExcelJS.ValueType.String:
     case ExcelJS.ValueType.RichText: {
@@ -236,13 +237,18 @@ function rawCell(cell: ExcelJS.Cell, sheet: ScannedSheet, flat: Map<object, stri
     case ExcelJS.ValueType.Number: {
       const written = sheet.numbers.get(cell.address) ?? "";
       const text = exactNumberText(written);
-      return text === undefined ? { problem: `holds the number ${written.slice(0, 40)}, which Excel may have rounded: format the cell as text and enter it again` } : { text };
+      return text === undefined ? { problem: `tiene el número ${quoted(written)}, que Excel puede haber redondeado: dé formato de texto a la celda y escríbalo de nuevo` } : { text };
     }
     case ExcelJS.ValueType.Error:
-      return { problem: "holds an Excel error value" };
+      return { problem: "tiene un valor de error de Excel" };
     default:
-      return { problem: "must be text" };
+      return { problem: "debe ser texto" };
   }
+}
+
+/** The number Excel stored, as the person who typed it would write it. */
+function quoted(written: string): string {
+  return figureText(written.slice(0, 40));
 }
 
 function flatText(value: ExcelJS.CellRichTextValue, flat: Map<object, string>): string {

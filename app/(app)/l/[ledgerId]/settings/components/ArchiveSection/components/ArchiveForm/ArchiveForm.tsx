@@ -10,8 +10,8 @@ export function ArchiveForm({ onDone }: ArchiveFormProps) {
   const { form, ledgerName, disabledReason } = useArchiveForm({ onDone });
   return (
     <Form
-      label="Archive"
-      submitLabel="Archive forever"
+      label="Archivar"
+      submitLabel="Archivar para siempre"
       submitVariant="danger"
       onSubmit={form.submit}
       isSubmitting={form.isSubmitting}
@@ -19,16 +19,16 @@ export function ArchiveForm({ onDone }: ArchiveFormProps) {
       error={form.formError}
       actions={
         <Button variant="ghost" onPress={onDone}>
-          Cancel
+          Cancelar
         </Button>
       }
     >
-      <p>Nobody will be able to add or change anything in this ledger again. This cannot be undone.</p>
+      <p>Nadie podrá volver a agregar ni modificar nada en este libro. No se puede deshacer.</p>
       <TextField
-        label="Name of the ledger"
+        label="Nombre del libro"
         value={form.values.name}
         onChange={(name) => form.setField("name", name)}
-        description={`Type "${ledgerName}" to confirm.`}
+        description={`Escriba "${ledgerName}" para confirmar.`}
         errorMessage={form.errors.name}
         isRequired
       />

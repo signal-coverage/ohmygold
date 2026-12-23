@@ -9,5 +9,4 @@ export interface LedgerFieldsProps {
 export interface LedgerValues {
   name: string;
   functionalCurrency: string | null;
-  timezone: string | null;
 }

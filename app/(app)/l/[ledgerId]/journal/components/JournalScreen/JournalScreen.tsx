@@ -16,9 +16,9 @@ export function JournalScreen() {
   const { accounts, journal, filters, setFilters, reversals, reversal, correction } = useJournalScreen();
   return (
     <div className={SCREEN}>
-      <PageHeader title="Journal" description="Everything recorded, newest first. Nothing here is edited or deleted: a mistake is reversed or corrected, and both stay." />
+      <PageHeader title="Diario" description="Todo lo registrado, de lo más nuevo a lo más antiguo. Aquí nada se edita ni se borra: un error se anula o se corrige, y ambos quedan." />
       <FilterBar accounts={accounts.data ?? []} filters={filters} onChange={setFilters} />
-      <QueryState query={journal} loadingLabel="Loading the journal" errorTitle="The journal could not be loaded">
+      <QueryState query={journal} loadingLabel="Cargando el diario" errorTitle="No se pudo cargar el diario">
         {({ pages }) => (
           <>
             <JournalTable
@@ -28,11 +28,11 @@ export function JournalScreen() {
               onReverse={reversal.open}
               onCorrect={correction.open}
             />
-            {journal.isFetchNextPageError && <ErrorState title="The next operations could not be loaded" message={submitErrorMessage(journal.error)} />}
+            {journal.isFetchNextPageError && <ErrorState title="No se pudieron cargar las siguientes operaciones" message={submitErrorMessage(journal.error)} />}
             {journal.hasNextPage && (
               <div className={MORE}>
                 <Button variant="secondary" isLoading={journal.isFetchingNextPage} onPress={() => void journal.fetchNextPage()}>
-                  Load more
+                  Cargar más
                 </Button>
               </div>
             )}

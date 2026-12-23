@@ -1,0 +1,94 @@
+[
+  {
+    "id": "dropColumn.ledger.timezone",
+    "label": "Drop column \"timezone\" from \"ledger\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "timezone",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"timezone\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "timezone"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"timezone\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"timezone\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" DROP COLUMN \"timezone\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"timezone\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "timezone"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"timezone\" on \"ledger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "function.ledger_stamp_operation.no_timezone",
+    "label": "Date operations without a timezone",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "operation"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Date operations without a timezone",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_stamp_operation() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF NEW.\"effectiveDate\" <> (NEW.\"effectiveAt\" AT TIME ZONE 'UTC')::date THEN\n    RAISE EXCEPTION 'effectiveDate % is not the date of %', NEW.\"effectiveDate\", NEW.\"effectiveAt\"\n      USING ERRCODE = 'check_violation', TABLE = 'operation';\n  END IF;\n  NEW.\"recordedAt\" := now();\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_guard_ledger.no_timezone",
+    "label": "Guard the ledger without a timezone",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Guard the ledger without a timezone",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_ledger() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF TG_OP = 'INSERT' AND NEW.\"lastSeq\" <> 0 THEN\n    RAISE EXCEPTION 'a new ledger starts with lastSeq 0' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.\"functionalCurrencyId\" IS DISTINCT FROM OLD.\"functionalCurrencyId\" THEN\n    RAISE EXCEPTION 'ledger functional currency is immutable' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.\"lastSeq\" NOT IN (OLD.\"lastSeq\", OLD.\"lastSeq\" + 1) THEN\n    RAISE EXCEPTION 'ledger.lastSeq moves forward by one at a time (% -> %)', OLD.\"lastSeq\", NEW.\"lastSeq\" USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  }
+]

@@ -16,11 +16,11 @@ export function AssertionsScreen() {
   const accounts = trpc.account.list.useQuery({ ledgerId });
   return (
     <div className={SCREEN}>
-      <PageHeader title="Balance assertions" description="Say what an account really held at a moment, from a statement or a count, and see whether the books agree. It moves no money." />
-      <QueryState query={accounts} loadingLabel="Loading accounts" errorTitle="The accounts could not be loaded">
+      <PageHeader title="Saldos declarados" description="Indique cuánto tenía realmente una cuenta en un momento, según un resumen o un recuento, y vea si la contabilidad coincide. No mueve dinero." />
+      <QueryState query={accounts} loadingLabel="Cargando cuentas" errorTitle="No se pudieron cargar las cuentas">
         {(list) =>
           holdingAccounts(list, ["ASSET", "LIABILITY"]).length === 0 ? (
-            <Alert tone="info" title="There is no account to declare a balance for yet" action={<TextLink href={ledgerPath(ledgerId, "/accounts")}>Create an account</TextLink>} />
+            <Alert tone="info" title="Todavía no hay una cuenta para la cual declarar un saldo" action={<TextLink href={ledgerPath(ledgerId, "/accounts")}>Crear una cuenta</TextLink>} />
           ) : (
             <AssertionForm accounts={list} />
           )

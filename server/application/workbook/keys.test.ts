@@ -6,17 +6,16 @@ const common = { idempotencyKey: "k", effectiveAt: "2026-03-10T12:00:00.000Z", d
 const ars = (amount: string) => ({ currency: "ARS", amount });
 
 describe("localKey", () => {
-  it("joins the prefix and the number", () => {
-    expect(localKey("ACC", 1)).toBe("ACC-1");
-    expect(localKey("OP", 12)).toBe("OP-12");
+  it("joins the prefix the file shows and the number", () => {
+    expect([localKey("ACC", 1), localKey("CAT", 2), localKey("RATE", 3), localKey("OP", 12)]).toEqual(["CTA-1", "CAT-2", "TC-3", "OP-12"]);
   });
 });
 
 describe("assignKeys", () => {
   it("numbers the ids from 1 in the order given", () => {
     expect([...assignKeys("RATE", ["b", "a"])]).toEqual([
-      ["b", "RATE-1"],
-      ["a", "RATE-2"],
+      ["b", "TC-1"],
+      ["a", "TC-2"],
     ]);
   });
 });

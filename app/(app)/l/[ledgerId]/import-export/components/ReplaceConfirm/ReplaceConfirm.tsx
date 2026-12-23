@@ -20,38 +20,38 @@ export function ReplaceConfirm({ lastSeq, fileEntries, onConfirm, onBack }: Repl
   const form = useForm({ schema: replaceSchema(name), initial: { name: "" }, onSubmit: onConfirm });
   return (
     <Form
-      label="Import and replace"
-      submitLabel="Import and replace"
+      label="Importar y reemplazar"
+      submitLabel="Importar y reemplazar"
       submitVariant="danger"
       onSubmit={form.submit}
       isSubmitting={form.isSubmitting}
       error={form.formError !== undefined && <ImportFailed reason={form.formError} />}
       actions={
         <Button variant="ghost" isDisabled={form.isSubmitting} onPress={onBack}>
-          Choose another file
+          Elegir otro archivo
         </Button>
       }
     >
-      <p>{`Current ledger: ${countText(ledgerEntries)} entries · File: ${countText(fileEntries)} entries`}</p>
+      <p>{`Libro actual: ${countText(ledgerEntries)} asientos · Archivo: ${countText(fileEntries)} asientos`}</p>
       {BigInt(fileEntries) < ledgerEntries && (
-        <Alert tone="warning" title="The file may be older than the ledger">
-          The file has fewer entries than the current ledger; replacing will archive entries the file does not contain.
+        <Alert tone="warning" title="El archivo puede ser más antiguo que el libro">
+          El archivo tiene menos asientos que el libro actual; al reemplazarlo se archivarán asientos que el archivo no contiene.
         </Alert>
       )}
-      <p>{`The new ledger is created first. Then ${name} is archived: it can still be read, but never changed again. Nothing is deleted. If ${name} changes before that, it is left as it is.`}</p>
+      <p>{`Primero se crea el libro nuevo. Después se archiva ${name}: todavía se podrá leer, pero no volver a modificar. No se borra nada. Si ${name} cambia antes, queda como está.`}</p>
       <div>
-        <p>The new ledger will not have these:</p>
-        <ul aria-label="Not carried over" className={LIST}>
+        <p>El libro nuevo no tendrá lo siguiente:</p>
+        <ul aria-label="No se traslada" className={LIST}>
           {NOT_CARRIED_OVER.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
       </div>
       <TextField
-        label="Name of the ledger to replace"
+        label="Nombre del libro a reemplazar"
         value={form.values.name}
         onChange={(value) => form.setField("name", value)}
-        description={`Type "${name}" to confirm.`}
+        description={`Escriba "${name}" para confirmar.`}
         errorMessage={form.errors.name}
         isRequired
       />

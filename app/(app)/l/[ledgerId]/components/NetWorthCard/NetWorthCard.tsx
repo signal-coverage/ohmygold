@@ -10,17 +10,18 @@ import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { ledgerPath } from "@/lib/ledger/routes";
 import { TOTAL } from "./styles";
 import type { NetWorthCardProps } from "./types";
+import { valuationText } from "@/lib/format/valuation";
 
 export function NetWorthCard({ report }: NetWorthCardProps) {
-  const { ledgerId, ledger } = useCurrentLedger();
+  const { ledgerId } = useCurrentLedger();
   return (
-    <section aria-label="Net worth">
-      <Card title="Net worth" footer={<TextLink href={ledgerPath(ledgerId, "/reports/net-worth")}>See each account</TextLink>}>
+    <section aria-label="Patrimonio neto">
+      <Card title="Patrimonio neto" footer={<TextLink href={ledgerPath(ledgerId, "/reports/net-worth")}>Ver cada cuenta</TextLink>}>
         <p className={TOTAL}>
           <LedgerAmount value={report.total} currency={report.displayCurrency} />
-          {!report.complete && <Badge tone="warning">Incomplete</Badge>}
+          {!report.complete && <Badge tone="warning">Incompleto</Badge>}
         </p>
-        <ReportBasis rates={report.basis}>{`Valued at the ${report.basis.valuation} of ${formatInstant(report.asOf, ledger.timezone)}.`}</ReportBasis>
+        <ReportBasis rates={report.basis}>{`Valuado al ${valuationText(report.basis.valuation)} del ${formatInstant(report.asOf)}.`}</ReportBasis>
       </Card>
     </section>
   );

@@ -13,8 +13,8 @@ export function CorrectForm({ item, accounts, onDone }: CorrectFormProps) {
   const { original, reason, reasonError, changeReason, hasReason, redateIfLocked, setRedate, firstOpenDay, save } = useCorrection({ item, accounts, onDone });
   if (original === undefined) {
     return (
-      <Alert tone="info" title="This operation cannot be corrected here">
-        It is split over several categories, which this form cannot hold. Reverse it and record it again.
+      <Alert tone="info" title="Esta operación no se puede corregir aquí">
+        Está dividida en varias categorías, algo que este formulario no admite. Anúlela y regístrela de nuevo.
       </Alert>
     );
   }
@@ -24,22 +24,22 @@ export function CorrectForm({ item, accounts, onDone }: CorrectFormProps) {
       type={original.type}
       accounts={accounts}
       original={{ values: original.values, effectiveAt: item.effectiveAt, bookedValue: original.bookedValue }}
-      submitLabel="Save correction"
+      submitLabel="Guardar corrección"
       onSubmit={save}
       validateHeader={hasReason}
       header={
         <>
-          <p>The original is reversed and this one takes its place. Both stay in the journal.</p>
-          <TextField label="Why is it corrected?" value={reason} onChange={changeReason} errorMessage={reasonError} isRequired />
-          {isReasonLost && <Alert tone="info" title="The journal does not show the original reason, so type it again below." />}
+          <p>La original se anula y esta toma su lugar. Las dos quedan en el diario.</p>
+          <TextField label="¿Por qué se corrige?" value={reason} onChange={changeReason} errorMessage={reasonError} isRequired />
+          {isReasonLost && <Alert tone="info" title="El diario no muestra el motivo original, así que escríbalo de nuevo abajo." />}
           {firstOpenDay !== undefined && (
-            <Checkbox label={`If its date is locked, move it to the first open day, ${firstOpenDay}`} isSelected={redateIfLocked} onChange={setRedate} />
+            <Checkbox label={`Si su fecha está bloqueada, moverla al primer día abierto, ${firstOpenDay}`} isSelected={redateIfLocked} onChange={setRedate} />
           )}
         </>
       }
       actions={
         <Button variant="ghost" onPress={onDone}>
-          Cancel
+          Cancelar
         </Button>
       }
     />

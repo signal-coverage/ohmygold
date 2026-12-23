@@ -6,7 +6,6 @@ import { worldBuilders } from "./testing/world";
 const db = migratedDatabase();
 const { inNewEntry } = worldBuilders(db);
 
-const INVALID_TIME_ZONE = "22023";
 
 interface FxWorld {
   ledgerId: string;
@@ -33,11 +32,11 @@ async function insertAccount(ledgerId: string, kind: string, currencyId: string 
 }
 
 /** Functional currency USD (2 decimals), a foreign ARS (2 decimals), one asset account in each plus an expense. */
-async function fxWorld(timezone = "UTC"): Promise<FxWorld> {
+async function fxWorld(): Promise<FxWorld> {
   const usd = await insertCurrency("USD", 2);
   const ars = await insertCurrency("ARS", 2);
   const ledgerId = newId();
-  await db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", timezone, "createdBy") VALUES ($1, 'Fx', $2, $3, 'test')`, [ledgerId, usd, timezone]);
+  await db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", "createdBy") VALUES ($1, 'Fx', $2, 'test')`, [ledgerId, usd]);
   return {
     ledgerId,
     usd,
@@ -204,16 +203,10 @@ describe("operation date and clock", () => {
       [newId(), ledgerId, effectiveAt, effectiveDate],
     );
 
-  it("requires effectiveDate to be the local date of effectiveAt in the ledger timezone", async () => {
-    const w = await fxWorld("America/Argentina/Buenos_Aires");
-    // 01:30 UTC on March 2nd is still the evening of March 1st in Buenos Aires (UTC-3).
-    await expect(insertAt(w.ledgerId, "2026-03-02T01:30:00Z", "2026-03-01")).resolves.toBeDefined();
-    await expectSqlError(insertAt(w.ledgerId, "2026-03-02T01:30:00Z", "2026-03-02"), SQLSTATE.checkViolation);
-  });
-
-  it("uses the UTC date when the ledger timezone is UTC", async () => {
-    const w = await fxWorld("UTC");
-    await expect(insertAt(w.ledgerId, "2026-03-02T01:30:00Z", "2026-03-02")).resolves.toBeDefined();
+  it("takes effectiveDate straight from effectiveAt: an operation at 22:00 keeps that day", async () => {
+    const w = await fxWorld();
+    await expect(insertAt(w.ledgerId, "2026-03-01T22:00:00Z", "2026-03-01")).resolves.toBeDefined();
+    await expectSqlError(insertAt(w.ledgerId, "2026-03-01T22:00:00Z", "2026-03-02"), SQLSTATE.checkViolation);
     await expectSqlError(insertAt(w.ledgerId, "2026-03-02T01:30:00Z", "2026-03-01"), SQLSTATE.checkViolation);
   });
 
@@ -227,15 +220,6 @@ describe("operation date and clock", () => {
     );
     const row = (await db.query(`SELECT extract(epoch FROM now() - "recordedAt") AS age FROM operation WHERE id = $1`, [id])).rows[0];
     expect(Number(row.age)).toBeLessThan(120);
-  });
-
-  it("rejects a ledger with an unknown IANA timezone", async () => {
-    const usd = await insertCurrency("USD", 2);
-    await expectSqlError(
-      db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", timezone, "createdBy") VALUES ($1, 'x', $2, 'Mars/Olympus_Mons', 'test')`, [newId(), usd]),
-      INVALID_TIME_ZONE,
-      SQLSTATE.checkViolation,
-    );
   });
 });
 

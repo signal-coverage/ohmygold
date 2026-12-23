@@ -14,14 +14,13 @@ export async function getNetWorthBridge(deps: UseCaseDeps, input: PeriodReportIn
     netWorthBridge({
       entries: ctx.entries,
       accounts: ctx.accounts,
-      timezone: ctx.ledger.timezone,
       from: parsed.from,
       to: parsed.to,
       functional: ctx.functional,
       display: ctx.display,
       rates: ctx.rates,
       policy: ctx.policy,
-      now: parsed.recordedUpTo ?? ctx.now,
+      now: parsed.recordedUpTo ? ctx.toWall(parsed.recordedUpTo) : ctx.now,
     }),
   );
 }

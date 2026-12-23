@@ -63,7 +63,7 @@ function invariant(condition: unknown, message: string): asserts condition {
  */
 export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock?: Clock } = {}): { unitOfWork: UnitOfWork; state: MemoryState } {
   const state: MemoryState = { ledgers: seed.ledgers ?? new Map() };
-  const clock: Clock = opts.clock ?? { now: () => new Date() };
+  const clock: Clock = opts.clock ?? { now: () => new Date(), wallNow: () => new Date() };
   const tails = new Map<string, Promise<unknown>>();
 
   function exclusive<T>(key: string, job: () => Promise<T>): Promise<T> {
@@ -82,7 +82,6 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
           id: ledger.id,
           name: ledger.name,
           functionalCurrency: ledger.functional.code,
-          timezone: ledger.timezone,
           status: ledger.status,
           role: member.role,
           ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
@@ -97,7 +96,7 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
         if (mode !== "create") {
           const member = committed?.members.find((m) => m.userId === actor.userId);
           if (!member) throw new NotAMemberError(actor.userId, ledgerId);
-          if (mode === "write" && member.role === "VIEWER") throw new ForbiddenError("viewers cannot write to a ledger");
+          if (mode === "write" && member.role === "VIEWER") throw new ForbiddenError("los lectores no pueden modificar el libro");
         }
         const holder: { data: LedgerData | undefined } = { data: committed };
         const idTaken = (table: "account" | "rate", id: string) =>
@@ -170,7 +169,6 @@ function createTx(
             id: l.id,
             name: l.name,
             functional,
-            timezone: l.timezone,
             status: "ACTIVE",
             lastSeq: 0,
             defaultRateSource: "MANUAL",

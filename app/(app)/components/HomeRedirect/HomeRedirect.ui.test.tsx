@@ -11,7 +11,7 @@ beforeEach(() => nav.replace.mockClear());
 describe("HomeRedirect", () => {
   it("sends someone without ledgers to create one", async () => {
     renderWithApi(<HomeRedirect />, { "ledger.list": () => [] });
-    expect(screen.getByRole("status", { name: "Opening your ledger" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Abriendo su libro" })).toBeInTheDocument();
     await waitFor(() => expect(nav.replace).toHaveBeenCalledExactlyOnceWith("/ledgers/new"));
   });
 
@@ -28,11 +28,11 @@ describe("HomeRedirect", () => {
   it("explains a failure and goes nowhere", async () => {
     renderWithApi(<HomeRedirect />, {
       "ledger.list": () => {
-        throw apiError("Something went wrong.", { code: "INTERNAL_SERVER_ERROR" });
+        throw apiError("Algo salió mal.", { code: "INTERNAL_SERVER_ERROR" });
       },
     });
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your ledgers could not be loaded");
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron cargar sus libros");
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
     expect(nav.replace).not.toHaveBeenCalled();
   });
 });

@@ -9,7 +9,7 @@ export function AmountPicker({ form, field, label, currency, description, isOpti
   const value = form.values[field];
   const onChange = (text: string) => form.setField(field, text);
   if (currency === undefined) {
-    return <TextField label={label} value={value} onChange={onChange} description="Choose the account first: it decides the currency." errorMessage={form.errors[field]} isDisabled />;
+    return <TextField label={label} value={value} onChange={onChange} description="Elija primero la cuenta: ella define la moneda." errorMessage={form.errors[field]} isDisabled />;
   }
   return (
     <MoneyField

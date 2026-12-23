@@ -45,10 +45,10 @@ describe("the workbook client", () => {
   });
 
   it.each([
-    [413, /larger than/],
-    [504, /did not finish in time/],
-    [502, /did not finish in time/],
-    [500, /Something went wrong/],
+    [413, /más grande de lo que acepta/],
+    [504, /no terminó a tiempo/],
+    [502, /no terminó a tiempo/],
+    [500, /Algo salió mal/],
   ])("explains a %i of the host, which is not JSON", async (status, message) => {
     answer("<html>nope</html>", { status });
     await expect(importWorkbook({ file, name: "Copy", ledgerId: "new" })).rejects.toThrow(message);

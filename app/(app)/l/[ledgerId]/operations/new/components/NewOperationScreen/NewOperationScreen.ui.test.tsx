@@ -23,25 +23,25 @@ async function setup(tab: string, post: ApiHandlers[string] = () => POSTED, ledg
   return { ...view, commands: () => view.inputsOf("operation.post").map((input) => input.command as Record<string, unknown>) };
 }
 const type = (label: string, text: string) => userEvent.type(screen.getByLabelText(label), text);
-const record = () => userEvent.click(screen.getByRole("button", { name: "Record operation" }));
+const record = () => userEvent.click(screen.getByRole("button", { name: "Registrar operación" }));
 
 async function fillDollarExpense() {
-  await choose("Paid from", "Dollars (USD)");
-  await choose("Category", "Food");
-  await type("Amount (USD)", "10");
-  await type("Description", "Lunch");
+  await choose("Pagado desde", "Dollars (USD)");
+  await choose("Categoría", "Food");
+  await type("Importe (USD)", "10");
+  await type("Descripción", "Lunch");
 }
 
 describe("NewOperationScreen", () => {
   it("records an income", async () => {
-    const { commands, inputsOf } = await setup("Income");
-    await choose("Received in", "Bank (ARS)");
-    await choose("Category", "Salary");
-    await type("Amount (ARS)", "1000.50");
-    await type("Description", "December salary");
+    const { commands, inputsOf } = await setup("Ingreso");
+    await choose("Recibido en", "Bank (ARS)");
+    await choose("Categoría", "Salary");
+    await type("Importe (ARS)", "1000,50");
+    await type("Descripción", "December salary");
     await record();
-    expect(await screen.findByText("Operation recorded")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open the journal" })).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
+    expect(await screen.findByText("Operación registrada")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir el diario" })).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
     expect(inputsOf("operation.post")[0]).toMatchObject({ ledgerId: LEDGER_A });
     expect(commands()).toEqual([
       {
@@ -56,11 +56,11 @@ describe("NewOperationScreen", () => {
   });
 
   it("starts empty after recording, under a new key", async () => {
-    const { commands } = await setup("Expense");
+    const { commands } = await setup("Gasto");
     await fillDollarExpense();
     await record();
-    await screen.findByText("Operation recorded");
-    expect(screen.getByLabelText("Description")).toHaveValue("");
+    await screen.findByText("Operación registrada");
+    expect(screen.getByLabelText("Descripción")).toHaveValue("");
     await fillDollarExpense();
     await record();
     await waitFor(() => expect(commands()).toHaveLength(2));
@@ -68,80 +68,80 @@ describe("NewOperationScreen", () => {
   });
 
   it("shows every missing field and sends nothing", async () => {
-    const { commands } = await setup("Expense");
+    const { commands } = await setup("Gasto");
     await record();
-    expect(await screen.findByText("Choose an account.")).toBeInTheDocument();
-    expect(screen.getByText("Choose a category.")).toBeInTheDocument();
-    expect(screen.getByText("Enter an amount.")).toBeInTheDocument();
-    expect(screen.getByText("Describe the operation.")).toBeInTheDocument();
+    expect(await screen.findByText("Elija una cuenta.")).toBeInTheDocument();
+    expect(screen.getByText("Elija una categoría.")).toBeInTheDocument();
+    expect(screen.getByText("Ingrese un importe.")).toBeInTheDocument();
+    expect(screen.getByText("Describa la operación.")).toBeInTheDocument();
     expect(commands()).toEqual([]);
   });
 
   it("asks for the amount only once the account says its currency", async () => {
-    await setup("Expense");
-    expect(screen.getByLabelText("Amount")).toBeDisabled();
-    await choose("Paid from", "Bank (ARS)");
-    expect(screen.getByLabelText("Amount (ARS)")).toBeEnabled();
-    await choose("Paid from", "Dollars (USD)");
-    expect(screen.getByLabelText("Amount (USD)")).toBeEnabled();
+    await setup("Gasto");
+    expect(screen.getByLabelText("Importe")).toBeDisabled();
+    await choose("Pagado desde", "Bank (ARS)");
+    expect(screen.getByLabelText("Importe (ARS)")).toBeEnabled();
+    await choose("Pagado desde", "Dollars (USD)");
+    expect(screen.getByLabelText("Importe (USD)")).toBeEnabled();
   });
 
   it("transfers only to another account in the same currency, with an optional fee", async () => {
-    const { commands } = await setup("Transfer");
-    await choose("From", "Bank (ARS)");
-    expect(await optionsOf("To")).toEqual(["Cash (ARS)"]);
-    await choose("To", "Cash (ARS)");
-    await type("Amount (ARS)", "50");
-    await type("Description", "ATM");
-    await userEvent.click(screen.getByRole("checkbox", { name: "There was a fee" }));
-    await type("Fee (ARS)", "2");
+    const { commands } = await setup("Transferencia");
+    await choose("Desde", "Bank (ARS)");
+    expect(await optionsOf("Hacia")).toEqual(["Cash (ARS)"]);
+    await choose("Hacia", "Cash (ARS)");
+    await type("Importe (ARS)", "50");
+    await type("Descripción", "ATM");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Hubo una comisión" }));
+    await type("Comisión (ARS)", "2");
     await record();
     await waitFor(() => expect(commands()).toHaveLength(1));
     expect(commands()[0]).toMatchObject({ type: "TRANSFER", fromAccountId: BANK_ARS.id, toAccountId: CASH_ARS.id, fee: { amount: { currency: "ARS", amount: "2" } } });
   });
 
   it("converts with both amounts, each required", async () => {
-    const { commands } = await setup("Conversion");
-    await choose("From", "Dollars (USD)");
-    expect(await optionsOf("To")).toEqual(["Bank (ARS)", "Cash (ARS)", "Euros (EUR)"]);
-    await choose("To", "Bank (ARS)");
-    await type("Description", "Sold dollars");
+    const { commands } = await setup("Conversión");
+    await choose("Desde", "Dollars (USD)");
+    expect(await optionsOf("Hacia")).toEqual(["Bank (ARS)", "Cash (ARS)", "Euros (EUR)"]);
+    await choose("Hacia", "Bank (ARS)");
+    await type("Descripción", "Sold dollars");
     await record();
-    expect(await screen.findAllByText("Enter an amount.")).toHaveLength(2);
+    expect(await screen.findAllByText("Ingrese un importe.")).toHaveLength(2);
     expect(commands()).toEqual([]);
-    expect(screen.queryByLabelText(/Value in/)).not.toBeInTheDocument();
-    await type("You give (USD)", "10");
-    await type("You get (ARS)", "13000");
+    expect(screen.queryByLabelText(/Valor en/)).not.toBeInTheDocument();
+    await type("Usted entrega (USD)", "10");
+    await type("Usted recibe (ARS)", "13000");
     await record();
     await waitFor(() => expect(commands()).toHaveLength(1));
     expect(commands()[0]).toMatchObject({ from: { currency: "USD", amount: "10" }, to: { currency: "ARS", amount: "13000" } });
   });
 
   it("asks a foreign opening balance what it cost", async () => {
-    const { commands } = await setup("Opening balance");
-    await choose("Account", "Bank (ARS)");
-    expect(screen.queryByRole("button", { name: /Cost in ARS$/ })).not.toBeInTheDocument();
-    await choose("Account", "Dollars (USD)");
-    await type("Amount (USD)", "100");
-    await type("Description", "Savings");
+    const { commands } = await setup("Saldo inicial");
+    await choose("Cuenta", "Bank (ARS)");
+    expect(screen.queryByRole("button", { name: /Costo en ARS$/ })).not.toBeInTheDocument();
+    await choose("Cuenta", "Dollars (USD)");
+    await type("Importe (USD)", "100");
+    await type("Descripción", "Savings");
     await record();
-    expect(await screen.findByText("Say how the cost is known.")).toBeInTheDocument();
-    await choose("Cost in ARS", "I know what it cost");
-    await type("What it cost (ARS)", "120000");
+    expect(await screen.findByText("Indique cómo se conoce el costo.")).toBeInTheDocument();
+    await choose("Costo en ARS", "Sé cuánto costó");
+    await type("Cuánto costó (ARS)", "120000");
     await record();
     await waitFor(() => expect(commands()).toHaveLength(1));
     expect(commands()[0]).toMatchObject({ accountId: BANK_USD.id, cost: { kind: "EXPLICIT", functional: { currency: "ARS", amount: "120000" } } });
   });
 
   it("requires a reason for an adjustment", async () => {
-    const { commands } = await setup("Adjustment");
-    await choose("Account", "Cash (ARS)");
-    await choose("The balance should go", "Down");
-    await type("Amount (ARS)", "3");
-    await type("Description", "Cash count");
+    const { commands } = await setup("Ajuste");
+    await choose("Cuenta", "Cash (ARS)");
+    await choose("El saldo debe", "Bajar");
+    await type("Importe (ARS)", "3");
+    await type("Descripción", "Cash count");
     await record();
-    expect(await screen.findByText("Say why the balance is adjusted.")).toBeInTheDocument();
-    await type("Reason", "Counted the drawer");
+    expect(await screen.findByText("Indique por qué se ajusta el saldo.")).toBeInTheDocument();
+    await type("Motivo", "Counted the drawer");
     await record();
     await waitFor(() => expect(commands()).toHaveLength(1));
     expect(commands()[0]).toMatchObject({ direction: "DECREASE", reason: "Counted the drawer" });
@@ -149,25 +149,25 @@ describe("NewOperationScreen", () => {
 
   it.each(["RATE_STALE", "RATE_NOT_FOUND"])("on %s offers to add the rate, or to give one with a reason", async (appCode) => {
     let attempts = 0;
-    const { commands } = await setup("Expense", () => {
+    const { commands } = await setup("Gasto", () => {
       attempts += 1;
       if (attempts === 1) throw apiError("raw", { code: "UNPROCESSABLE_CONTENT", appCode });
       return POSTED;
     });
     await fillDollarExpense();
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-01" } });
-    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "09:00" } });
     await record();
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/exchange rate for that currency/);
-    expect(within(alert).getByRole("link", { name: "Add a USD/ARS rate" })).toHaveAttribute("href", `/l/${LEDGER_A}/rates?base=USD&quote=ARS&at=2026-12-01T12%3A00%3A00Z`);
-    await userEvent.click(within(alert).getByRole("button", { name: "Give a rate for this operation only" }));
+    expect(alert).toHaveTextContent(/tipo de cambio (para|de) esa moneda/);
+    expect(within(alert).getByRole("link", { name: "Agregar un tipo de cambio USD/ARS" })).toHaveAttribute("href", `/l/${LEDGER_A}/rates?base=USD&quote=ARS&at=2026-12-01T09%3A00%3A00Z`);
+    await userEvent.click(within(alert).getByRole("button", { name: "Indicar un tipo de cambio solo para esta operación" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await type("Rate (ARS per 1 USD)", "1300.5");
+    await type("Cotización (ARS por 1 USD)", "1300,5");
     await record();
-    expect(await screen.findByText("Say why this rate applies.")).toBeInTheDocument();
+    expect(await screen.findByText("Indique por qué corresponde este tipo de cambio.")).toBeInTheDocument();
     expect(commands()).toHaveLength(1);
-    await type("Reason for this rate", "Card statement");
+    await type("Motivo de este tipo de cambio", "Card statement");
     await record();
     await waitFor(() => expect(commands()).toHaveLength(2));
     expect(commands()[1]).toMatchObject({ rateOverrides: [{ base: "USD", quote: "ARS", rate: "1300.5", reason: "Card statement" }] });
@@ -175,29 +175,29 @@ describe("NewOperationScreen", () => {
   });
 
   it("explains any other rejection and keeps the draft", async () => {
-    await setup("Expense", () => {
+    await setup("Gasto", () => {
       throw apiError("2026-11-05 is on or before the lock date 2026-11-30", { code: "UNPROCESSABLE_CONTENT", appCode: "PERIOD_LOCKED" });
     });
     await fillDollarExpense();
     await record();
-    expect(await screen.findByRole("alert")).toHaveTextContent("That date is in a locked period");
-    expect(screen.getByLabelText("Description")).toHaveValue("Lunch");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Esa fecha está en un período bloqueado");
+    expect(screen.getByLabelText("Descripción")).toHaveValue("Lunch");
   });
 
   it("sends one request for a double click", async () => {
     let finish!: (value: unknown) => void;
-    const { commands } = await setup("Expense", () => new Promise((resolve) => (finish = resolve)));
+    const { commands } = await setup("Gasto", () => new Promise((resolve) => (finish = resolve)));
     await fillDollarExpense();
-    await userEvent.dblClick(screen.getByRole("button", { name: "Record operation" }));
+    await userEvent.dblClick(screen.getByRole("button", { name: "Registrar operación" }));
     await waitFor(() => expect(commands()).toHaveLength(1));
     finish(POSTED);
-    await screen.findByText("Operation recorded");
+    await screen.findByText("Operación registrada");
     expect(commands()).toHaveLength(1);
   });
 
   it("points to the journal when an earlier attempt was saved, and records another only on request", async () => {
     let attempts = 0;
-    const { commands } = await setup("Expense", () => {
+    const { commands } = await setup("Gasto", () => {
       attempts += 1;
       if (attempts === 1) throw new TypeError("Failed to fetch");
       if (attempts === 2) throw apiError("raw", { code: "CONFLICT", appCode: "IDEMPOTENCY_CONFLICT" });
@@ -205,30 +205,30 @@ describe("NewOperationScreen", () => {
     });
     await fillDollarExpense();
     await record();
-    expect(await screen.findByRole("alert")).toHaveTextContent("could not be reached");
-    await type("Description", " with Ana");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo conectar");
+    await type("Descripción", " with Ana");
     await record();
-    const link = await screen.findByRole("link", { name: "Open the journal" });
+    const link = await screen.findByRole("link", { name: "Abrir el diario" });
     expect(link).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
-    await userEvent.click(screen.getByRole("button", { name: "Record this as another operation" }));
+    await userEvent.click(screen.getByRole("button", { name: "Registrar esto como otra operación" }));
     expect(commands()).toHaveLength(2);
     await record();
-    await screen.findByText("Operation recorded");
+    await screen.findByText("Operación registrada");
     expect(commands()[1]!.idempotencyKey).toBe(commands()[0]!.idempotencyKey);
     expect(commands()[2]!.idempotencyKey).not.toBe(commands()[0]!.idempotencyKey);
   });
 
   it("warns about a possible duplicate after recording", async () => {
-    await setup("Expense", () => ({ ...POSTED, warnings: [{ operationId: "other", reason: "SAME_ACCOUNT_DATE_AMOUNT_AND_DESCRIPTION" }] }));
+    await setup("Gasto", () => ({ ...POSTED, warnings: [{ operationId: "other", reason: "SAME_ACCOUNT_DATE_AMOUNT_AND_DESCRIPTION" }] }));
     await fillDollarExpense();
     await record();
-    expect(await screen.findByText("This may be a duplicate")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Open the journal" })[0]).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
+    expect(await screen.findByText("Puede que sea un duplicado")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Abrir el diario" })[0]).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
   });
 
   it("asks for an account first in a new ledger", async () => {
     await renderInLedger(<NewOperationScreen />, { "account.list": () => SYSTEM_ACCOUNTS });
-    expect(await screen.findByRole("link", { name: "Create an account" })).toHaveAttribute("href", `/l/${LEDGER_A}/accounts`);
+    expect(await screen.findByRole("link", { name: "Crear una cuenta" })).toHaveAttribute("href", `/l/${LEDGER_A}/accounts`);
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
 
@@ -236,16 +236,16 @@ describe("NewOperationScreen", () => {
     ["a viewer", { role: "VIEWER" as const }],
     ["an archived ledger", { ledger: { status: "ARCHIVED" as const } }],
   ])("sends nothing for %s, not even with Enter", async (_who, ledger) => {
-    const { commands } = await setup("Expense", () => POSTED, ledger);
+    const { commands } = await setup("Gasto", () => POSTED, ledger);
     await fillDollarExpense();
-    await type("Description", "{Enter}");
+    await type("Descripción", "{Enter}");
     await record();
     expect(commands()).toEqual([]);
   });
 
   it("can be filled in and recorded with the keyboard only", async () => {
-    const { commands } = await setup("Expense");
-    screen.getByRole("tab", { name: "Expense" }).focus();
+    const { commands } = await setup("Gasto");
+    screen.getByRole("tab", { name: "Gasto" }).focus();
     const pick = async (keys: string) => {
       await userEvent.keyboard("{Enter}");
       await screen.findByRole("listbox");
@@ -262,13 +262,13 @@ describe("NewOperationScreen", () => {
       }
       throw new Error(`Tab never reached ${name}`);
     };
-    await reach("Paid from");
+    await reach("Pagado desde");
     await pick("Bank");
-    await reach("Category");
+    await reach("Categoría");
     await pick("Food");
-    await reach("Amount");
+    await reach("Importe");
     await userEvent.keyboard("7");
-    await reach("Description");
+    await reach("Descripción");
     await userEvent.keyboard("Coffee{Enter}");
     await waitFor(() => expect(commands()).toHaveLength(1));
     expect(commands()[0]).toMatchObject({ assetAccountId: BANK_ARS.id, lines: [{ accountId: FOOD.id, amount: { amount: "7" } }], description: "Coffee" });

@@ -13,17 +13,17 @@ export function PeriodLock() {
   const { lockedThrough, lastEndedDay, canAdvance, reopenReason, isOwnerMissing, reopening } = usePeriodLock();
   return (
     <>
-      <p>{lockedThrough === undefined ? "No period is locked." : `The books are locked through ${formatLocalDate(lockedThrough)}.`}</p>
-      {canAdvance ? <LockForm lockedThrough={lockedThrough} lastEndedDay={lastEndedDay} /> : <p className={NOTE}>Every day that has ended is locked.</p>}
+      <p>{lockedThrough === undefined ? "No hay ningún período bloqueado." : `La contabilidad está bloqueada hasta el ${formatLocalDate(lockedThrough)}.`}</p>
+      {canAdvance ? <LockForm lockedThrough={lockedThrough} lastEndedDay={lastEndedDay} /> : <p className={NOTE}>Todos los días terminados están bloqueados.</p>}
       {lockedThrough !== undefined && (
         <>
           <Button variant="secondary" disabledReason={reopenReason} onPress={() => reopening.open(lockedThrough)}>
-            Reopen a period
+            Reabrir un período
           </Button>
           {isOwnerMissing && <p className={NOTE}>{reopenReason}</p>}
         </>
       )}
-      <Modal title="Reopen a period" isOpen={reopening.subject !== undefined} onClose={reopening.close}>
+      <Modal title="Reabrir un período" isOpen={reopening.subject !== undefined} onClose={reopening.close}>
         {reopening.subject !== undefined && <ReopenForm lockedThrough={reopening.subject} onDone={reopening.close} />}
       </Modal>
     </>

@@ -5,6 +5,6 @@ import { ratesText } from "./utils";
 
 /** What a report's figures rest on. No figure is shown without it. */
 export function ReportBasis({ children, rates, recorded }: ReportBasisProps) {
-  const sentences = [children, rates && ratesText(rates), recorded && `As it was recorded at the end of ${formatLocalDate(recorded)}.`];
+  const sentences = [children, rates && ratesText(rates), recorded && `Según lo registrado al final del ${formatLocalDate(recorded)}.`];
   return <p className={BASIS}>{sentences.filter(Boolean).join(" ")}</p>;
 }

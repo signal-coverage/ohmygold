@@ -194,7 +194,7 @@ describe("correctOperation", () => {
       const result = await correct(original.operationId, commands.expenseArs("300"), { redateIfLocked: true });
       const replacement = await run("read", (tx) => tx.operations.get(result.operationId));
       expect(replacement?.effectiveDate).toBe("2026-03-16");
-      expect(replacement?.effectiveAt.toISOString()).toBe("2026-03-16T03:00:00.000Z");
+      expect(replacement?.effectiveAt.toISOString()).toBe("2026-03-16T00:00:00.000Z");
       expect(replacement?.supersedesOperationId).toBe(original.operationId);
     });
 

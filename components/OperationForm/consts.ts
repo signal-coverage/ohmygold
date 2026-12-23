@@ -1,13 +1,13 @@
 import type { SelectOption } from "@/components/ui/Select";
 
 export const COST_OPTIONS = [
-  { value: "EXPLICIT", label: "I know what it cost" },
-  { value: "ASSUMED_AT_MARKET", label: "Assume the exchange rate of that day" },
+  { value: "EXPLICIT", label: "Sé cuánto costó" },
+  { value: "ASSUMED_AT_MARKET", label: "Usar el tipo de cambio de ese día" },
 ] as const satisfies readonly SelectOption[];
 
 export const DIRECTION_OPTIONS = [
-  { value: "INCREASE", label: "Up" },
-  { value: "DECREASE", label: "Down" },
+  { value: "INCREASE", label: "Subir" },
+  { value: "DECREASE", label: "Bajar" },
 ] as const satisfies readonly SelectOption[];
 
 export const RATE_CODES: ReadonlySet<string> = new Set(["RATE_STALE", "RATE_NOT_FOUND"]);

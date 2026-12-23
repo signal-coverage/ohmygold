@@ -3,7 +3,7 @@ import { AccountNotFoundError, StoreInvariantError, ValidationError } from "@/se
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
-import { toLocalDate } from "@/server/domain";
+import { dateOf } from "@/server/domain";
 
 const schema = z.object({
   ...reportBase,
@@ -66,7 +66,7 @@ export async function getJournal(deps: UseCaseDeps, input: GetJournalInput): Pro
   let before = Number.POSITIVE_INFINITY;
   if (parsed.cursor !== undefined) {
     before = /^\d+$/.test(parsed.cursor) ? Number(parsed.cursor) : Number.NaN;
-    if (!Number.isSafeInteger(before)) throw new ValidationError(["cursor: not a cursor returned by this endpoint"]);
+    if (!Number.isSafeInteger(before)) throw new ValidationError(["cursor: no es un cursor devuelto por esta consulta"]);
   }
 
   return readReport(deps, parsed, (ctx) => {
@@ -77,7 +77,7 @@ export async function getJournal(deps: UseCaseDeps, input: GetJournalInput): Pro
       .filter((e) => {
         if (e.seq >= before) return false;
         if (parsed.accountId !== undefined && !e.postings.some((p) => p.accountId === parsed.accountId)) return false;
-        const date = toLocalDate(e.effectiveAt, ctx.ledger.timezone);
+        const date = dateOf(e.effectiveAt);
         return (parsed.from === undefined || date >= parsed.from) && (parsed.to === undefined || date <= parsed.to);
       })
       .sort((a, b) => b.seq - a.seq);

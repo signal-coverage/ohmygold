@@ -2,7 +2,7 @@ import { type Decimal, d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import type { PostedEntry } from "@/server/domain/ledger/types";
 import type { ExchangeRate } from "@/server/domain/rates/rates";
-import { endOfLocalDate, toLocalDate } from "@/server/domain/time/local-date";
+import { dateOf, endOfDate } from "@/server/domain/time/local-date";
 import { bookIdentity } from "@/server/domain/reports/book-identity";
 import { nativeBalances } from "@/server/domain/reports/balances";
 import { incomeExpense } from "@/server/domain/reports/flows";
@@ -13,7 +13,6 @@ import { valueAmount, type ValuationPolicy } from "@/server/domain/reports/valua
 export interface NetWorthBridgeInput {
   entries: readonly PostedEntry[];
   accounts: readonly ReportAccount[];
-  timezone: string;
   /** Local dates `YYYY-MM-DD`, inclusive. */
   from: string;
   to: string;
@@ -61,13 +60,13 @@ function previousDate(date: string): string {
 export function netWorthBridge(input: NetWorthBridgeInput): NetWorthBridge {
   const { accounts, functional, display, rates, policy } = input;
   const capped = (at: Date) => (at.getTime() > input.now.getTime() ? input.now : at);
-  const openAt = capped(endOfLocalDate(previousDate(input.from), input.timezone));
-  const closeAt = capped(endOfLocalDate(input.to, input.timezone));
+  const openAt = capped(endOfDate(previousDate(input.from)));
+  const closeAt = capped(endOfDate(input.to));
   const upTo = (at: Date) => input.entries.filter((e) => e.effectiveAt.getTime() <= at.getTime());
   const market = (at: Date, currency: Currency) =>
     netWorth({ accounts, balances: nativeBalances(upTo(at), accounts), display: currency, rates, asOf: at, policy });
   const inRange = input.entries.filter((e) => {
-    const date = toLocalDate(e.effectiveAt, input.timezone);
+    const date = dateOf(e.effectiveAt);
     return date >= input.from && date <= input.to && e.effectiveAt.getTime() <= closeAt.getTime();
   });
 
@@ -109,7 +108,7 @@ export function netWorthBridge(input: NetWorthBridgeInput): NetWorthBridge {
   // Display currency: flows at their own entry dates, unrealized change at the closing rate, the rest is translation.
   const openD = market(openAt, display);
   const closeD = market(closeAt, display);
-  const flowsD = incomeExpense({ entries: inRange, accounts, timezone: input.timezone, from: input.from, to: input.to, display, functional, rates, policy });
+  const flowsD = incomeExpense({ entries: inRange, accounts, from: input.from, to: input.to, display, functional, rates, policy });
   let equityD = d("0");
   let gap = unrealizedF === null;
   const equityIds = new Set(accounts.filter((a) => a.kind === "EQUITY" || ((a.kind === "ASSET" || a.kind === "LIABILITY") && a.isSystem)).map((a) => a.id));

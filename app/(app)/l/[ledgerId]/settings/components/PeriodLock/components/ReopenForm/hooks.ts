@@ -17,9 +17,9 @@ export function useReopenForm({ lockedThrough, onDone }: ReopenFormProps) {
     initial: { date: "", reason: "" },
     onSubmit: async ({ date, reason }) => {
       await reopen.mutateAsync({ ledgerId: current.ledgerId, date, reason });
-      toast.success(`Reopened. The books stay locked through ${formatLocalDate(date)}.`);
+      toast.success(`Período reabierto. La contabilidad sigue bloqueada hasta el ${formatLocalDate(date)}.`);
       onDone();
     },
   });
-  return { form, disabledReason: ownerOnlyReason(current, "reopen a period") };
+  return { form, disabledReason: ownerOnlyReason(current, "reabrir un período") };
 }

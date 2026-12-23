@@ -32,7 +32,7 @@ describe("Button", () => {
       </Button>,
     );
     const button = screen.getByRole("button", { name: /Save/ });
-    expect(within(button).getByRole("status", { name: "Loading" })).toBeInTheDocument();
+    expect(within(button).getByRole("status", { name: "Cargando" })).toBeInTheDocument();
     expect(button).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(button);
     expect(onPress).not.toHaveBeenCalled();

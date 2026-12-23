@@ -73,7 +73,7 @@ describe("Modal", () => {
         Body
       </Modal>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

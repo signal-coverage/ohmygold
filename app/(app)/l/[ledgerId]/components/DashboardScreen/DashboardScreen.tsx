@@ -13,14 +13,14 @@ export function DashboardScreen() {
   const { balances, netWorth, accounts } = useDashboard();
   return (
     <div className={SCREEN}>
-      <PageHeader title="Dashboard" description="What you have and what you owe, now." />
-      <QueryState query={balances} loadingLabel="Loading balances" errorTitle="The balances could not be loaded">
+      <PageHeader title="Panel" description="Lo que usted tiene y lo que debe, ahora." />
+      <QueryState query={balances} loadingLabel="Cargando saldos" errorTitle="No se pudieron cargar los saldos">
         {({ lines }) =>
           lines.length === 0 ? (
             <FirstSteps />
           ) : (
             <>
-              <QueryState query={netWorth} loadingLabel="Loading net worth" errorTitle="Net worth could not be loaded">
+              <QueryState query={netWorth} loadingLabel="Cargando el patrimonio neto" errorTitle="No se pudo cargar el patrimonio neto">
                 {(report) => (
                   <>
                     <IncompleteBanner unvalued={report.unvalued} into={[report.displayCurrency]} />
@@ -28,7 +28,7 @@ export function DashboardScreen() {
                   </>
                 )}
               </QueryState>
-              <QueryState query={accounts} loadingLabel="Loading accounts" errorTitle="The accounts could not be loaded">
+              <QueryState query={accounts} loadingLabel="Cargando cuentas" errorTitle="No se pudieron cargar las cuentas">
                 {(list) => <BalancesTable lines={lines} accounts={list} />}
               </QueryState>
             </>

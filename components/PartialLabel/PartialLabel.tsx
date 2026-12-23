@@ -7,7 +7,7 @@ export function PartialLabel({ children, isIncomplete }: PartialLabelProps) {
   return (
     <span className={LABEL}>
       {children}
-      {isIncomplete && <Badge tone="warning">Incomplete</Badge>}
+      {isIncomplete && <Badge tone="warning">Incompleto</Badge>}
     </span>
   );
 }

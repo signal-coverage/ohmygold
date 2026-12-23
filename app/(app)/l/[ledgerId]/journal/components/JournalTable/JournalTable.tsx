@@ -11,34 +11,34 @@ import type { JournalTableProps } from "./types";
 export function JournalTable({ items, reversals, isFiltered, onReverse, onCorrect }: JournalTableProps) {
   const { readOnlyReason } = useCurrentLedger();
   const loaded = new Set(items.map((item) => item.operationId));
-  const disabledReason = readOnlyReason ?? (reversals.isComplete ? undefined : "Checking whether it was already reversed.");
+  const disabledReason = readOnlyReason ?? (reversals.isComplete ? undefined : "Comprobando si ya fue anulada.");
   return (
     <Table
-      label="Journal"
+      label="Diario"
       rows={items}
       rowKey={(item) => item.entryId}
-      emptyContent={isFiltered ? "Nothing matches these filters." : "Nothing has been recorded yet."}
+      emptyContent={isFiltered ? "Nada coincide con estos filtros." : "Todavía no se registró nada."}
       columns={[
         {
           id: "operation",
-          header: "Operation",
+          header: "Operación",
           isRowHeader: true,
           cell: (item) => <JournalEntry item={item} reversal={reversals.byOriginal.get(item.operationId)} isLoaded={(operationId) => loaded.has(operationId)} />,
         },
-        { id: "movements", header: "Movements (+ debit, - credit)", cell: (item) => <Movements postings={item.postings} /> },
+        { id: "movements", header: "Movimientos (+ débito, - crédito)", cell: (item) => <Movements postings={item.postings} /> },
         {
           id: "actions",
-          header: "Actions",
+          header: "Acciones",
           align: "end",
           cell: (item) =>
             item.kind === "POSTING" &&
             !reversals.byOriginal.has(item.operationId) && (
               <div className={ACTIONS}>
-                <Button size="sm" variant="ghost" ariaLabel={`Correct ${item.description}`} disabledReason={disabledReason} onPress={() => onCorrect(item)}>
-                  Correct
+                <Button size="sm" variant="ghost" ariaLabel={`Corregir ${item.description}`} disabledReason={disabledReason} onPress={() => onCorrect(item)}>
+                  Corregir
                 </Button>
-                <Button size="sm" variant="ghost" ariaLabel={`Reverse ${item.description}`} disabledReason={disabledReason} onPress={() => onReverse(item)}>
-                  Reverse
+                <Button size="sm" variant="ghost" ariaLabel={`Anular ${item.description}`} disabledReason={disabledReason} onPress={() => onReverse(item)}>
+                  Anular
                 </Button>
               </div>
             ),

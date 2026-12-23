@@ -10,12 +10,12 @@ export function useAccountStatus(account: Account) {
   const utils = trpc.useUtils();
   const toast = useToast();
   const options = (done: string) => ({
-    onSuccess: () => toast.success(`${account.name} is ${done}.`),
+    onSuccess: () => toast.success(`${account.name} ${done}.`),
     onError: (error: unknown) => toast.error(`${account.name}: ${submitErrorMessage(error)}`),
     onSettled: () => void utils.account.list.invalidate({ ledgerId }),
   });
-  const close = trpc.account.close.useMutation(options("closed"));
-  const reopen = trpc.account.reopen.useMutation(options("open again"));
+  const close = trpc.account.close.useMutation(options("está cerrada"));
+  const reopen = trpc.account.reopen.useMutation(options("vuelve a estar abierta"));
   const { mutate, isPending } = account.status === "OPEN" ? close : reopen;
   return { toggle: () => mutate({ ledgerId, accountId: account.id }), isPending, readOnlyReason };
 }

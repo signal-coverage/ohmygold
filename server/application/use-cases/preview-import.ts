@@ -33,7 +33,7 @@ export interface ImportPreview {
 /** Carries the result of a refused replay out of its unit of work, which must not reach the checks at commit. */
 class Refused extends Error {
   constructor(readonly result: ReplayResult) {
-    super("the workbook was refused");
+    super("se rechazó el archivo");
   }
 }
 
@@ -46,7 +46,7 @@ export async function previewImport(deps: UseCaseDeps, input: PreviewImportInput
     replaceLedgerId === undefined
       ? undefined
       : await deps.uow.run({ ledgerId: replaceLedgerId, actor, mode: "read" }, async (tx) => {
-          await requireOwner(tx, actor, "replace a ledger");
+          await requireOwner(tx, actor, "reemplazar un libro");
           const { lastSeq } = await requireActiveLedger(tx, replaceLedgerId);
           return { ledgerId: replaceLedgerId, lastSeq: String(lastSeq) };
         });

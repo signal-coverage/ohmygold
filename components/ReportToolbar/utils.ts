@@ -1,4 +1,4 @@
-import { endOfDay, isLocalDate } from "@/lib/format";
+import { endOfDay, endOfRecordedDay, isLocalDate } from "@/lib/format";
 import { formSchema } from "@/lib/forms/checker";
 import type { ReportConfig, ReportContext, ReportOptions, ToolbarValues } from "./types";
 
@@ -35,11 +35,13 @@ export function toQuery(options: ReportOptions): string {
 }
 
 /** The instants the API takes. A day that is not over is left out: the server then uses its own now. */
-export function apiDates({ to, recorded }: ReportOptions, { today, timezone }: ReportContext): { asOf?: string; recordedUpTo?: string } {
-  const isNow = to === undefined || (to === today && recorded === undefined);
+export function apiDates({ to, recorded }: ReportOptions, { today }: ReportContext): { asOf?: string; recordedUpTo?: string } {
+  // A report as recorded on a day is also dated then, unless it names its own day.
+  const day = to ?? recorded;
+  const isNow = day === undefined || (day === today && recorded === undefined);
   return {
-    ...(!isNow && { asOf: endOfDay(to, timezone) }),
-    ...(recorded !== undefined && { recordedUpTo: endOfDay(recorded, timezone) }),
+    ...(!isNow && { asOf: endOfDay(day) }),
+    ...(recorded !== undefined && { recordedUpTo: endOfRecordedDay(recorded) }),
   };
 }
 
@@ -53,13 +55,13 @@ export function optionsSchema(config: ReportConfig, { today, currencies }: Repor
     const optional = (field: "from" | "to" | "recorded") => (values[field] === "" ? undefined : check.localDate(field, values[field]));
 
     const from = isDay ? undefined : config.period === "range" ? check.localDate("from", values.from) : optional("from");
-    if (from && from > today) check.fail("from", "Choose a day that has already started.");
+    if (from && from > today) check.fail("from", "Elija un día que ya haya empezado.");
     const to = isDay ? optional("to") : check.localDate("to", values.to);
-    if (isDay && to && to > today) check.fail("to", "Choose a day up to today.");
-    if (from && to && to < from) check.fail("to", "This is before the start.");
+    if (isDay && to && to > today) check.fail("to", "Elija un día hasta hoy.");
+    if (from && to && to < from) check.fail("to", "Es anterior al inicio.");
     const recorded = optional("recorded");
-    if (recorded && recorded > today) check.fail("recorded", "Choose a day up to today.");
-    if (recorded && from && recorded < from) check.fail("recorded", "Choose a day on or after the start of the period.");
+    if (recorded && recorded > today) check.fail("recorded", "Elija un día hasta hoy.");
+    if (recorded && from && recorded < from) check.fail("recorded", "Elija un día igual o posterior al inicio del período.");
 
     return present({
       from,
@@ -70,7 +72,7 @@ export function optionsSchema(config: ReportConfig, { today, currencies }: Repor
             "currency",
             values.currency,
             currencies.map((c) => c.code),
-            "Choose a currency.",
+            "Elija una moneda.",
           )
         : undefined,
       account:
@@ -79,7 +81,7 @@ export function optionsSchema(config: ReportConfig, { today, currencies }: Repor
           "account",
           values.account,
           config.accounts.map((a) => a.value),
-          "Choose an account.",
+          "Elija una cuenta.",
         ),
     });
   });

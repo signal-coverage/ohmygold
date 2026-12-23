@@ -11,18 +11,18 @@ export function ImportConfirm({ onConfirm, onBack }: ImportConfirmProps) {
   const form = useForm({ schema: confirmSchema, initial: {}, onSubmit: onConfirm });
   return (
     <Form
-      label="Import"
-      submitLabel="Import"
+      label="Importar"
+      submitLabel="Importar"
       onSubmit={form.submit}
       isSubmitting={form.isSubmitting}
       error={form.formError !== undefined && <ImportFailed reason={form.formError} />}
       actions={
         <Button variant="ghost" isDisabled={form.isSubmitting} onPress={onBack}>
-          Choose another file
+          Elegir otro archivo
         </Button>
       }
     >
-      <p>The new ledger is added to yours. The ones you have stay as they are.</p>
+      <p>El libro nuevo se suma a los suyos. Los que ya tiene quedan como están.</p>
     </Form>
   );
 }

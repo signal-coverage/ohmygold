@@ -5,11 +5,11 @@ import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { findReplay, postInTx } from "@/server/application/use-cases/post-in-tx";
 import { reverseInTx } from "@/server/application/use-cases/reverse-in-tx";
-import { endOfLocalDate, toLocalDate } from "@/server/domain";
+import { dateOf, endOfDate } from "@/server/domain";
 
 const schema = z.object({
   operationId: z.uuid(),
-  reason: z.string().trim().min(1, "a correction needs a reason").max(500),
+  reason: z.string().trim().min(1, "una corrección necesita un motivo").max(500),
 });
 
 export interface CorrectOperationInput {
@@ -56,7 +56,7 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
       // The key must belong to *this* correction, not to an unrelated post that happens to carry the same payload.
       if (prior.supersedesOperationId !== operationId) throw new IdempotencyConflictError(replacement.idempotencyKey);
       const reversal = await tx.operations.reversalOf(operationId);
-      if (!reversal) throw new StoreInvariantError(`correction ${prior.id} supersedes ${operationId}, which is not reversed`);
+      if (!reversal) throw new StoreInvariantError(`la corrección ${prior.id} reemplaza a ${operationId}, que no está anulada`);
       return { reversalOperationId: reversal.id, operationId: prior.id, replayed: true };
     }
 
@@ -91,8 +91,8 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
 }
 
 /** The command dated at the first local day after the lock when its own date is locked; otherwise the command unchanged. */
-function redatedAfterLock(command: PostCommand, ledger: { lockedThrough?: string; timezone: string }): PostCommand {
+function redatedAfterLock(command: PostCommand, ledger: { lockedThrough?: string }): PostCommand {
   if (ledger.lockedThrough === undefined) return command;
-  if (toLocalDate(command.effectiveAt, ledger.timezone) > ledger.lockedThrough) return command;
-  return { ...command, effectiveAt: new Date(endOfLocalDate(ledger.lockedThrough, ledger.timezone).getTime() + 1) };
+  if (dateOf(command.effectiveAt) > ledger.lockedThrough) return command;
+  return { ...command, effectiveAt: new Date(endOfDate(ledger.lockedThrough).getTime() + 1) };
 }

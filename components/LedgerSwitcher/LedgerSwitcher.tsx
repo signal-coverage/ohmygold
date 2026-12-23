@@ -13,15 +13,15 @@ export function LedgerSwitcher() {
   const { ledgerId, switchTo } = useSwitchLedger();
   return (
     <div className={ROW}>
-      {ledgers === undefined && !isError && <Spinner size="sm" label="Loading ledgers" />}
-      {ledgers === undefined && isError && <span className={NOTE}>Ledgers could not be loaded</span>}
-      {ledgers?.length === 0 && <span className={NOTE}>No ledgers yet</span>}
+      {ledgers === undefined && !isError && <Spinner size="sm" label="Cargando libros" />}
+      {ledgers === undefined && isError && <span className={NOTE}>No se pudieron cargar los libros</span>}
+      {ledgers?.length === 0 && <span className={NOTE}>Todavía no hay libros</span>}
       {ledgers !== undefined && ledgers.length > 0 && (
         <div className={FIELD}>
-          <Select label="Ledger" isLabelHidden placeholder="Choose a ledger" options={toOptions(ledgers)} value={ledgerId ?? null} onChange={switchTo} />
+          <Select label="Libro" isLabelHidden placeholder="Elija un libro" options={toOptions(ledgers)} value={ledgerId ?? null} onChange={switchTo} />
         </div>
       )}
-      <TextLink href="/ledgers/new">New ledger</TextLink>
+      <TextLink href="/ledgers/new">Nuevo libro</TextLink>
     </div>
   );
 }

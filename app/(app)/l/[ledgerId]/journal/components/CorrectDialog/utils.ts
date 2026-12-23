@@ -1,22 +1,22 @@
 import type { OperationValues } from "@/components/OperationForm";
 import { isBookkeeping } from "@/lib/accounts/options";
 import type { Account } from "@/lib/accounts/types";
-import { toLocalDateTime } from "@/lib/format";
+import { toInputText, toLocalDateTime } from "@/lib/format";
 import type { JournalItem } from "../JournalScreen/types";
 import type { OriginalOperation } from "./types";
 
 type Posting = JournalItem["postings"][number];
 
 const isCredit = (posting: Posting) => posting.amount.startsWith("-");
-/** Amounts are entered unsigned. It works on the text: an amount never becomes a number. */
-const unsigned = (amount: string) => amount.replace("-", "");
+/** A recorded figure as its field takes it: unsigned, as amounts are entered. It works on the text: an amount never becomes a number. */
+const typed = (amount: string) => toInputText(amount.replace("-", ""));
 
 /**
  * The form values of a recorded operation, read back from its movements: the API does not serve the stored command.
  * Undefined when it has more category lines than the form can hold. The reasons of an adjustment and of a rate given for
  * the operation are not in the journal, so they stay empty and the form asks for them.
  */
-export function originalValues(item: JournalItem, accounts: readonly Account[], { functional, timezone }: { functional: string; timezone: string }): OriginalOperation | undefined {
+export function originalValues(item: JournalItem, accounts: readonly Account[], { functional }: { functional: string }): OriginalOperation | undefined {
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const kindOf = (p: Posting) => byId.get(p.accountId)?.kind;
   const isOwn = (p: Posting) => {
@@ -30,26 +30,26 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
 
   const overridden = item.postings.find((p) => p.rateOrigin === "USER_OVERRIDE");
   const common: Partial<OperationValues> = {
-    at: toLocalDateTime(item.effectiveAt, timezone),
+    at: toLocalDateTime(item.effectiveAt),
     description: item.description,
-    ...(overridden && { overrideBase: overridden.currency, overrideRate: overridden.rate }),
+    ...(overridden && { overrideBase: overridden.currency, overrideRate: typed(overridden.rate) }),
   };
-  const fee = (): Partial<OperationValues> => (expenses[0] ? { hasFee: true, feeAmount: unsigned(expenses[0].amount), feeCategoryId: expenses[0].accountId } : {});
+  const fee = (): Partial<OperationValues> => (expenses[0] ? { hasFee: true, feeAmount: typed(expenses[0].amount), feeCategoryId: expenses[0].accountId } : {});
   const [first] = held;
   if (first === undefined) return undefined;
 
   switch (item.type) {
     case "INCOME":
       if (income.length !== 1 || expenses.length > 0) return undefined;
-      return { type: "INCOME", values: { ...common, accountId: first.accountId, categoryId: income[0]!.accountId, amount: unsigned(income[0]!.amount) } };
+      return { type: "INCOME", values: { ...common, accountId: first.accountId, categoryId: income[0]!.accountId, amount: typed(income[0]!.amount) } };
     case "EXPENSE":
       if (expenses.length !== 1) return undefined;
-      return { type: "EXPENSE", values: { ...common, accountId: first.accountId, categoryId: expenses[0]!.accountId, amount: unsigned(expenses[0]!.amount) } };
+      return { type: "EXPENSE", values: { ...common, accountId: first.accountId, categoryId: expenses[0]!.accountId, amount: typed(expenses[0]!.amount) } };
     case "TRANSFER": {
       const to = held.find((p) => !isCredit(p));
       const from = held.find(isCredit);
       if (to === undefined || from === undefined) return undefined;
-      return { type: "TRANSFER", values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: to.amount, ...fee() } };
+      return { type: "TRANSFER", values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: typed(to.amount), ...fee() } };
     }
     case "CONVERSION": {
       const to = held.find((p) => !isCredit(p));
@@ -60,17 +60,17 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
       const isBetweenForeign = from.currency !== functional && to.currency !== functional;
       return {
         type: "CONVERSION",
-        values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: cleared.amount, toAmount: to.amount, ...fee() },
+        values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: typed(cleared.amount), toAmount: typed(to.amount), ...fee() },
         // The journal marks a stated value and one from the rate table alike, and the latter must not be sent for other amounts.
         ...(isBetweenForeign && { bookedValue: cleared.functionalAmount }),
       };
     }
     case "OPENING_BALANCE": {
-      const cost = first.rateSource === "EXPLICIT_COST" ? { costKind: "EXPLICIT", cost: unsigned(first.functionalAmount) } : { costKind: "ASSUMED_AT_MARKET" };
-      return { type: "OPENING_BALANCE", values: { ...common, accountId: first.accountId, amount: unsigned(first.amount), ...(first.currency !== functional && cost) } };
+      const cost = first.rateSource === "EXPLICIT_COST" ? { costKind: "EXPLICIT", cost: typed(first.functionalAmount) } : { costKind: "ASSUMED_AT_MARKET" };
+      return { type: "OPENING_BALANCE", values: { ...common, accountId: first.accountId, amount: typed(first.amount), ...(first.currency !== functional && cost) } };
     }
     case "ADJUSTMENT":
-      return { type: "ADJUSTMENT", values: { ...common, accountId: first.accountId, amount: unsigned(first.amount), direction: isCredit(first) ? "DECREASE" : "INCREASE" } };
+      return { type: "ADJUSTMENT", values: { ...common, accountId: first.accountId, amount: typed(first.amount), direction: isCredit(first) ? "DECREASE" : "INCREASE" } };
     default:
       return undefined;
   }

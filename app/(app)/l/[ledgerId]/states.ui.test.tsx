@@ -83,35 +83,35 @@ const DATA: ApiHandlers = {
 };
 
 const LOADED: [string, ReactNode][] = [
-  ["Dashboard", <DashboardScreen key="" />],
-  ["Accounts", <AccountsScreen key="" />],
-  ["New operation", <NewOperationScreen key="" />],
-  ["Journal", <JournalScreen key="" />],
-  ["Exchange rates", <RatesScreen key="" />],
-  ["Balance assertions", <AssertionsScreen key="" />],
-  ["Net worth", <NetWorthScreen key="" />],
-  ["Income and expense", <IncomeExpenseScreen key="" />],
-  ["Cash flow", <CashFlowScreen key="" />],
-  ["Statement", <StatementScreen key="" />],
-  ["Net worth bridge", <BridgeScreen key="" />],
-  ["Import and export", <ImportExportScreen key="" />],
+  ["Panel", <DashboardScreen key="" />],
+  ["Cuentas", <AccountsScreen key="" />],
+  ["Nueva operación", <NewOperationScreen key="" />],
+  ["Diario", <JournalScreen key="" />],
+  ["Tipos de cambio", <RatesScreen key="" />],
+  ["Saldos declarados", <AssertionsScreen key="" />],
+  ["Patrimonio neto", <NetWorthScreen key="" />],
+  ["Ingresos y gastos", <IncomeExpenseScreen key="" />],
+  ["Flujo de fondos", <CashFlowScreen key="" />],
+  ["Extracto", <StatementScreen key="" />],
+  ["Variación del patrimonio", <BridgeScreen key="" />],
+  ["Importar y exportar", <ImportExportScreen key="" />],
 ];
 /** These read nothing until they are asked to. */
 const STILL: [string, ReactNode][] = [
-  ["Settings", <SettingsScreen key="" />],
-  ["Audit", <AuditScreen key="" />],
+  ["Configuración", <SettingsScreen key="" />],
+  ["Auditoría", <AuditScreen key="" />],
 ];
 const PAGES = [...LOADED, ...STILL];
 
 const answering = (answer: () => unknown): ApiHandlers => Object.fromEntries(Object.keys(DATA).map((path) => [path, answer]));
-const settled = () => waitFor(() => expect(screen.queryByRole("status", { name: /^Loading/ })).not.toBeInTheDocument());
+const settled = () => waitFor(() => expect(screen.queryByRole("status", { name: /^Cargando/ })).not.toBeInTheDocument());
 const title = () => screen.getByRole("heading", { level: 1, hidden: true });
 
 describe("every page of a ledger", () => {
   it.each(LOADED)("%s: has its title and says what is loading while it loads", async (name, page) => {
     await renderInLedger(page, answering(() => new Promise(() => {})));
     expect(title()).toHaveTextContent(name);
-    expect(screen.getAllByRole("status", { name: /^Loading/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("status", { name: /^Cargando/ }).length).toBeGreaterThan(0);
   });
 
   it.each(LOADED)("%s: keeps its title, says what failed and offers to try again", async (name, page) => {
@@ -121,9 +121,9 @@ describe("every page of a ledger", () => {
         throw new Error("Failed to fetch");
       }),
     );
-    expect((await screen.findAllByRole("alert"))[0]).toHaveTextContent("could not be loaded");
+    expect((await screen.findAllByRole("alert"))[0]).toHaveTextContent("No se pud");
     expect(title()).toHaveTextContent(name);
-    expect(screen.getAllByRole("button", { name: "Try again" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Reintentar" }).length).toBeGreaterThan(0);
   });
 
   it.each(PAGES)("%s: names every control and skips no heading level", async (name, page) => {
@@ -173,14 +173,14 @@ describe("a ledger with nothing in it", () => {
   };
 
   it.each([
-    ["Dashboard", <DashboardScreen key="" />, "Nothing has been recorded yet. This is the way to start."],
-    ["Accounts", <AccountsScreen key="" />, "You have no accounts yet"],
-    ["New operation", <NewOperationScreen key="" />, "There is no account to record in yet"],
-    ["Journal", <JournalScreen key="" />, "Nothing has been recorded yet."],
-    ["Balance assertions", <AssertionsScreen key="" />, "There is no account to declare a balance for yet"],
-    ["Net worth", <NetWorthScreen key="" />, "No account had a balance then."],
-    ["Income and expense", <IncomeExpenseScreen key="" />, "Nothing was earned or spent in this period"],
-    ["Statement", <StatementScreen key="" />, "Choose an account to see its statement"],
+    ["Panel", <DashboardScreen key="" />, "Todavía no se registró nada. Así se empieza."],
+    ["Cuentas", <AccountsScreen key="" />, "Todavía no tiene cuentas"],
+    ["Nueva operación", <NewOperationScreen key="" />, "Todavía no hay una cuenta en la que registrar"],
+    ["Diario", <JournalScreen key="" />, "Todavía no se registró nada."],
+    ["Saldos declarados", <AssertionsScreen key="" />, "Todavía no hay una cuenta para la cual declarar un saldo"],
+    ["Patrimonio neto", <NetWorthScreen key="" />, "Ninguna cuenta tenía saldo entonces."],
+    ["Ingresos y gastos", <IncomeExpenseScreen key="" />, "No hubo ingresos ni gastos en este período"],
+    ["Extracto", <StatementScreen key="" />, "Elija una cuenta para ver su extracto"],
   ])("%s: says so", async (_name, page, text) => {
     await renderInLedger(page, EMPTY);
     expect(await screen.findByText(text)).toBeInTheDocument();

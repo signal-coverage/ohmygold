@@ -23,10 +23,10 @@ beforeEach(() => {
 describe("LedgerSwitcher", () => {
   it("shows the current ledger and lists every ledger, naming the archived ones", async () => {
     renderWithApi(<LedgerSwitcher />, { "ledger.list": () => LEDGERS });
-    const trigger = await screen.findByRole("button", { name: /Ledger/ });
+    const trigger = await screen.findByRole("button", { name: /Libro/ });
     expect(trigger).toHaveTextContent("Personal");
     await userEvent.click(trigger);
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Personal", "Business (archived)"]);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Personal", "Business (archivado)"]);
   });
 
   it("changes the URL segment, keeps the section and marks ledger-scoped data stale", async () => {
@@ -48,8 +48,8 @@ describe("LedgerSwitcher", () => {
         .getAll()
         .find((q) => (q.queryKey[0] as string[]).join(".") === path)?.state.isInvalidated;
     await waitFor(() => expect(isStale("account.list")).toBe(false));
-    await userEvent.click(await screen.findByRole("button", { name: /Ledger/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Business (archived)" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Libro/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Business (archivado)" }));
     expect(nav.push).toHaveBeenCalledExactlyOnceWith(`/l/${LEDGER_B}/journal`);
     expect(isStale("account.list")).toBe(true);
     expect(isStale("ledger.list")).toBe(false);
@@ -58,22 +58,22 @@ describe("LedgerSwitcher", () => {
 
   it("does nothing when the current ledger is chosen again", async () => {
     renderWithApi(<LedgerSwitcher />, { "ledger.list": () => LEDGERS });
-    await userEvent.click(await screen.findByRole("button", { name: /Ledger/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Libro/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Personal" }));
     expect(nav.push).not.toHaveBeenCalled();
   });
 
   it("always offers a new ledger, also when the list is empty or fails", async () => {
     const { unmount } = renderWithApi(<LedgerSwitcher />, { "ledger.list": () => [] });
-    expect(await screen.findByText("No ledgers yet")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New ledger" })).toHaveAttribute("href", "/ledgers/new");
+    expect(await screen.findByText("Todavía no hay libros")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nuevo libro" })).toHaveAttribute("href", "/ledgers/new");
     unmount();
     renderWithApi(<LedgerSwitcher />, {
       "ledger.list": () => {
-        throw apiError("Something went wrong.", { code: "INTERNAL_SERVER_ERROR" });
+        throw apiError("Algo salió mal.", { code: "INTERNAL_SERVER_ERROR" });
       },
     });
-    expect(await screen.findByText("Ledgers could not be loaded")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New ledger" })).toBeInTheDocument();
+    expect(await screen.findByText("No se pudieron cargar los libros")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nuevo libro" })).toBeInTheDocument();
   });
 });

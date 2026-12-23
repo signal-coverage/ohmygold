@@ -1617,13 +1617,6 @@
                   "namespaceId": "public",
                   "plane": "domain"
                 }
-              },
-              "timezone": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
               }
             },
             "relations": {
@@ -1858,9 +1851,6 @@
                 },
                 "status": {
                   "column": "status"
-                },
-                "timezone": {
-                  "column": "timezone"
                 }
               },
               "namespaceId": "public",
@@ -4589,11 +4579,6 @@
                     "namespaceId": "public",
                     "plane": "storage"
                   }
-                },
-                "timezone": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
                 }
               },
               "foreignKeys": [
@@ -5866,7 +5851,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "3b5f0af803236e0b83759621dd2f177601be1839f9c12f9e4716f06318bbf32a"
+    "storageHash": "22fa6a9d4dec1c7936446c849c97d6cbb2ebdebb4f82b6c6852a3ddd08b9264b"
   },
   "execution": {
     "executionHash": "90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d",

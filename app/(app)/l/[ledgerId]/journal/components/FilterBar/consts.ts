@@ -1,6 +1,6 @@
 import type { SelectOption } from "@/components/ui/Select";
 
-export const ALL_ACCOUNTS: SelectOption = { value: "all", label: "All accounts" };
+export const ALL_ACCOUNTS: SelectOption = { value: "all", label: "Todas las cuentas" };
 
-export const NOT_A_DATE = "Enter a date from the year 1900 on. Until then it is not applied.";
-export const BACKWARDS = "This is before the start, so it is not applied.";
+export const NOT_A_DATE = "Ingrese una fecha a partir del año 1900. Hasta entonces no se aplica.";
+export const BACKWARDS = "Es anterior al inicio, así que no se aplica.";

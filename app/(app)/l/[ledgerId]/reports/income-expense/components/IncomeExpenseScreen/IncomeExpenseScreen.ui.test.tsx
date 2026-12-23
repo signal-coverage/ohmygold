@@ -40,21 +40,21 @@ const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((cell) 
 describe("income and expense report", () => {
   it("shows each category by month, then realized FX on its own line below them", async () => {
     const { inputsOf } = await setup();
-    const table = await screen.findByRole("table", { name: "By category" });
+    const table = await screen.findByRole("table", { name: "Por categoría" });
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((row) => within(row).getByRole("rowheader").textContent)).toEqual(["Salary", "Total income", "Food", "Total expense", "Net, before realized FX", "Realized FX"]);
-    expect(cells(rows[0]!)).toEqual(["2,000.00", "0.00", "2,000.00"]);
-    expect(cells(rows[4]!)).toEqual(["+2,000.00", "-150.25", "+1,849.75"]);
-    expect(cells(rows[5]!)).toEqual(["0.00", "-7.50", "-7.50"]);
+    expect(rows.map((row) => within(row).getByRole("rowheader").textContent)).toEqual(["Salary", "Total de ingresos", "Food", "Total de gastos", "Neto, antes de la diferencia de cambio realizada", "Diferencia de cambio realizada"]);
+    expect(cells(rows[0]!)).toEqual(["2.000,00", "0,00", "2.000,00"]);
+    expect(cells(rows[4]!)).toEqual(["+2.000,00", "-150,25", "+1.849,75"]);
+    expect(cells(rows[5]!)).toEqual(["0,00", "-7,50", "-7,50"]);
     expect(inputsOf("report.incomeExpense")).toEqual([{ ledgerId: LEDGER_A, from: "2026-11-01", to: "2026-12-31", displayCurrency: "USD" }]);
   });
 
   it("shows the months with their totals, and the basis", async () => {
     await setup();
-    const months = await screen.findByRole("table", { name: "By month" });
-    expect(cells(within(months).getByRole("row", { name: /Nov 2026/ }))).toEqual(["2,000.00", "0.00", "+2,000.00"]);
-    expect(cells(within(months).getByRole("row", { name: /^Total/ }))).toEqual(["2,000.00", "150.25", "+1,849.75"]);
-    expect(screen.getByText(/In USD\. Each operation is valued at the rate of its own date\. Rates come from "manual"/)).toBeInTheDocument();
+    const months = await screen.findByRole("table", { name: "Por mes" });
+    expect(cells(within(months).getByRole("row", { name: /nov 2026/ }))).toEqual(["2.000,00", "0,00", "+2.000,00"]);
+    expect(cells(within(months).getByRole("row", { name: /^Total/ }))).toEqual(["2.000,00", "150,25", "+1.849,75"]);
+    expect(screen.getByText(/En USD\. Cada operación se valúa al tipo de cambio de su propia fecha\. Los tipos de cambio provienen de "manual"/)).toBeInTheDocument();
   });
 
   it("marks every line and month that leaves something out, and never shows it as zero", async () => {
@@ -63,28 +63,28 @@ describe("income and expense report", () => {
       complete: false,
       unvalued: [{ accountId: FOOD.id, currency: "ARS", at: "2026-12-05T13:00:00.000Z", reason: "RATE_STALE" }],
     });
-    const table = await screen.findByRole("table", { name: "By category" });
+    const table = await screen.findByRole("table", { name: "Por categoría" });
     const food = within(table).getByRole("row", { name: /Food/ });
-    expect(within(food).getByText("Incomplete")).toBeInTheDocument();
-    expect(cells(food)[1]).toBe("Not valued");
-    for (const name of [/Total expense/, /Net, before/]) expect(within(within(table).getByRole("row", { name })).getByText("Incomplete")).toBeInTheDocument();
-    for (const name of [/Salary/, /Total income/, /^Realized FX/]) expect(within(within(table).getByRole("row", { name })).queryByText("Incomplete")).not.toBeInTheDocument();
-    const months = screen.getByRole("table", { name: "By month" });
-    expect(within(within(months).getByRole("row", { name: /Dec 2026/ })).getByText("Incomplete")).toBeInTheDocument();
-    expect(within(within(months).getByRole("row", { name: /Nov 2026/ })).queryByText("Incomplete")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Add ARS/USD rate" })).toBeInTheDocument();
+    expect(within(food).getByText("Incompleto")).toBeInTheDocument();
+    expect(cells(food)[1]).toBe("Sin valuar");
+    for (const name of [/Total de gastos/, /Neto, antes/]) expect(within(within(table).getByRole("row", { name })).getByText("Incompleto")).toBeInTheDocument();
+    for (const name of [/Salary/, /Total de ingresos/, /^Diferencia de cambio realizada/]) expect(within(within(table).getByRole("row", { name })).queryByText("Incompleto")).not.toBeInTheDocument();
+    const months = screen.getByRole("table", { name: "Por mes" });
+    expect(within(within(months).getByRole("row", { name: /dic 2026/ })).getByText("Incompleto")).toBeInTheDocument();
+    expect(within(within(months).getByRole("row", { name: /nov 2026/ })).queryByText("Incompleto")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Agregar tipo de cambio ARS/USD" })).toBeInTheDocument();
   });
 
   it("marks realized FX when that is what could not be valued", async () => {
     await setup({ complete: false, unvalued: [{ accountId: FX_GAIN.id, currency: "ARS", at: "2026-12-05T13:00:00.000Z", reason: "RATE_NOT_FOUND" }] });
-    const table = await screen.findByRole("table", { name: "By category" });
-    expect(within(within(table).getByRole("row", { name: /^Realized FX/ })).getByText("Incomplete")).toBeInTheDocument();
-    expect(within(within(table).getByRole("row", { name: /Total expense/ })).queryByText("Incomplete")).not.toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "Por categoría" });
+    expect(within(within(table).getByRole("row", { name: /^Diferencia de cambio realizada/ })).getByText("Incompleto")).toBeInTheDocument();
+    expect(within(within(table).getByRole("row", { name: /Total de gastos/ })).queryByText("Incompleto")).not.toBeInTheDocument();
   });
 
   it("says when nothing was earned or spent", async () => {
     await setup({ categories: [], realizedFx: { byMonth: {}, total: "0.00" } });
-    expect(await screen.findByText("Nothing was earned or spent in this period")).toBeInTheDocument();
+    expect(await screen.findByText("No hubo ingresos ni gastos en este período")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });

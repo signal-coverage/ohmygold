@@ -1,10 +1,10 @@
 import { d } from "@/server/domain/money/decimal";
 import type { PostedEntry } from "@/server/domain/ledger/types";
-import { toLocalDate } from "@/server/domain/time/local-date";
+import { dateOf } from "@/server/domain/time/local-date";
 import type { ReportAccount } from "@/server/domain/reports/types";
 
 export interface StatementLine {
-  /** Local date of the entry in the ledger timezone. */
+  /** Date of the entry. */
   date: string;
   entryId: string;
   operationId: string;
@@ -34,12 +34,11 @@ export interface StatementInput {
   /** Local dates `YYYY-MM-DD`, inclusive. `from` opens the statement with the balance carried from before it. */
   from?: string;
   to?: string;
-  timezone: string;
 }
 
 /** Every posting on one account in `seq` order with its running balance. Reversal pairs are both listed (R10). */
 export function accountStatement(input: StatementInput): AccountStatement {
-  const dated = input.entries.map((entry) => ({ entry, date: toLocalDate(entry.effectiveAt, input.timezone) }));
+  const dated = input.entries.map((entry) => ({ entry, date: dateOf(entry.effectiveAt) }));
   let native = d("0");
   let functional = d("0");
 

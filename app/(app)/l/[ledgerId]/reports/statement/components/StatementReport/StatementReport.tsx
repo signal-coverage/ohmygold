@@ -14,15 +14,15 @@ export function StatementReport({ accounts }: StatementReportProps) {
   return (
     <ReportPage title={TITLE} description={DESCRIPTION} toolbar={toolbar}>
       {accountName === undefined ? (
-        <Alert tone="info" title="Choose an account to see its statement" />
+        <Alert tone="info" title="Elija una cuenta para ver su extracto" />
       ) : (
-        <QueryState query={statement} loadingLabel="Loading the report" errorTitle="The report could not be loaded">
+        <QueryState query={statement} loadingLabel="Cargando el informe" errorTitle="No se pudo cargar el informe">
           {(data) => (
             <>
-              {data.lines.length === 0 && <p>There were no movements in this period.</p>}
+              {data.lines.length === 0 && <p>No hubo movimientos en este período.</p>}
               <StatementTable statement={data} accountName={accountName} />
               <ReportBasis recorded={toolbar.options.recorded}>
-                {`In the order it was recorded. A plus is a debit: money into an account, or spent in a category. Book values are in ${functionalCurrency}, at the rate each operation was recorded with.`}
+                {`En el orden en que se registró. Un signo más es un débito: dinero que entra en una cuenta o que se gasta en una categoría. Los valores contables están en ${functionalCurrency}, al tipo de cambio con el que se registró cada operación.`}
               </ReportBasis>
             </>
           )}

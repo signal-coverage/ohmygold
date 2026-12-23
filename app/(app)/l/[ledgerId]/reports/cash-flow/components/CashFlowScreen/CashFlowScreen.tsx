@@ -15,13 +15,13 @@ export function CashFlowScreen() {
   const { from = "", to = "", recorded } = toolbar.options;
   const report = trpc.report.cashFlow.useQuery({ ledgerId, from, to, recordedUpTo: dates.recordedUpTo });
   return (
-    <ReportPage title="Cash flow" description="What came into your accounts and what left them, month by month." toolbar={toolbar}>
-      <QueryState query={report} loadingLabel="Loading the report" errorTitle="The report could not be loaded">
+    <ReportPage title="Flujo de fondos" description="Lo que entró en sus cuentas y lo que salió, mes a mes." toolbar={toolbar}>
+      <QueryState query={report} loadingLabel="Cargando el informe" errorTitle="No se pudo cargar el informe">
         {(data) => (
           <>
-            <MonthTable label="Cash flow by month" currency={data.currency} columns={COLUMNS} months={data.months} total={data.total} />
+            <MonthTable label="Flujo de fondos por mes" currency={data.currency} columns={COLUMNS} months={data.months} total={data.total} />
             <ReportBasis recorded={recorded}>
-              {`In ${data.currency}, the currency of the books, at the rate each operation was recorded with. Transfers between your own accounts are not in it; what a conversion gained or lost is.`}
+              {`En ${data.currency}, la moneda de la contabilidad, al tipo de cambio con el que se registró cada operación. No incluye las transferencias entre sus propias cuentas; sí lo que ganó o perdió una conversión.`}
             </ReportBasis>
           </>
         )}

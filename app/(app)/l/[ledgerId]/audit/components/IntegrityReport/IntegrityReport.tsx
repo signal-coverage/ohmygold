@@ -1,43 +1,41 @@
 "use client";
 
 import { Alert } from "@/components/ui/Alert";
-import { countText, formatInstant } from "@/lib/format";
-import { useCurrentLedger } from "@/lib/ledger/currentLedger";
+import { countText, formatTimestamp } from "@/lib/format";
 import { FindingsTable } from "../FindingsTable";
 import { FACTS, HASH, NOTE } from "./styles";
 import type { IntegrityReportProps } from "./types";
 
 /** The result of a check and exactly which history it read. */
 export function IntegrityReport({ report, checkedAt, accounts }: IntegrityReportProps) {
-  const { timezone } = useCurrentLedger().ledger;
   const { findings, checkedEntries, auditHead } = report;
   return (
     <>
       {findings.length === 0 ? (
-        <Alert tone="success" title="No findings">
-          Everything that was checked is as it should be.
+        <Alert tone="success" title="Sin hallazgos">
+          Todo lo verificado está como corresponde.
         </Alert>
       ) : (
         <>
-          <Alert tone="danger" title={findings.length === 1 ? "1 problem was found" : `${countText(findings.length)} problems were found`}>
-            Do not rely on the reports until they are understood.
+          <Alert tone="danger" title={findings.length === 1 ? "Se encontró 1 problema" : `Se encontraron ${countText(findings.length)} problemas`}>
+            No confíe en los informes hasta entenderlos.
           </Alert>
           <FindingsTable findings={findings} accounts={accounts} />
         </>
       )}
       <dl className={FACTS}>
-        <dt>Entries checked</dt>
+        <dt>Asientos verificados</dt>
         <dd>{countText(checkedEntries)}</dd>
-        <dt>End of the audit trail</dt>
-        <dd>{auditHead === undefined ? "Empty" : `Row ${countText(auditHead.seq)}`}</dd>
+        <dt>Fin del registro de auditoría</dt>
+        <dd>{auditHead === undefined ? "Vacío" : `Fila ${countText(auditHead.seq)}`}</dd>
         {auditHead !== undefined && (
           <>
-            <dt>Hash of that row</dt>
+            <dt>Hash de esa fila</dt>
             <dd className={HASH}>{auditHead.hash}</dd>
           </>
         )}
       </dl>
-      <p className={NOTE}>{`Checked ${formatInstant(checkedAt, timezone)}. Later changes are not included. Keep the hash: if it ever differs for the same row, the history was changed.`}</p>
+      <p className={NOTE}>{`Verificado el ${formatTimestamp(checkedAt)}. No incluye cambios posteriores. Guarde el hash: si alguna vez es distinto para la misma fila, el historial fue modificado.`}</p>
     </>
   );
 }

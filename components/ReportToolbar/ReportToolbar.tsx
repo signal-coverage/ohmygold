@@ -14,36 +14,36 @@ export function ReportToolbar(props: ReportToolbarProps) {
   const { values, errors, setField } = form;
   const isDay = config.period === "day";
   return (
-    <Form label="Report options" submitLabel="Update report" onSubmit={form.submit} isSubmitting={form.isSubmitting} error={form.formError}>
+    <Form label="Opciones del informe" submitLabel="Actualizar informe" onSubmit={form.submit} isSubmitting={form.isSubmitting} error={form.formError}>
       <div className={FIELDS}>
         {config.accounts && (
-          <Select label="Account" options={config.accounts} value={values.account} onChange={(account) => setField("account", account)} errorMessage={errors.account} isRequired />
+          <Select label="Cuenta" options={config.accounts} value={values.account} onChange={(account) => setField("account", account)} errorMessage={errors.account} isRequired />
         )}
         {!isDay && (
           <TextField
-            label="From"
+            label="Desde"
             type="date"
             max={context.today}
             value={values.from}
             onChange={(from) => setField("from", from)}
-            description={config.period === "openRange" ? "Leave it empty to start at the beginning." : undefined}
+            description={config.period === "openRange" ? "Déjelo vacío para empezar desde el principio." : undefined}
             errorMessage={errors.from}
             isRequired={config.period === "range"}
           />
         )}
         <TextField
-          label={isDay ? "As of" : "To"}
+          label={isDay ? "A la fecha" : "Hasta"}
           type="date"
           max={isDay ? context.today : undefined}
           value={values.to}
           onChange={(to) => setField("to", to)}
-          description={isDay ? "The end of that day. Leave it empty for now." : undefined}
+          description={isDay ? "El final de ese día. Déjelo vacío para ahora." : undefined}
           errorMessage={errors.to}
           isRequired={!isDay}
         />
         {config.hasCurrency && (
           <Select
-            label="Currency"
+            label="Moneda"
             options={context.currencies.map(({ code }) => ({ value: code, label: code }))}
             value={values.currency}
             onChange={(currency) => setField("currency", currency)}
@@ -52,12 +52,12 @@ export function ReportToolbar(props: ReportToolbarProps) {
           />
         )}
         <TextField
-          label="As recorded on"
+          label="Según lo registrado al"
           type="date"
           max={context.today}
           value={values.recorded}
           onChange={(recorded) => setField("recorded", recorded)}
-          description="Optional. Leaves out what was recorded after that day."
+          description="Opcional. Deja fuera lo registrado después de ese día."
           errorMessage={errors.recorded}
         />
       </div>

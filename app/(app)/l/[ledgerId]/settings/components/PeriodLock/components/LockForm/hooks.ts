@@ -17,7 +17,7 @@ export function useLockForm(props: LockFormProps) {
     resetOnSuccess: true,
     onSubmit: async ({ date }) => {
       await lock.mutateAsync({ ledgerId, date });
-      toast.success(`Locked through ${formatLocalDate(date)}.`);
+      toast.success(`Bloqueado hasta el ${formatLocalDate(date)}.`);
     },
   });
   return { form, readOnlyReason };

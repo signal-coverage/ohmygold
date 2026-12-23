@@ -12,19 +12,19 @@ export function AdjustmentFields({ form, book }: OperationFieldsProps) {
   const { values, errors, setField } = form;
   return (
     <>
-      <AccountPicker form={form} book={book} field="accountId" label="Account" offered={mainAccounts("ADJUSTMENT", book)} />
+      <AccountPicker form={form} book={book} field="accountId" label="Cuenta" offered={mainAccounts("ADJUSTMENT", book)} />
       <Select
-        label="The balance should go"
+        label="El saldo debe"
         options={DIRECTION_OPTIONS}
         value={values.direction}
         onChange={(direction) => setField("direction", direction)}
         errorMessage={errors.direction}
         isRequired
       />
-      <AmountPicker form={form} field="amount" label="Amount" currency={currencyOf(values.accountId, book)} description="The difference, not the new balance." />
+      <AmountPicker form={form} field="amount" label="Importe" currency={currencyOf(values.accountId, book)} description="La diferencia, no el saldo nuevo." />
       <TextField
-        label="Reason"
-        description="Reports show adjustments as an unreconciled difference."
+        label="Motivo"
+        description="Los informes muestran los ajustes como una diferencia sin conciliar."
         value={values.reason}
         onChange={(reason) => setField("reason", reason)}
         errorMessage={errors.reason}

@@ -14,19 +14,19 @@ export function RatesScreen() {
   return (
     <div className={SCREEN}>
       <PageHeader
-        title="Exchange rates"
-        description="What each currency was worth, and since when. A wrong rate is corrected by a new one, and both stay."
+        title="Tipos de cambio"
+        description="Cuánto valía cada moneda y desde cuándo. Un tipo de cambio erróneo se corrige con uno nuevo, y ambos quedan."
         actions={
           <Button onPress={() => open({})} disabledReason={readOnlyReason}>
-            Add rate
+            Agregar tipo de cambio
           </Button>
         }
       />
-      <QueryState query={rates} loadingLabel="Loading rates" errorTitle="The rates could not be loaded">
+      <QueryState query={rates} loadingLabel="Cargando tipos de cambio" errorTitle="No se pudieron cargar los tipos de cambio">
         {(list) => (
           <>
             <RateTable rates={list} onCorrect={(target) => open({ target })} />
-            <Modal title={start?.target === undefined ? "Add rate" : "Correct rate"} isOpen={start !== undefined} onClose={close}>
+            <Modal title={start?.target === undefined ? "Agregar tipo de cambio" : "Corregir tipo de cambio"} isOpen={start !== undefined} onClose={close}>
               {start !== undefined && <RateForm rates={list} start={start} onDone={close} />}
             </Modal>
           </>

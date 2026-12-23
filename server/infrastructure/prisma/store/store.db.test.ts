@@ -152,7 +152,7 @@ describe("prisma store, part 2", () => {
 
   it("stamps recordedAt from the database clock and the audit instant from the injected one", async () => {
     const instant = new Date("2031-05-06T07:08:09.123Z");
-    const unitOfWork = createUnitOfWork(db, { assumeRole: "ohmygold_app", clock: { now: () => instant } });
+    const unitOfWork = createUnitOfWork(db, { assumeRole: "ohmygold_app", clock: { now: () => instant, wallNow: () => instant } });
     const { ledgerId } = await seedLedgerVia(unitOfWork, actor);
     const operation = newOperation();
     const startedAt = Date.now();

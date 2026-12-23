@@ -12,10 +12,10 @@ const REPLACED = "LEDGER_REPLACED";
 const schema = z
   .object({
     ledgerId: z.uuid(),
-    replace: z.object({ ledgerId: z.uuid(), expectedLastSeq: z.string().regex(/^\d{1,15}$/, "must be the lastSeq the preview returned") }),
-    confirm: z.literal(true, "replacing a ledger must be confirmed"),
+    replace: z.object({ ledgerId: z.uuid(), expectedLastSeq: z.string().regex(/^\d{1,15}$/, "debe ser el lastSeq que devolvió la revisión") }),
+    confirm: z.literal(true, "hay que confirmar el reemplazo del libro"),
   })
-  .refine((i) => i.ledgerId !== i.replace.ledgerId, { message: "a ledger cannot replace itself", path: ["replace", "ledgerId"] });
+  .refine((i) => i.ledgerId !== i.replace.ledgerId, { message: "un libro no se puede reemplazar a sí mismo", path: ["replace", "ledgerId"] });
 
 export interface ImportAndReplaceInput {
   actor: Actor;
@@ -79,7 +79,7 @@ export async function importAndReplace(deps: UseCaseDeps, input: ImportAndReplac
 
 /** An archived ledger is either the work of an earlier attempt of this same call (`REPLACED`) or of somebody else. */
 async function stateOf(tx: LedgerTx, old: { ledgerId: string; actor: Actor }, newLedgerId: string): Promise<"REPLACED" | "ARCHIVED" | { lastSeq: number }> {
-  await requireOwner(tx, old.actor, "replace a ledger");
+  await requireOwner(tx, old.actor, "reemplazar un libro");
   const ledger = await tx.ledgers.get();
   if (!ledger) throw new NotAMemberError(old.actor.userId, old.ledgerId);
   if (ledger.status !== "ARCHIVED") return { lastSeq: ledger.lastSeq };

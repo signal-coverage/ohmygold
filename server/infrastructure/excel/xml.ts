@@ -16,7 +16,7 @@ export interface Tag {
 export class TagBudget {
   private left = MAX_TAGS;
   spend(): void {
-    if (this.left-- === 0) refuse("the file is too large: it has too many cells");
+    if (this.left-- === 0) refuse("el archivo es demasiado grande: tiene demasiadas celdas");
   }
 }
 

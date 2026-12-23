@@ -17,22 +17,22 @@ export function FileStep({ draft, onCheck }: FileStepProps) {
   const { blockedReason, canReplace, replaceNote } = importAccess(current);
   const { values, errors, setField, submit, isSubmitting, formError } = useForm({ schema: uploadSchema(canReplace), initial: draft, onSubmit: onCheck });
   return (
-    <Form label="Import a workbook" submitLabel="Check the file" onSubmit={submit} isSubmitting={isSubmitting} readOnlyReason={blockedReason} error={formError}>
+    <Form label="Importar un archivo de Excel" submitLabel="Revisar el archivo" onSubmit={submit} isSubmitting={isSubmitting} readOnlyReason={blockedReason} error={formError}>
       {blockedReason !== undefined && <p className={NOTE}>{blockedReason}</p>}
       <FileField
-        label="Workbook"
+        label="Archivo de Excel"
         accept={WORKBOOK_EXTENSION}
         value={values.file}
         onChange={(file) => setField("file", file)}
-        description={`An export or a filled-in template, at most ${MAX_UPLOAD_BYTES / 1024 / 1024} MiB and ${countText(MAX_UPLOAD_OPERATIONS)} operations.`}
+        description={`Una exportación o una plantilla completada, de hasta ${MAX_UPLOAD_BYTES / 1024 / 1024} MiB y ${countText(MAX_UPLOAD_OPERATIONS)} operaciones.`}
         errorMessage={errors.file}
         isRequired
       />
-      <TextField label="Name of the new ledger" value={values.name} onChange={(name) => setField("name", name)} errorMessage={errors.name} isRequired />
+      <TextField label="Nombre del libro nuevo" value={values.name} onChange={(name) => setField("name", name)} errorMessage={errors.name} isRequired />
       {canReplace && (
         <Checkbox
-          label={`Replace ${current.ledger.name}`}
-          description="Archives it once the new ledger is complete. You confirm this after seeing the report."
+          label={`Reemplazar ${current.ledger.name}`}
+          description="Lo archiva cuando el libro nuevo está completo. Usted lo confirma después de ver el informe."
           isSelected={values.isReplacing}
           onChange={(isReplacing) => setField("isReplacing", isReplacing)}
         />

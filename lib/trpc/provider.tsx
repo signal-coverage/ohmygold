@@ -4,7 +4,9 @@ import { useAuth } from "@clerk/nextjs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink } from "@trpc/client";
 import { useState, type ReactNode } from "react";
+import { wallClock } from "@/lib/format";
 import { trpc } from "@/lib/trpc/client";
+import { WALL_CLOCK_HEADER } from "@/server/api/wall-clock";
 
 const newQueryClient = () => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } });
 
@@ -23,7 +25,7 @@ function useUserCache() {
 
 export function TRPCProvider({ children }: { children: ReactNode }) {
   const { id, queryClient } = useUserCache();
-  const [client] = useState(() => trpc.createClient({ links: [httpBatchLink({ url: "/api/trpc" })] }));
+  const [client] = useState(() => trpc.createClient({ links: [httpBatchLink({ url: "/api/trpc", headers: () => ({ [WALL_CLOCK_HEADER]: wallClock() }) })] }));
   // The key starts the pages over: a mounted query holds on to its old client, and a hidden route to its data and drafts.
   return (
     <trpc.Provider key={id} client={client} queryClient={queryClient}>

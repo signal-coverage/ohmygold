@@ -3,7 +3,6 @@ import { cashFlow, incomeExpense } from "@/server/domain/reports/flows";
 import { ARS, DAY, USDC, acct, entry, rate } from "@/server/domain/reports/fixtures";
 
 const POLICY = { source: "MANUAL", maxAgeMs: 7 * DAY };
-const TZ = "America/Argentina/Buenos_Aires";
 
 const accounts = [
   acct("bank", "ASSET", { currency: "ARS" }),
@@ -18,7 +17,7 @@ const accounts = [
 
 const salary = entry({ id: "e1", seq: 1, at: "2026-02-10T15:00:00Z", lines: [["bank", "ARS", "1000", "1000"], ["salary", "ARS", "-1000", "-1000"]] });
 const lunch = entry({ id: "e2", seq: 2, at: "2026-03-05T15:00:00Z", lines: [["food", "ARS", "300", "300"], ["bank", "ARS", "-300", "-300"]] });
-const base = { accounts, timezone: TZ, from: "2026-02-01", to: "2026-03-31", display: ARS, functional: ARS, rates: [], policy: POLICY };
+const base = { accounts, from: "2026-02-01", to: "2026-03-31", display: ARS, functional: ARS, rates: [], policy: POLICY };
 
 describe("incomeExpense", () => {
   it("buckets income and expense by local month with positive magnitudes", () => {
@@ -59,8 +58,8 @@ describe("incomeExpense", () => {
     expect(report.totals.net).toBe("0.00");
   });
 
-  it("buckets by the ledger timezone, not UTC", () => {
-    const lateNight = entry({ id: "e7", seq: 7, at: "2026-03-01T01:00:00Z", lines: [["food", "ARS", "10", "10"], ["bank", "ARS", "-10", "-10"]] });
+  it("buckets an entry typed at 22:00 on the last day of a month in that month", () => {
+    const lateNight = entry({ id: "e7", seq: 7, at: "2026-02-28T22:00:00Z", lines: [["food", "ARS", "10", "10"], ["bank", "ARS", "-10", "-10"]] });
     const report = incomeExpense({ ...base, entries: [lateNight] });
     expect(report.categories[0]?.byMonth).toEqual({ "2026-02": "10.00" });
   });
@@ -86,7 +85,7 @@ describe("incomeExpense", () => {
 
 describe("cashFlow", () => {
   it("reports inflow, outflow and net of cash accounts per month in the functional currency", () => {
-    const report = cashFlow({ accounts, entries: [salary, lunch], timezone: TZ, from: "2026-02-01", to: "2026-03-31", functional: ARS });
+    const report = cashFlow({ accounts, entries: [salary, lunch], from: "2026-02-01", to: "2026-03-31", functional: ARS });
     expect(report.currency).toBe("ARS");
     expect(report.months).toEqual([
       { month: "2026-02", inflow: "1000.00", outflow: "0.00", net: "1000.00" },
@@ -97,19 +96,19 @@ describe("cashFlow", () => {
 
   it("takes a reversed expense back out of the outflow instead of adding an inflow", () => {
     const reversal = entry({ id: "e3", seq: 3, at: "2026-03-06T15:00:00Z", kind: "REVERSAL", reverses: "e2", lines: [["food", "ARS", "-300", "-300"], ["bank", "ARS", "300", "300"]] });
-    const report = cashFlow({ accounts, entries: [lunch, reversal], timezone: TZ, from: "2026-03-01", to: "2026-03-31", functional: ARS });
+    const report = cashFlow({ accounts, entries: [lunch, reversal], from: "2026-03-01", to: "2026-03-31", functional: ARS });
     expect(report.total).toEqual({ inflow: "0.00", outflow: "0.00", net: "0.00" });
   });
 
   it("takes a reversed income back out of the inflow", () => {
     const reversal = entry({ id: "e3", seq: 3, at: "2026-02-11T15:00:00Z", kind: "REVERSAL", reverses: "e1", lines: [["salary", "ARS", "1000", "1000"], ["bank", "ARS", "-1000", "-1000"]] });
-    const report = cashFlow({ accounts, entries: [salary, reversal], timezone: TZ, from: "2026-02-01", to: "2026-02-28", functional: ARS });
+    const report = cashFlow({ accounts, entries: [salary, reversal], from: "2026-02-01", to: "2026-02-28", functional: ARS });
     expect(report.total).toEqual({ inflow: "0.00", outflow: "0.00", net: "0.00" });
   });
 
   it("does not count a transfer between own accounts", () => {
     const transfer = entry({ id: "e6", seq: 6, at: "2026-03-09T15:00:00Z", lines: [["bank2", "ARS", "50", "50"], ["bank", "ARS", "-50", "-50"]] });
-    const report = cashFlow({ accounts, entries: [transfer], timezone: TZ, from: "2026-03-01", to: "2026-03-31", functional: ARS });
+    const report = cashFlow({ accounts, entries: [transfer], from: "2026-03-01", to: "2026-03-31", functional: ARS });
     expect(report.total).toEqual({ inflow: "0.00", outflow: "0.00", net: "0.00" });
   });
 });

@@ -14,12 +14,12 @@ type Report = RouterOutputs["audit"]["integrityCheck"];
 const HASH = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const CLEAN: Report = { findings: [], checkedEntries: 1234, auditHead: { seq: 1300, hash: HASH } };
 const setup = (check: () => Report, ledger = {}) => renderInLedger(<AuditScreen />, { "account.list": () => ACCOUNTS, "audit.integrityCheck": check }, ledger);
-const run = () => userEvent.click(screen.getByRole("button", { name: "Check the books now" }));
+const run = () => userEvent.click(screen.getByRole("button", { name: "Verificar la contabilidad ahora" }));
 
 describe("the integrity check", () => {
   it("runs only when asked to", async () => {
     const { inputsOf } = await setup(() => CLEAN);
-    expect(screen.getByText("The books have not been checked yet.")).toBeInTheDocument();
+    expect(screen.getByText("La contabilidad todavía no se verificó.")).toBeInTheDocument();
     expect(inputsOf("audit.integrityCheck")).toEqual([]);
     await run();
     await waitFor(() => expect(inputsOf("audit.integrityCheck")).toEqual([{ ledgerId: LEDGER_A }]));
@@ -32,11 +32,11 @@ describe("the integrity check", () => {
   ])("says clearly that nothing was found, and exactly which history was read, for %s", async (_who, ledger) => {
     await setup(() => CLEAN, ledger);
     await run();
-    expect(await screen.findByText("No findings")).toBeInTheDocument();
-    expect(screen.getByText("1,234")).toBeInTheDocument();
+    expect(await screen.findByText("Sin hallazgos")).toBeInTheDocument();
+    expect(screen.getByText("1.234")).toBeInTheDocument();
     expect(screen.getByText(HASH)).toBeInTheDocument();
-    expect(screen.getByText("Row 1,300")).toBeInTheDocument();
-    expect(screen.getByText(/Checked Dec 23, 2026, 12:00/)).toBeInTheDocument();
+    expect(screen.getByText("Fila 1.300")).toBeInTheDocument();
+    expect(screen.getByText(/Verificado el 23 dic 2026, 12:00/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
@@ -44,22 +44,22 @@ describe("the integrity check", () => {
     await setup(() => ({
       ...CLEAN,
       findings: [
-        { code: "ASSERTION_MISMATCH", accountId: BANK_ARS.id, message: "Declared 1000 but derived 988.5 as of 2026-12-01T13:00:00.000Z" },
+        { code: "ASSERTION_MISMATCH", accountId: BANK_ARS.id, message: "Se declaró 1000 y la contabilidad da 988.5 al 2026-12-01T13:00:00.000Z" },
         { code: "RATE_MISMATCH", accountId: CASH_ARS.id, entryId: uuid(9), message: "Posting x: functional 1 differs from 2" },
         { code: "AUDIT_CHAIN_BROKEN", message: "The audit hash chain does not verify" },
       ],
     }));
     await run();
-    expect(await screen.findByRole("alert")).toHaveTextContent("3 problems were found");
-    const rows = within(screen.getByRole("table", { name: "Findings" })).getAllByRole("row").slice(1);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Se encontraron 3 problemas");
+    const rows = within(screen.getByRole("table", { name: "Hallazgos" })).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent("Declared balance does not match");
+    expect(rows[0]).toHaveTextContent("El saldo declarado no coincide");
     expect(rows[0]).toHaveTextContent("ASSERTION_MISMATCH");
     expect(rows[0]).toHaveTextContent("Bank (ARS)");
-    expect(rows[0]).toHaveTextContent("You declared 1,000.00 ARS on Dec 1, 2026, 10:00, but the books say 988.50 ARS.");
+    expect(rows[0]).toHaveTextContent("Usted declaró 1.000,00 ARS el 1 dic 2026, 13:00, pero la contabilidad indica 988,50 ARS.");
     expect(rows[1]).toHaveTextContent(uuid(9));
-    expect(rows[2]).toHaveTextContent("The audit trail does not verify");
-    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
+    expect(rows[2]).toHaveTextContent("El registro de auditoría no se verifica");
+    expect(screen.queryByText("Sin hallazgos")).not.toBeInTheDocument();
   });
 
   it("does not leave an old clean result standing when a new check fails", async () => {
@@ -69,15 +69,15 @@ describe("the integrity check", () => {
       return CLEAN;
     });
     await run();
-    await screen.findByText("No findings");
+    await screen.findByText("Sin hallazgos");
     await run();
-    expect(await screen.findByText("The books could not be checked")).toBeInTheDocument();
-    expect(screen.queryByText("No findings")).not.toBeInTheDocument();
+    expect(await screen.findByText("No se pudo verificar la contabilidad")).toBeInTheDocument();
+    expect(screen.queryByText("Sin hallazgos")).not.toBeInTheDocument();
   });
 
   it("says when the ledger has no audit trail yet", async () => {
     await setup(() => ({ findings: [], checkedEntries: 0 }));
     await run();
-    expect(await screen.findByText("Empty")).toBeInTheDocument();
+    expect(await screen.findByText("Vacío")).toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@ import { reversalPayload, reverseInTx } from "@/server/application/use-cases/rev
 const schema = z.object({
   operationId: z.uuid(),
   idempotencyKey: z.string().min(1).max(200),
-  reason: z.string().trim().min(1, "a reversal needs a reason").max(500),
+  reason: z.string().trim().min(1, "una anulación necesita un motivo").max(500),
 });
 
 export interface ReverseOperationInput {
@@ -17,7 +17,7 @@ export interface ReverseOperationInput {
   operationId: string;
   idempotencyKey: string;
   reason: string;
-  /** Explicit backdating; it must fall in an open period. Defaults to now (today in the ledger timezone). */
+  /** Explicit backdating; it must fall in an open period. Defaults to now on the caller's wall clock. */
   effectiveAt?: Date;
 }
 

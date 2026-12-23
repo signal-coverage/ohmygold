@@ -1,8 +1,13 @@
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { ImportExportScreen } from "./components/ImportExportScreen";
 
-export const metadata: Metadata = { title: "Import and export" };
+// The ledger boundary renders this page only once the ledger has loaded, so Next cannot validate it as instant.
+export const instant = false;
 
-export default function ImportExportPage() {
+export const metadata: Metadata = { title: "Importar y exportar" };
+
+export default async function ImportExportPage() {
+  await auth.protect();
   return <ImportExportScreen />;
 }

@@ -12,8 +12,8 @@ export function useCorrection({ item, accounts, onDone }: CorrectFormProps) {
   const { ledgerId, ledger } = useCurrentLedger();
   const toast = useToast();
   const original = useMemo(
-    () => originalValues(item, accounts, { functional: ledger.functionalCurrency, timezone: ledger.timezone }),
-    [item, accounts, ledger.functionalCurrency, ledger.timezone],
+    () => originalValues(item, accounts, { functional: ledger.functionalCurrency }),
+    [item, accounts, ledger.functionalCurrency],
   );
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string>();
@@ -29,7 +29,7 @@ export function useCorrection({ item, accounts, onDone }: CorrectFormProps) {
       setReasonError(undefined);
     },
     hasReason() {
-      setReasonError(reason.trim() === "" ? "Say what was wrong." : undefined);
+      setReasonError(reason.trim() === "" ? "Indique qué estaba mal." : undefined);
       return reason.trim() !== "";
     },
     redateIfLocked,
@@ -37,7 +37,7 @@ export function useCorrection({ item, accounts, onDone }: CorrectFormProps) {
     firstOpenDay: ledger.lockedThrough === undefined ? undefined : formatLocalDate(addDays(ledger.lockedThrough, 1)),
     async save(replacement: OperationCommand) {
       await correct.mutateAsync({ ledgerId, operationId: item.operationId, reason: reason.trim(), replacement, redateIfLocked });
-      toast.success(`${item.description} was corrected.`);
+      toast.success(`Se corrigió ${item.description}.`);
       onDone();
     },
   };

@@ -14,26 +14,26 @@ export function AccountForm({ accounts, onDone }: AccountFormProps) {
   const { values, errors, setField } = form;
   return (
     <Form
-      label="New account"
-      submitLabel="Create account"
+      label="Nueva cuenta"
+      submitLabel="Crear cuenta"
       onSubmit={form.submit}
       isSubmitting={form.isSubmitting}
       readOnlyReason={readOnlyReason}
       error={form.formError}
       actions={
         <Button variant="ghost" onPress={onDone}>
-          Cancel
+          Cancelar
         </Button>
       }
     >
-      <Select label="Kind" options={KIND_OPTIONS} value={values.kind} onChange={changeKind} errorMessage={errors.kind} isRequired />
-      <TextField label="Name" value={values.name} onChange={(name) => setField("name", name)} errorMessage={errors.name} isRequired />
+      <Select label="Clase" options={KIND_OPTIONS} value={values.kind} onChange={changeKind} errorMessage={errors.kind} isRequired />
+      <TextField label="Nombre" value={values.name} onChange={(name) => setField("name", name)} errorMessage={errors.name} isRequired />
       {holdsMoney(values.kind) && (
         <>
-          <Select label="Type" options={SUBTYPE_OPTIONS} value={values.subtype} onChange={(subtype) => setField("subtype", subtype)} errorMessage={errors.subtype} isRequired />
+          <Select label="Tipo" options={SUBTYPE_OPTIONS} value={values.subtype} onChange={(subtype) => setField("subtype", subtype)} errorMessage={errors.subtype} isRequired />
           <Select
-            label="Currency"
-            description="An account holds one currency, for good."
+            label="Moneda"
+            description="Una cuenta tiene una sola moneda, para siempre."
             options={currencies}
             value={values.currency}
             onChange={(currency) => setField("currency", currency)}
@@ -43,16 +43,16 @@ export function AccountForm({ accounts, onDone }: AccountFormProps) {
         </>
       )}
       <Select
-        label="Inside"
+        label="Dentro de"
         options={[NO_PARENT, ...parentOptions(accounts, values.kind)]}
         value={values.parentId}
         onChange={(parentId) => setField("parentId", parentId)}
         errorMessage={errors.parentId}
       />
       <TextField
-        label="Open since"
+        label="Abierta desde"
         type="date"
-        description="Nothing can be recorded in it before this day."
+        description="No se puede registrar nada en ella antes de este día."
         value={values.openedAt}
         onChange={(openedAt) => setField("openedAt", openedAt)}
         errorMessage={errors.openedAt}

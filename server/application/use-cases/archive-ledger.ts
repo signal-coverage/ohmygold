@@ -9,7 +9,7 @@ import { requireOwner } from "@/server/application/use-cases/guards";
  */
 export async function archiveLedger(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor }): Promise<void> {
   await deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
-    await requireOwner(tx, input.actor, "archive a ledger");
+    await requireOwner(tx, input.actor, "archivar un libro");
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
     if (ledger.status === "ARCHIVED") return;

@@ -12,12 +12,12 @@ export function OpeningBalanceFields({ form, book }: OperationFieldsProps) {
   const currency = currencyOf(values.accountId, book);
   return (
     <>
-      <AccountPicker form={form} book={book} field="accountId" label="Account" offered={mainAccounts("OPENING_BALANCE", book)} />
-      <AmountPicker form={form} field="amount" label="Amount" currency={currency} description="For a debt, the amount you owe." />
+      <AccountPicker form={form} book={book} field="accountId" label="Cuenta" offered={mainAccounts("OPENING_BALANCE", book)} />
+      <AmountPicker form={form} field="amount" label="Importe" currency={currency} description="En una deuda, el importe que usted debe." />
       {isForeign(currency, book) && (
         <Select
-          label={`Cost in ${book.functional.code}`}
-          description="Decides the gain or loss when this money is spent or converted."
+          label={`Costo en ${book.functional.code}`}
+          description="Define la ganancia o pérdida cuando este dinero se gaste o se convierta."
           options={COST_OPTIONS}
           value={values.costKind}
           onChange={(kind) => setField("costKind", kind)}
@@ -26,7 +26,7 @@ export function OpeningBalanceFields({ form, book }: OperationFieldsProps) {
         />
       )}
       {isForeign(currency, book) && values.costKind === "EXPLICIT" && (
-        <AmountPicker form={form} field="cost" label="What it cost" currency={book.functional} description="For the whole amount, not per unit." />
+        <AmountPicker form={form} field="cost" label="Cuánto costó" currency={book.functional} description="Por el importe total, no por unidad." />
       )}
     </>
   );

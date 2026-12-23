@@ -1,12 +1,12 @@
 import type { AccountRow, WorkbookData } from "@/server/application/workbook/model";
-import { SHEETS, type SheetName } from "@/server/application/workbook/schema";
+import { META_LABELS, SHEETS, subtypeLabel, systemLabel, valueLabel, type MetaField, type SheetName } from "@/server/application/workbook/schema";
 
 /** Sheets with content of their own. `Tags` has no table behind it yet and `Instructions` is fixed text. */
 export type DataSheet = Exclude<SheetName, "Tags" | "Instructions">;
 
 type Cells = Record<string, string | undefined>;
 
-/** The data rows of every sheet as text, each aligned with the sheet's `columns`; a blank cell is an empty string. */
+/** The data rows of every sheet as the file shows them, each aligned with the sheet's `columns`; a blank cell is an empty string. */
 export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
   const { meta } = data;
   const table = (sheet: DataSheet, rows: readonly Cells[]): string[][] => rows.map((cells) => SHEETS[sheet].columns.map((column) => cells[column] ?? ""));
@@ -14,26 +14,25 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
     Key: a.key,
     Parent: a.parent,
     Name: a.name,
-    Kind: a.kind,
-    Subtype: a.subtype,
+    Kind: valueLabel(a.kind),
+    Subtype: subtypeLabel(a.subtype),
     Currency: a.currency,
     OpenedAt: a.openedAt,
-    Status: a.status,
-    System: a.systemKey,
+    Status: valueLabel(a.status),
+    System: a.systemKey === undefined ? undefined : systemLabel(a.systemKey),
   });
-  const fields: [string, string | undefined][] = [
+  const fields: [MetaField, string][] = [
     ["SchemaVersion", String(meta.schemaVersion)],
     ["ExportCode", meta.exportCode],
     ["FunctionalCurrency", meta.functionalCurrency],
-    ["Timezone", meta.timezone],
     ["RuleVersion", String(meta.ruleVersion)],
     ["ExportedAt", meta.exportedAt],
-    ...(meta.auditHead ? ([["AuditHeadSeq", String(meta.auditHead.seq)], ["AuditHeadHash", meta.auditHead.hash]] as [string, string][]) : []),
+    ...(meta.auditHead ? ([["AuditHeadSeq", String(meta.auditHead.seq)], ["AuditHeadHash", meta.auditHead.hash]] as [MetaField, string][]) : []),
   ];
 
   return {
-    Meta: table("Meta", fields.map(([Field, Value]) => ({ Field, Value }))),
-    Currencies: table("Currencies", data.currencies.map((c) => ({ Code: c.code, Kind: c.kind, Scale: String(c.scale) }))),
+    Meta: table("Meta", fields.map(([field, Value]) => ({ Field: META_LABELS[field], Value }))),
+    Currencies: table("Currencies", data.currencies.map((c) => ({ Code: c.code, Kind: valueLabel(c.kind), Scale: String(c.scale) }))),
     Accounts: table("Accounts", data.accounts.map(account)),
     Categories: table("Categories", data.categories.map(account)),
     Rates: table(
@@ -45,7 +44,7 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
         Rate: r.rate,
         EffectiveAt: r.effectiveAt,
         Source: r.source,
-        SourceType: r.sourceType,
+        SourceType: valueLabel(r.sourceType),
         Supersedes: r.supersedes,
       })),
     ),
@@ -53,7 +52,7 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
       "Operations",
       data.operations.map((o) => ({
         Key: o.key,
-        Type: o.type,
+        Type: valueLabel(o.type),
         EffectiveAt: o.effectiveAt,
         Description: o.description,
         ExternalRef: o.externalRef,

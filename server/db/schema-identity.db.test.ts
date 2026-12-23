@@ -20,7 +20,7 @@ async function systemCurrencyId(code: string): Promise<string> {
 async function insertLedger(functionalCurrencyId: string): Promise<string> {
   const id = newId();
   await db.query(
-    `INSERT INTO ledger (id, name, "functionalCurrencyId", timezone, "createdBy") VALUES ($1, 'Test', $2, 'America/Argentina/Buenos_Aires', 'test')`,
+    `INSERT INTO ledger (id, name, "functionalCurrencyId", "createdBy") VALUES ($1, 'Test', $2, 'test')`,
     [id, functionalCurrencyId],
   );
   return id;
@@ -148,7 +148,7 @@ describe("identity, catalog and chart of accounts", () => {
       SQLSTATE.checkViolation,
     );
     await expectSqlError(
-      db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", timezone, status, "createdBy") VALUES ($1, 'x', $2, 'UTC', 'DELETED', 'test')`, [newId(), usd]),
+      db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", status, "createdBy") VALUES ($1, 'x', $2, 'DELETED', 'test')`, [newId(), usd]),
       SQLSTATE.checkViolation,
     );
   });

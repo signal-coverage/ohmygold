@@ -3,13 +3,13 @@ import { ownerOnlyReason, toCurrentLedger } from "@/lib/ledger/access";
 import { overview } from "@/lib/testing/ledgers";
 
 describe("ownerOnlyReason", () => {
-  const reason = (over: Parameters<typeof overview>[0]) => ownerOnlyReason(toCurrentLedger(overview(over)), "archive a ledger");
+  const reason = (over: Parameters<typeof overview>[0]) => ownerOnlyReason(toCurrentLedger(overview(over)), "archivar un libro");
 
   it("lets only the owner of an active ledger through, and says why to the rest", () => {
     expect(reason({ role: "OWNER" })).toBeUndefined();
-    expect(reason({ role: "EDITOR" })).toBe("Only an owner can archive a ledger.");
-    expect(reason({ role: "VIEWER" })).toMatch(/viewer/i);
-    expect(reason({ role: "OWNER", ledger: { status: "ARCHIVED" } })).toMatch(/archived/i);
+    expect(reason({ role: "EDITOR" })).toBe("Solo un propietario puede archivar un libro.");
+    expect(reason({ role: "VIEWER" })).toMatch(/lector/i);
+    expect(reason({ role: "OWNER", ledger: { status: "ARCHIVED" } })).toMatch(/archivado/i);
   });
 });
 
@@ -23,12 +23,12 @@ describe("toCurrentLedger", () => {
   it("never lets a VIEWER write, and says why", () => {
     const current = toCurrentLedger(overview({ role: "VIEWER" }));
     expect(current.canWrite).toBe(false);
-    expect(current.readOnlyReason).toMatch(/viewer/i);
+    expect(current.readOnlyReason).toMatch(/lector/i);
   });
 
   it("makes an archived ledger read-only even for its owner, and says why", () => {
     const current = toCurrentLedger(overview({ role: "OWNER", ledger: { status: "ARCHIVED" } }));
     expect(current).toMatchObject({ isArchived: true, canWrite: false });
-    expect(current.readOnlyReason).toMatch(/archived/i);
+    expect(current.readOnlyReason).toMatch(/archivado/i);
   });
 });

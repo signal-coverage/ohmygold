@@ -5,6 +5,7 @@ import type { Lot } from "@/server/domain/lots/lots";
 import { Decimal, d, roundHalfEven } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import { bookIdentity, bookIdentityHolds } from "@/server/domain/reports/book-identity";
+import { figureText } from "@/server/domain/money/number-format";
 
 export type IntegrityCode =
   | "ENTRY_NOT_BALANCED"
@@ -55,7 +56,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
 
   for (const entry of s.entries) {
     if (entry.ledgerId !== s.ledgerId) {
-      add({ code: "CROSS_LEDGER_REFERENCE", entryId: entry.id, message: `Entry ${entry.id} belongs to ledger ${entry.ledgerId}` });
+      add({ code: "CROSS_LEDGER_REFERENCE", entryId: entry.id, message: `El asiento ${entry.id} pertenece al libro ${entry.ledgerId}` });
     }
     checkBalance(entry, s.functional, add);
     for (const posting of entry.postings) checkPosting(entry, posting, accounts, s, minorUnit, add);
@@ -66,7 +67,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
     .map((e) => e.seq)
     .sort((a, b) => a - b)
     .forEach((seq, index) => {
-      if (seq !== index + 1) add({ code: "SEQ_GAP", message: `Expected entry seq ${index + 1} but found ${seq}` });
+      if (seq !== index + 1) add({ code: "SEQ_GAP", message: `Se esperaba el asiento número ${index + 1} y se encontró el ${seq}` });
     });
 
   // Net worth bridge, book side (decision 6): over the whole history, book = income - expenses + realized FX + equity and opening.
@@ -74,7 +75,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
   if (!bookIdentityHolds(identity)) {
     add({
       code: "NET_WORTH_BRIDGE_MISMATCH",
-      message: `Book net worth ${identity.book.toString()} differs from income - expenses + realized FX + equity (${identity.income.minus(identity.expenses).plus(identity.realizedFx).plus(identity.equityAndOpening).toString()})`,
+      message: `El patrimonio neto contable ${figure(identity.book)} difiere de ingresos - gastos + diferencia de cambio realizada + capital (${figure(identity.income.minus(identity.expenses).plus(identity.realizedFx).plus(identity.equityAndOpening))})`,
     });
   }
 
@@ -83,7 +84,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
     const balance = balances.get(account.id);
     const leftover = balance && (!balance.native.isZero() || !balance.functional.isZero());
     if (account.status === "CLOSED" && leftover) {
-      add({ code: "CLOSED_ACCOUNT_NONZERO", accountId: account.id, message: `Closed account ${account.id} still has a balance` });
+      add({ code: "CLOSED_ACCOUNT_NONZERO", accountId: account.id, message: `La cuenta cerrada ${account.id} todavía tiene saldo` });
     }
   }
 
@@ -94,7 +95,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
       add({
         code: "ASSERTION_MISMATCH",
         accountId: assertion.accountId,
-        message: `Declared ${assertion.nativeAmount.toString()} but derived ${derived.toString()} as of ${assertion.asOf.toISOString()}`,
+        message: `Se declaró ${assertion.nativeAmount.toFixed()} y la contabilidad da ${derived.toFixed()} al ${assertion.asOf.toISOString()}`,
       });
     }
   }
@@ -104,22 +105,24 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
   if (s.lots && s.consumptions) checkConsumptions(s, s.lots, s.consumptions, add);
 
   if (s.audit && !verifyChain(s.audit).ok) {
-    add({ code: "AUDIT_CHAIN_BROKEN", message: "The audit hash chain does not verify" });
+    add({ code: "AUDIT_CHAIN_BROKEN", message: "La cadena de hashes de auditoría no se verifica" });
   }
   return findings;
 }
 
+const figure = (value: Decimal) => figureText(value.toFixed());
+
 function checkBalance(entry: PostedEntry, functional: Currency, add: (f: IntegrityFinding) => void): void {
   const functionalSum = entry.postings.reduce((sum, p) => sum.plus(p.functionalAmount), d("0"));
   if (!functionalSum.isZero()) {
-    add({ code: "ENTRY_NOT_BALANCED", entryId: entry.id, message: `Entry ${entry.id} sums to ${functionalSum.toString()} in functional currency` });
+    add({ code: "ENTRY_NOT_BALANCED", entryId: entry.id, message: `El asiento ${entry.id} suma ${figure(functionalSum)} en moneda funcional` });
   }
   const native = new Map<string, Decimal>();
   for (const p of entry.postings) {
     if (p.currency.code !== functional.code) native.set(p.currency.code, (native.get(p.currency.code) ?? d("0")).plus(p.amount));
   }
   for (const [code, net] of native) {
-    if (!net.isZero()) add({ code: "CURRENCY_NOT_NETTED", entryId: entry.id, message: `Entry ${entry.id} nets ${net.toString()} ${code}` });
+    if (!net.isZero()) add({ code: "CURRENCY_NOT_NETTED", entryId: entry.id, message: `El asiento ${entry.id} tiene un neto de ${figure(net)} ${code}` });
   }
 }
 
@@ -133,16 +136,16 @@ function checkPosting(
 ): void {
   const account = accounts.get(posting.accountId);
   if (!account || account.ledgerId !== s.ledgerId) {
-    add({ code: "CROSS_LEDGER_REFERENCE", entryId: entry.id, accountId: posting.accountId, message: `Posting ${posting.id} references account ${posting.accountId} outside this ledger` });
+    add({ code: "CROSS_LEDGER_REFERENCE", entryId: entry.id, accountId: posting.accountId, message: `El movimiento ${posting.id} usa la cuenta ${posting.accountId}, que no es de este libro` });
   } else if ((account.kind === "ASSET" || account.kind === "LIABILITY") && account.currency !== posting.currency.code) {
-    add({ code: "ACCOUNT_CURRENCY_MISMATCH", entryId: entry.id, accountId: account.id, message: `Account ${account.id} holds ${account.currency}, posting is ${posting.currency.code}` });
+    add({ code: "ACCOUNT_CURRENCY_MISMATCH", entryId: entry.id, accountId: account.id, message: `La cuenta ${account.id} es en ${account.currency} y el movimiento en ${posting.currency.code}` });
   }
 
   const inFunctional = posting.currency.code === s.functional.code;
   const expected = inFunctional ? posting.amount : roundHalfEven(posting.amount.times(posting.rate.rate), s.functional.scale);
   const tolerance = inFunctional ? d("0") : minorUnit;
   if (posting.functionalAmount.minus(expected).abs().greaterThan(tolerance)) {
-    add({ code: "RATE_MISMATCH", entryId: entry.id, accountId: posting.accountId, message: `Posting ${posting.id}: functional ${posting.functionalAmount.toString()} differs from ${expected.toString()}` });
+    add({ code: "RATE_MISMATCH", entryId: entry.id, accountId: posting.accountId, message: `Movimiento ${posting.id}: el importe funcional ${figure(posting.functionalAmount)} difiere de ${figure(expected)}` });
   }
 }
 
@@ -161,7 +164,7 @@ function checkMirror(entry: PostedEntry, original: PostedEntry | undefined, add:
         p.rate.source === o.rate.source
       );
     });
-  if (!mirrors) add({ code: "REVERSAL_NOT_MIRROR", entryId: entry.id, message: `Reversal ${entry.id} is not an exact mirror of ${entry.reversesEntryId}` });
+  if (!mirrors) add({ code: "REVERSAL_NOT_MIRROR", entryId: entry.id, message: `La anulación ${entry.id} no es el reflejo exacto de ${entry.reversesEntryId}` });
 }
 
 /** A non-system asset account in a non-functional currency: the only accounts that hold lots (R20). */
@@ -182,7 +185,7 @@ function checkCurrencyInvariant(
       add({
         code: "CURRENCY_INVARIANT",
         accountId: account.id,
-        message: `Account ${account.id} has a zero native balance but ${balance.functional.toString()} functional value left`,
+        message: `La cuenta ${account.id} tiene saldo cero pero le queda un valor funcional de ${figure(balance.functional)}`,
       });
     }
   }
@@ -201,7 +204,7 @@ function checkLots(
     if (lot.voided) continue;
     const holder = accounts.get(lot.accountId);
     if (holder && holder.currency !== lot.currency) {
-      add({ code: "LOT_BALANCE_MISMATCH", accountId: lot.accountId, message: `Lot ${lot.id} is in ${lot.currency}, but account ${lot.accountId} holds ${holder.currency}` });
+      add({ code: "LOT_BALANCE_MISMATCH", accountId: lot.accountId, message: `El lote ${lot.id} es en ${lot.currency}, pero la cuenta ${lot.accountId} es en ${holder.currency}` });
     }
     const t = open.get(lot.accountId) ?? { qty: d("0"), cost: d("0") };
     open.set(lot.accountId, { qty: t.qty.plus(lot.qtyRemaining), cost: t.cost.plus(lot.costRemainingFunctional) });
@@ -209,7 +212,7 @@ function checkLots(
   for (const [accountId, t] of open) {
     const account = accounts.get(accountId);
     if ((!account || !holdsLots(account, s.functional)) && (!t.qty.isZero() || !t.cost.isZero())) {
-      add({ code: "LOT_BALANCE_MISMATCH", accountId, message: `Open lots sit in account ${accountId}, which cannot hold lots` });
+      add({ code: "LOT_BALANCE_MISMATCH", accountId, message: `Hay lotes abiertos en la cuenta ${accountId}, que no puede tener lotes` });
     }
   }
   for (const account of s.accounts) {
@@ -220,7 +223,7 @@ function checkLots(
       add({
         code: "LOT_BALANCE_MISMATCH",
         accountId: account.id,
-        message: `Account ${account.id}: lots hold ${t.qty.toString()} at cost ${t.cost.toString()}, balances are ${balance.native.toString()} and ${balance.functional.toString()}`,
+        message: `Cuenta ${account.id}: los lotes tienen ${figure(t.qty)} a un costo de ${figure(t.cost)}, los saldos son ${figure(balance.native)} y ${figure(balance.functional)}`,
       });
     }
   }
@@ -245,10 +248,10 @@ function checkConsumptions(
     const taken = byLot.get(lot.id) ?? d("0");
     const qtyDrawn = lot.qtyInitial.minus(lot.qtyRemaining);
     if (!qtyDrawn.equals(taken)) {
-      add({ code: "LOT_CONSUMPTION_MISMATCH", accountId: lot.accountId, message: `Lot ${lot.id}: ${qtyDrawn.toString()} drawn down but ${taken.toString()} consumed` });
+      add({ code: "LOT_CONSUMPTION_MISMATCH", accountId: lot.accountId, message: `Lote ${lot.id}: se descontaron ${figure(qtyDrawn)} pero se consumieron ${figure(taken)}` });
     }
   }
   for (const lotId of byLot.keys()) {
-    if (!knownLots.has(lotId)) add({ code: "LOT_CONSUMPTION_MISMATCH", message: `A consumption points at lot ${lotId}, which does not exist` });
+    if (!knownLots.has(lotId)) add({ code: "LOT_CONSUMPTION_MISMATCH", message: `Un consumo apunta al lote ${lotId}, que no existe` });
   }
 }

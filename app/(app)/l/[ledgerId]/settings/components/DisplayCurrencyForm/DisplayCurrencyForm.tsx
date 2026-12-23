@@ -8,9 +8,9 @@ import { useDisplayCurrencyForm } from "./hooks";
 export function DisplayCurrencyForm() {
   const { form, options } = useDisplayCurrencyForm();
   return (
-    <Form label="Display currency" submitLabel="Save display currency" onSubmit={form.submit} isSubmitting={form.isSubmitting} error={form.formError}>
+    <Form label="Moneda de visualización" submitLabel="Guardar moneda de visualización" onSubmit={form.submit} isSubmitting={form.isSubmitting} error={form.formError}>
       <Select
-        label="Display currency"
+        label="Moneda de visualización"
         options={options}
         value={form.values.currency}
         onChange={(currency) => form.setField("currency", currency)}

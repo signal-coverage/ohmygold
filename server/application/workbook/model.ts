@@ -2,7 +2,7 @@ import type { AccountKind, ExchangeRate } from "@/server/domain";
 import type { OperationType } from "@/server/application/commands";
 import type { SheetName } from "@/server/application/workbook/schema";
 
-// The content of a workbook, free of any file format. Rows name each other with local keys (`ACC-1`), never database
+// The content of a workbook, free of any file format. Rows name each other with local keys (`CTA-1`), never database
 // ids. Amounts and rates are plain decimal text and dates are ISO text, exactly as the file holds them.
 
 /** Where a row sits in the file, for error reporting. `row` is the spreadsheet row: the header is 1. */
@@ -16,7 +16,6 @@ export interface WorkbookMeta {
   /** Identifies this export; a copy remembers which export it came from. */
   exportCode: string;
   functionalCurrency: string;
-  timezone: string;
   ruleVersion: number;
   exportedAt: string;
   /** Head of the source ledger's audit chain. Informational: the copy starts its own chain. */

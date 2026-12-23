@@ -8,8 +8,8 @@ import { useOpenFirstLedger } from "./hooks";
 export function HomeRedirect() {
   const ledgers = useOpenFirstLedger();
   return (
-    <QueryState query={ledgers} loadingLabel="Opening your ledger" errorTitle="Your ledgers could not be loaded">
-      {() => <Skeleton label="Opening your ledger" lines={4} />}
+    <QueryState query={ledgers} loadingLabel="Abriendo su libro" errorTitle="No se pudieron cargar sus libros">
+      {() => <Skeleton label="Abriendo su libro" lines={4} />}
     </QueryState>
   );
 }

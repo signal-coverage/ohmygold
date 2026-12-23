@@ -10,10 +10,10 @@ export function ExportCard() {
   const { ledger, ledgerId } = useCurrentLedger();
   return (
     <Card
-      title="Export"
-      description={`Everything recorded in ${ledger.name}: accounts, rates and operations, reversals included. Members, settings and balance assertions are left out. A ledger with more than ${countText(MAX_UPLOAD_OPERATIONS)} operations can be exported, but not imported again from here.`}
+      title="Exportar"
+      description={`Todo lo registrado en ${ledger.name}: cuentas, tipos de cambio y operaciones, incluidas las anulaciones. No incluye miembros, configuración ni saldos declarados. Un libro con más de ${countText(MAX_UPLOAD_OPERATIONS)} operaciones se puede exportar, pero no volver a importar desde aquí.`}
     >
-      <DownloadButton path={`/api/workbook/export?ledgerId=${ledgerId}`}>Export this ledger</DownloadButton>
+      <DownloadButton path={`/api/workbook/export?ledgerId=${ledgerId}`}>Exportar este libro</DownloadButton>
     </Card>
   );
 }

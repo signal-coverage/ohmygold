@@ -4,7 +4,7 @@ import { toChainRows } from "@/server/application/audit";
 import { ForbiddenError, IdempotencyConflictError, NotAMemberError } from "@/server/application/errors";
 import type { Actor, LedgerTx, UnitOfWork } from "@/server/application/ports";
 import { SYSTEM_KEYS } from "@/server/application/system-keys";
-import { OWNER, SEEDED, SEED_TIMEZONE, newEntry, newOperation } from "@/server/application/testing/fixtures";
+import { OWNER, SEEDED, newEntry, newOperation } from "@/server/application/testing/fixtures";
 import { GENESIS_HASH, d, newLot, verifyChain } from "@/server/domain";
 import { ARS, USDC } from "@/server/domain/testing/fixtures";
 
@@ -51,7 +51,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
       describe("ledger", () => {
         it("reads the seeded ledger", async () => {
           const ledger = await read((tx) => tx.ledgers.get());
-          expect(ledger).toMatchObject({ id: ledgerId, name: "Test ledger", timezone: SEED_TIMEZONE, status: "ACTIVE", lastSeq: 0, defaultRateSource: "MANUAL", rateMaxAgeDays: 7 });
+          expect(ledger).toMatchObject({ id: ledgerId, name: "Test ledger", status: "ACTIVE", lastSeq: 0, defaultRateSource: "MANUAL", rateMaxAgeDays: 7 });
           expect(ledger?.functional).toMatchObject({ code: "ARS", kind: "FIAT", scale: 2 });
           expect(ledger?.lockedThrough).toBeUndefined();
         });
@@ -125,7 +125,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           const seen = await harness.unitOfWork.run(
             { ledgerId: other, actor, mode: "create" },
             async (tx) => {
-              await tx.ledgers.create({ id: other, name: "Draft", functionalCurrency: "ARS", timezone: SEED_TIMEZONE });
+              await tx.ledgers.create({ id: other, name: "Draft", functionalCurrency: "ARS" });
               await tx.members.add(actor.userId, "OWNER");
               return (await tx.ledgers.get())?.name;
             },
@@ -165,7 +165,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           const other = randomUUID();
           const scope = { ledgerId: other, actor, mode: "create" } as const;
           await harness.unitOfWork.run(scope, async (tx) => {
-            await tx.ledgers.create({ id: other, name: "Copy", functionalCurrency: "ARS", timezone: SEED_TIMEZONE, sourceExportCode: "EXPORT-1" });
+            await tx.ledgers.create({ id: other, name: "Copy", functionalCurrency: "ARS", sourceExportCode: "EXPORT-1" });
             await tx.members.add(actor.userId, "OWNER");
           });
           expect((await harness.unitOfWork.run({ ...scope, mode: "read" }, (tx) => tx.ledgers.get()))?.sourceExportCode).toBe("EXPORT-1");
@@ -238,7 +238,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           await write((tx) => tx.ledgers.update({ status: "ARCHIVED", lockedThrough: "2026-02-28" }));
           const mine = (await harness.unitOfWork.listLedgers(actor)).filter((l) => [ledgerId, second.ledgerId].includes(l.id));
           expect(mine.map((l) => l.id).sort()).toEqual([ledgerId, second.ledgerId].sort());
-          expect(mine.find((l) => l.id === ledgerId)).toEqual({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", timezone: SEED_TIMEZONE, status: "ARCHIVED", role: "OWNER", lockedThrough: "2026-02-28" });
+          expect(mine.find((l) => l.id === ledgerId)).toEqual({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", status: "ARCHIVED", role: "OWNER", lockedThrough: "2026-02-28" });
           expect(mine.find((l) => l.id === second.ledgerId)).toMatchObject({ status: "ACTIVE", role: "OWNER" });
           expect(mine.find((l) => l.id === second.ledgerId)?.lockedThrough).toBeUndefined();
           expect(await harness.unitOfWork.listLedgers({ userId: viewerId })).toEqual([expect.objectContaining({ id: ledgerId, role: "VIEWER" })]);

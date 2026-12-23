@@ -16,7 +16,7 @@ async function roundTrip(prepare: (world: World) => Promise<Record<string, unkno
   await base.post(command);
   const accounts = await listAccounts(base.world.deps, { ledgerId: base.ledgerId, actor: OWNER });
   const [item] = (await getJournal(base.world.deps, { ledgerId: base.ledgerId, actor: OWNER })).items;
-  const original = originalValues(item!, accounts, { functional: "ARS", timezone: "America/Argentina/Buenos_Aires" });
+  const original = originalValues(item!, accounts, { functional: "ARS" });
   if (original === undefined) return { command, rebuilt: undefined };
   const book: Book = {
     accounts,
@@ -26,7 +26,6 @@ async function roundTrip(prepare: (world: World) => Promise<Record<string, unkno
       { code: "USD", scale: 2 },
     ],
     functional: { code: "ARS", scale: 2 },
-    timezone: "America/Argentina/Buenos_Aires",
     originalAt: item!.effectiveAt,
   };
   // What the journal does not tell is left for the person to type.
@@ -78,9 +77,21 @@ describe("originalValues", () => {
     ["foreign opening balance at market", async (w) => w.commands.opening({ accountId: w.ids.bank, amount: usdc("7"), cost: { kind: "ASSUMED_AT_MARKET" } })],
     ["adjustment up", async (w) => w.commands.adjustment()],
     ["adjustment down", async (w) => w.commands.adjustment({ direction: "DECREASE" })],
+    [
+      "amounts and a rate whose three decimals read as thousands if pre-filled with a point",
+      async (w) => {
+        await fund(w);
+        return w.commands.expenseUsdc("1.234", { rateOverrides: [{ base: "USDC", quote: "ARS", rate: "1500.125", reason: "typed again" }] });
+      },
+    ],
   ])("gives back the command of: %s", async (_name, prepare) => {
     const { command, rebuilt } = await roundTrip(prepare);
     expect(rebuilt).toEqual(command);
+  });
+
+  it("fills the fields with a decimal comma and no grouping", async () => {
+    const { original } = await roundTrip(async (w) => w.commands.expenseArs("1234.5"));
+    expect(original!.values).toMatchObject({ amount: "1234,5" });
   });
 
   it("never states the value of a conversion between two foreign currencies by itself, but tells what the books say", async () => {

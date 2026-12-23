@@ -1,13 +1,25 @@
+import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import type { WorkbookData } from "@/server/application/workbook/model";
+import { SHEETS, SHEET_NAMES, columnLabel, sheetLabel } from "@/server/application/workbook/schema";
+
+/**
+ * An issue with the names the file shows turned back into the code's ids, so a test can say where it is in the same
+ * terms as the data it damaged. Names the format does not have stay as they are.
+ */
+export function inCodeNames(issue: WorkbookIssue): WorkbookIssue {
+  const sheet = SHEET_NAMES.find((name) => sheetLabel(name) === issue.sheet);
+  if (sheet === undefined) return issue;
+  const column = SHEETS[sheet].columns.find((name) => columnLabel(name) === issue.column) ?? issue.column;
+  return { ...issue, sheet, ...(column !== undefined && { column }) };
+}
 
 /** A small workbook for the writer's and reader's tests: every sheet has rows and the texts are awkward on purpose. */
 export function sampleWorkbook(): WorkbookData {
   return {
     meta: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportCode: "7d3a7a0e-6a55-4a0b-9f0b-0d8f4a4f6a10",
       functionalCurrency: "ARS",
-      timezone: "America/Argentina/Buenos_Aires",
       ruleVersion: 1,
       exportedAt: "2026-03-11T15:00:00.000Z",
       auditHead: { seq: 12, hash: "ab".repeat(32) },

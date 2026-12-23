@@ -14,8 +14,8 @@ export function IncompleteBanner({ unvalued, into }: IncompleteBannerProps) {
   if (unvalued.length === 0) return null;
   const shown = isExpanded ? unvalued : unvalued.slice(0, SHOWN_AT_FIRST);
   return (
-    <Alert tone="warning" title={`Incomplete: ${unvalued.length} ${unvalued.length === 1 ? "amount" : "amounts"} could not be valued`}>
-      The figures on this page leave them out.
+    <Alert tone="warning" title={`Incompleto: no se ${unvalued.length === 1 ? "pudo valuar 1 importe" : `pudieron valuar ${unvalued.length} importes`}`}>
+      Las cifras de esta página no los incluyen.
       <ul className={LIST}>
         {shown.map((line, index) => (
           <UnvaluedItem key={index} line={line} name={nameOf(line.accountId)} into={into} />
@@ -23,7 +23,7 @@ export function IncompleteBanner({ unvalued, into }: IncompleteBannerProps) {
       </ul>
       {shown.length < unvalued.length && (
         <Button size="sm" variant="ghost" onPress={expand}>
-          {`Show all ${unvalued.length}`}
+          {`Mostrar los ${unvalued.length}`}
         </Button>
       )}
     </Alert>

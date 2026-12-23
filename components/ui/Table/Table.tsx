@@ -9,7 +9,7 @@ import type { TableProps } from "./types";
  * A native table in HeroUI's clothes. HeroUI's own `Table.Content` is an interactive ARIA grid without `scope` on its
  * headers; these tables are read, not navigated cell by cell.
  */
-export function Table<Row>({ label, columns, rows, rowKey, emptyContent = "Nothing to show", footer }: TableProps<Row>) {
+export function Table<Row>({ label, columns, rows, rowKey, emptyContent = "Nada para mostrar", footer }: TableProps<Row>) {
   return (
     <HeroTable>
       <HeroTable.ScrollContainer>

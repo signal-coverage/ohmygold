@@ -11,14 +11,14 @@ import { NOTE } from "./styles";
 export function ArchiveSection() {
   const current = useCurrentLedger();
   const dialog = useDialog<true>();
-  const reason = ownerOnlyReason(current, "archive a ledger");
+  const reason = ownerOnlyReason(current, "archivar un libro");
   return (
     <>
       <Button variant="danger" disabledReason={reason} onPress={() => dialog.open(true)}>
-        Archive this ledger
+        Archivar este libro
       </Button>
       {current.canWrite && reason !== undefined && <p className={NOTE}>{reason}</p>}
-      <Modal title={`Archive ${current.ledger.name}`} isOpen={dialog.subject !== undefined} onClose={dialog.close}>
+      <Modal title={`Archivar ${current.ledger.name}`} isOpen={dialog.subject !== undefined} onClose={dialog.close}>
         <ArchiveForm onDone={dialog.close} />
       </Modal>
     </>

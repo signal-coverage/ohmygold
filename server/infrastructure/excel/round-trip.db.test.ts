@@ -128,7 +128,7 @@ describe("export, write, read and import on the real database", () => {
     const before = await count();
     const error = await importWorkbook(deps, { actor: OWNER, data: await readWorkbook(tampered, filename), fileHash, name: "Copy", ledgerId: randomUUID(), mode: "new" }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(WorkbookError);
-    expect((error as WorkbookError).issues).toMatchObject([{ sheet: "Journal", row: at.row, column: "Native", message: expect.stringContaining("Wallet USDC") as string }]);
+    expect((error as WorkbookError).issues).toMatchObject([{ sheet: "Control", row: at.row, column: "Saldo en su moneda", message: expect.stringContaining("Wallet USDC") as string }]);
     expect(await count()).toBe(before);
   });
 

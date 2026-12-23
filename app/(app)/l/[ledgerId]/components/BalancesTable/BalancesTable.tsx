@@ -21,11 +21,11 @@ export function BalancesTable({ lines, accounts }: BalancesTableProps) {
             rows={rows}
             rowKey={(row) => row.accountId}
             columns={[
-              { id: "account", header: "Account", isRowHeader: true, cell: (row) => row.label },
-              { id: "native", header: "Balance", align: "end", cell: (row) => <LedgerAmount value={row.native} currency={row.currency} /> },
+              { id: "account", header: "Cuenta", isRowHeader: true, cell: (row) => row.label },
+              { id: "native", header: "Saldo", align: "end", cell: (row) => <LedgerAmount value={row.native} currency={row.currency} /> },
               {
                 id: "functional",
-                header: `Book value (${functionalCurrency})`,
+                header: `Valor contable (${functionalCurrency})`,
                 align: "end",
                 cell: (row) => <LedgerAmount value={row.functional} currency={functionalCurrency} isCurrencyHidden />,
               },
@@ -33,7 +33,7 @@ export function BalancesTable({ lines, accounts }: BalancesTableProps) {
           />
         </section>
       ))}
-      <p className={NOTE}>Book value uses the rate each operation was recorded at. Net worth uses the latest rates, so they can differ.</p>
+      <p className={NOTE}>El valor contable usa el tipo de cambio con el que se registró cada operación. El patrimonio neto usa los últimos tipos de cambio, por lo que pueden diferir.</p>
     </div>
   );
 }

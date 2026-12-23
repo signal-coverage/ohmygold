@@ -10,17 +10,17 @@ import { SCREEN } from "./styles";
 export function SettingsScreen() {
   return (
     <div className={SCREEN}>
-      <PageHeader title="Settings" description="How you read this ledger, and what can still be changed in it." />
-      <SettingsSection title="Display currency" description="The currency reports open in. It is yours alone: it changes nothing in the books, nor what other members see.">
+      <PageHeader title="Configuración" description="Cómo lee usted este libro y qué se puede todavía modificar en él." />
+      <SettingsSection title="Moneda de visualización" description="La moneda en la que se abren los informes. Es solo suya: no cambia nada en la contabilidad ni en lo que ven los demás miembros.">
         <DisplayCurrencyForm />
       </SettingsSection>
       <SettingsSection
-        title="Period lock"
-        description="A locked day takes no operation and no reversal, so the reports you already used stay as they are. The lock only moves forward. It cannot be moved back, except by an owner who reopens the period with a reason that stays in the audit trail."
+        title="Bloqueo de período"
+        description="Un día bloqueado no admite operaciones ni anulaciones, así que los informes que ya usó quedan como están. El bloqueo solo avanza. No se puede retroceder, salvo que un propietario reabra el período con un motivo que queda en el registro de auditoría."
       >
         <PeriodLock />
       </SettingsSection>
-      <SettingsSection title="Archive" description="An archived ledger can be read but never changed again. Nothing in it is deleted.">
+      <SettingsSection title="Archivar" description="Un libro archivado se puede leer, pero no volver a modificar. No se borra nada.">
         <ArchiveSection />
       </SettingsSection>
     </div>

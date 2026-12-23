@@ -17,7 +17,7 @@ export function MonthTable<Id extends string>({ label, currency, columns, months
       columns={[
         {
           id: "month",
-          header: "Month",
+          header: "Mes",
           isRowHeader: true,
           cell: (row) => <PartialLabel isIncomplete={incompleteMonths?.has(row.month) ?? false}>{formatMonth(row.month)}</PartialLabel>,
         },

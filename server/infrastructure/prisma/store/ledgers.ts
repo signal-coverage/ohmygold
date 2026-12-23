@@ -17,7 +17,6 @@ export function createLedgers(tx: DbTx, env: StoreEnv, currencies: CurrencyCatal
         id: row.id,
         name: row.name,
         functional,
-        timezone: row.timezone,
         status: row.status,
         lastSeq: toSeq(row.lastSeq),
         defaultRateSource: row.defaultRateSource,
@@ -35,7 +34,6 @@ export function createLedgers(tx: DbTx, env: StoreEnv, currencies: CurrencyCatal
         id: l.id,
         name: l.name,
         functionalCurrencyId,
-        timezone: l.timezone,
         createdBy: actor.userId,
         ...(l.sourceExportCode !== undefined && { sourceExportCode: l.sourceExportCode }),
       });

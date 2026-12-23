@@ -25,7 +25,7 @@ describe("Toast", () => {
     expect(await screen.findByText("Account created")).toBeInTheDocument();
     const dialog = screen.getByText("Account created").closest('[role="alertdialog"]') as HTMLElement;
     expect(dialog).toHaveAccessibleName("Account created");
-    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     await waitFor(() => expect(screen.queryByText("Account created")).not.toBeInTheDocument());
 
     await userEvent.click(screen.getByRole("button", { name: "Fail" }));

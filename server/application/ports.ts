@@ -12,6 +12,8 @@ export interface Actor {
 export interface Clock {
   /** Millisecond precision: that is what the database keeps. */
   now(): Date;
+  /** The caller's wall clock, written as if UTC: what "now" means to the dates of the books. */
+  wallNow(): Date;
 }
 export interface Ids {
   newId(): string;
@@ -47,7 +49,6 @@ export interface LedgerSummary {
   name: string;
   /** Code of the functional currency. */
   functionalCurrency: string;
-  timezone: string;
   status: LedgerStatus;
   role: Role;
   /** Local date `YYYY-MM-DD`. */
@@ -68,7 +69,6 @@ export interface LedgerRecord {
   id: string;
   name: string;
   functional: Currency;
-  timezone: string;
   /** Local date `YYYY-MM-DD`; entries on or before it are closed (R12). */
   lockedThrough?: string;
   status: LedgerStatus;
@@ -98,7 +98,6 @@ export interface NewLedger {
   name: string;
   /** Code of a system catalog currency. */
   functionalCurrency: string;
-  timezone: string;
   sourceExportCode?: string;
 }
 
@@ -153,7 +152,7 @@ export interface NewOperation {
   /** An `OperationType` or `REVERSAL`. */
   type: string;
   effectiveAt: Date;
-  /** Local date `YYYY-MM-DD` in the ledger timezone. */
+  /** Date `YYYY-MM-DD` of `effectiveAt`. */
   effectiveDate: string;
   description: string;
   externalRef?: string;

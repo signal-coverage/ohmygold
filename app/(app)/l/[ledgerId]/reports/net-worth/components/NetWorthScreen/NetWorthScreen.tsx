@@ -9,20 +9,21 @@ import { formatInstant } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { trpc } from "@/lib/trpc/client";
 import { NetWorthTable } from "../NetWorthTable";
+import { valuationText } from "@/lib/format/valuation";
 
 export function NetWorthScreen() {
-  const { ledgerId, ledger } = useCurrentLedger();
+  const { ledgerId } = useCurrentLedger();
   const { dates, ...toolbar } = useReportOptions({ period: "day", hasCurrency: true });
   const report = trpc.report.netWorth.useQuery({ ledgerId, displayCurrency: toolbar.options.currency, ...dates });
   return (
-    <ReportPage title="Net worth" description="What you have minus what you owe, each balance at its value on the day." toolbar={toolbar}>
-      <QueryState query={report} loadingLabel="Loading the report" errorTitle="The report could not be loaded">
+    <ReportPage title="Patrimonio neto" description="Lo que usted tiene menos lo que debe, cada saldo a su valor de ese día." toolbar={toolbar}>
+      <QueryState query={report} loadingLabel="Cargando el informe" errorTitle="No se pudo cargar el informe">
         {(data) => (
           <>
             <IncompleteBanner unvalued={data.unvalued} into={[data.displayCurrency]} />
             <NetWorthTable report={data} />
             <ReportBasis rates={data.basis} recorded={toolbar.options.recorded}>
-              {`Valued at the ${data.basis.valuation} of ${formatInstant(data.asOf, ledger.timezone)}.`}
+              {`Valuado al ${valuationText(data.basis.valuation)} del ${formatInstant(data.asOf)}.`}
             </ReportBasis>
           </>
         )}

@@ -2,6 +2,7 @@
 
 import { LedgerAmount } from "@/components/LedgerAmount";
 import { Button } from "@/components/ui/Button";
+import { toInputText } from "@/lib/format";
 import { NOTE, TEXT } from "./styles";
 import type { OriginalValueProps } from "./types";
 
@@ -13,10 +14,10 @@ export function OriginalValue({ form, book, value }: OriginalValueProps) {
   return (
     <div className={NOTE}>
       <p className={TEXT}>
-        Originally valued at <LedgerAmount value={value} currency={book.functional.code} /> (taken from the books). Enter a value only if you want to state it; otherwise the table rate is used.
+        Valuada originalmente en <LedgerAmount value={value} currency={book.functional.code} /> (según la contabilidad). Ingrese un valor solo si quiere indicarlo; si no, se usa el tipo de cambio de la tabla.
       </p>
-      <Button variant="ghost" size="sm" onPress={() => form.setField("executed", value)}>
-        Use the original value
+      <Button variant="ghost" size="sm" onPress={() => form.setField("executed", toInputText(value))}>
+        Usar el valor original
       </Button>
     </div>
   );

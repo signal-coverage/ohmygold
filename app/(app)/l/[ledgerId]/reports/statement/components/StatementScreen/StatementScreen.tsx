@@ -16,7 +16,7 @@ export function StatementScreen() {
   return (
     <div className={SCREEN}>
       <PageHeader title={TITLE} description={DESCRIPTION} />
-      <QueryState query={accounts} loadingLabel="Loading accounts" errorTitle="The accounts could not be loaded">
+      <QueryState query={accounts} loadingLabel="Cargando cuentas" errorTitle="No se pudieron cargar las cuentas">
         {() => null}
       </QueryState>
     </div>

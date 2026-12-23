@@ -35,13 +35,13 @@ const READERS: [string, Ledger][] = [
 describe("display currency", () => {
   it.each([["an owner", {}] as [string, Ledger], ...READERS])("is saved for %s, and what depends on it is read again", async (_who, ledger) => {
     const { inputsOf } = await setup(ledger);
-    expect(selectTrigger("Display currency")).toHaveTextContent("ARS");
-    await choose("Display currency", "USD");
-    await press("Save display currency");
+    expect(selectTrigger("Moneda de visualización")).toHaveTextContent("ARS");
+    await choose("Moneda de visualización", "USD");
+    await press("Guardar moneda de visualización");
     await waitFor(() => expect(inputsOf("settings.setDisplayCurrency")).toEqual([{ ledgerId: LEDGER_A, currency: "USD" }]));
     await waitFor(() => expect(inputsOf("ledger.overview")).toHaveLength(2));
     // The toasts of earlier tests share one region.
-    expect((await screen.findAllByText("Display currency saved.")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Moneda de visualización guardada.")).length).toBeGreaterThan(0);
   });
 
   it("shows why it could not be saved", async () => {
@@ -53,104 +53,104 @@ describe("display currency", () => {
         },
       },
     );
-    await press("Save display currency");
-    expect(await screen.findByText(/server could not be reached/)).toBeInTheDocument();
+    await press("Guardar moneda de visualización");
+    expect(await screen.findByText(/No se pudo conectar con el servidor/)).toBeInTheDocument();
   });
 });
 
 describe("locking a period", () => {
   it("offers only days that have ended and explains that there is no quiet way back", async () => {
     const { inputsOf } = await setup();
-    expect(screen.getByText("No period is locked.")).toBeInTheDocument();
-    expect(screen.getByText(/It cannot be moved back, except by an owner who reopens the period with a reason that stays in the audit trail\./)).toBeInTheDocument();
-    const day = screen.getByLabelText("Lock through");
+    expect(screen.getByText("No hay ningún período bloqueado.")).toBeInTheDocument();
+    expect(screen.getByText(/No se puede retroceder, salvo que un propietario reabra el período con un motivo que queda en el registro de auditoría\./)).toBeInTheDocument();
+    const day = screen.getByLabelText("Bloquear hasta");
     expect(day).toHaveAttribute("max", "2026-12-22");
     fireEvent.change(day, { target: { value: "2026-12-23" } });
-    await press("Lock period");
-    expect(await screen.findByText("Choose a day that has already ended.")).toBeInTheDocument();
+    await press("Bloquear período");
+    expect(await screen.findByText("Elija un día que ya haya terminado.")).toBeInTheDocument();
     expect(inputsOf("ledger.lockPeriod")).toEqual([]);
     fireEvent.change(day, { target: { value: "2026-12-22" } });
-    await press("Lock period");
+    await press("Bloquear período");
     await waitFor(() => expect(inputsOf("ledger.lockPeriod")).toEqual([{ ledgerId: LEDGER_A, date: "2026-12-22" }]));
-    expect(await screen.findByText("The books are locked through Dec 22, 2026.")).toBeInTheDocument();
+    expect(await screen.findByText("La contabilidad está bloqueada hasta el 22 dic 2026.")).toBeInTheDocument();
     // Yesterday is locked: no other day has ended.
-    expect(screen.queryByLabelText("Lock through")).not.toBeInTheDocument();
-    expect(screen.getByText("Every day that has ended is locked.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Bloquear hasta")).not.toBeInTheDocument();
+    expect(screen.getByText("Todos los días terminados están bloqueados.")).toBeInTheDocument();
   });
 
   it("only moves forward", async () => {
     const { inputsOf } = await setup(LOCKED);
-    const day = screen.getByLabelText("Lock through");
+    const day = screen.getByLabelText("Bloquear hasta");
     expect(day).toHaveAttribute("min", "2026-12-01");
     fireEvent.change(day, { target: { value: "2026-11-30" } });
-    await press("Lock period");
-    expect(await screen.findByText("Choose a day after Nov 30, 2026, where the lock is now.")).toBeInTheDocument();
+    await press("Bloquear período");
+    expect(await screen.findByText("Elija un día posterior al 30 nov 2026, donde está el bloqueo ahora.")).toBeInTheDocument();
     expect(inputsOf("ledger.lockPeriod")).toEqual([]);
   });
 });
 
 describe("reopening a period", () => {
   async function openDialog() {
-    await press("Reopen a period");
-    return within(await screen.findByRole("dialog", { name: "Reopen a period" }));
+    await press("Reabrir un período");
+    return within(await screen.findByRole("dialog", { name: "Reabrir un período" }));
   }
-  const reopen = (dialog: ReturnType<typeof within>) => userEvent.click(dialog.getByRole("button", { name: "Reopen" }));
+  const reopen = (dialog: ReturnType<typeof within>) => userEvent.click(dialog.getByRole("button", { name: "Reabrir" }));
 
   it("is not offered when nothing is locked", async () => {
     await setup();
-    expect(screen.queryByRole("button", { name: "Reopen a period" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reabrir un período" })).not.toBeInTheDocument();
   });
 
   it("requires an earlier day and a reason", async () => {
     const { inputsOf } = await setup(LOCKED);
     const dialog = await openDialog();
-    const day = dialog.getByLabelText("Keep locked through");
+    const day = dialog.getByLabelText("Mantener bloqueado hasta");
     fireEvent.change(day, { target: { value: "2026-11-30" } });
     await reopen(dialog);
-    expect(await dialog.findByText("Choose a day before Nov 30, 2026, where the lock is now.")).toBeInTheDocument();
-    expect(dialog.getByText("Say why it is reopened.")).toBeInTheDocument();
+    expect(await dialog.findByText("Elija un día anterior al 30 nov 2026, donde está el bloqueo ahora.")).toBeInTheDocument();
+    expect(dialog.getByText("Indique por qué se reabre.")).toBeInTheDocument();
     expect(inputsOf("ledger.reopenPeriod")).toEqual([]);
     fireEvent.change(day, { target: { value: "2026-10-31" } });
-    await userEvent.type(dialog.getByLabelText("Reason"), "Missing invoice");
+    await userEvent.type(dialog.getByLabelText("Motivo"), "Missing invoice");
     await reopen(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(inputsOf("ledger.reopenPeriod")).toEqual([{ ledgerId: LEDGER_A, date: "2026-10-31", reason: "Missing invoice" }]);
-    expect(await screen.findByText("The books are locked through Oct 31, 2026.")).toBeInTheDocument();
+    expect(await screen.findByText("La contabilidad está bloqueada hasta el 31 oct 2026.")).toBeInTheDocument();
   });
 
   it("is for owners only, and says so", async () => {
     await setup({ role: "EDITOR", ...LOCKED });
-    const button = screen.getByRole("button", { name: "Reopen a period" });
+    const button = screen.getByRole("button", { name: "Reabrir un período" });
     expect(button).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(button);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByText("Only an owner can reopen a period.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Lock period" })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByText("Solo un propietario puede reabrir un período.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bloquear período" })).not.toHaveAttribute("aria-disabled");
   });
 });
 
 describe("archiving", () => {
   async function openDialog() {
-    await press("Archive this ledger");
-    return within(await screen.findByRole("dialog", { name: "Archive Personal" }));
+    await press("Archivar este libro");
+    return within(await screen.findByRole("dialog", { name: "Archivar Personal" }));
   }
-  const archive = (dialog: ReturnType<typeof within>) => userEvent.click(dialog.getByRole("button", { name: "Archive forever" }));
+  const archive = (dialog: ReturnType<typeof within>) => userEvent.click(dialog.getByRole("button", { name: "Archivar para siempre" }));
 
   it("needs the name of the ledger typed, and leaves it read-only", async () => {
     const { inputsOf } = await setup();
     const dialog = await openDialog();
-    expect(dialog.getByText(/cannot be undone/)).toBeInTheDocument();
-    await userEvent.type(dialog.getByLabelText("Name of the ledger"), "personal");
+    expect(dialog.getByText(/No se puede deshacer/)).toBeInTheDocument();
+    await userEvent.type(dialog.getByLabelText("Nombre del libro"), "personal");
     await archive(dialog);
-    expect(await dialog.findByText('Type "Personal", exactly as it is written.')).toBeInTheDocument();
+    expect(await dialog.findByText('Escriba "Personal", exactamente como está escrito.')).toBeInTheDocument();
     expect(inputsOf("ledger.archive")).toEqual([]);
-    await userEvent.clear(dialog.getByLabelText("Name of the ledger"));
-    await userEvent.type(dialog.getByLabelText("Name of the ledger"), "Personal");
+    await userEvent.clear(dialog.getByLabelText("Nombre del libro"));
+    await userEvent.type(dialog.getByLabelText("Nombre del libro"), "Personal");
     await archive(dialog);
     await waitFor(() => expect(inputsOf("ledger.archive")).toEqual([{ ledgerId: LEDGER_A }]));
-    expect(await screen.findByText("This ledger is archived")).toBeInTheDocument();
+    expect(await screen.findByText("Este libro está archivado")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    for (const name of ["Archive this ledger", "Lock period"]) expect(screen.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+    for (const name of ["Archivar este libro", "Bloquear período"]) expect(screen.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("stays open with the reason when the server refuses", async () => {
@@ -158,29 +158,29 @@ describe("archiving", () => {
       {},
       {
         "ledger.archive": () => {
-          throw apiError("only an OWNER can archive a ledger", { code: "FORBIDDEN" });
+          throw apiError("only an OWNER can archivar un libro", { code: "FORBIDDEN" });
         },
       },
     );
     const dialog = await openDialog();
-    await userEvent.type(dialog.getByLabelText("Name of the ledger"), "Personal");
+    await userEvent.type(dialog.getByLabelText("Nombre del libro"), "Personal");
     await archive(dialog);
-    expect(await dialog.findByText("only an OWNER can archive a ledger")).toBeInTheDocument();
+    expect(await dialog.findByText("only an OWNER can archivar un libro")).toBeInTheDocument();
   });
 
   it("is for owners only", async () => {
     await setup({ role: "EDITOR" });
-    expect(screen.getByRole("button", { name: "Archive this ledger" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText("Only an owner can archive a ledger.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Archivar este libro" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Solo un propietario puede archivar un libro.")).toBeInTheDocument();
   });
 });
 
 describe("who can only read", () => {
   it.each(READERS)("cannot lock, reopen or archive: %s", async (_who, ledger) => {
     const { calls } = await setup({ ...ledger, ledger: { ...ledger?.ledger, ...LOCKED.ledger } });
-    fireEvent.change(screen.getByLabelText("Lock through"), { target: { value: "2026-12-01" } });
-    fireEvent.submit(screen.getByRole("form", { name: "Lock a period" }));
-    for (const name of ["Lock period", "Reopen a period", "Archive this ledger"]) {
+    fireEvent.change(screen.getByLabelText("Bloquear hasta"), { target: { value: "2026-12-01" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Bloquear un período" }));
+    for (const name of ["Bloquear período", "Reabrir un período", "Archivar este libro"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("aria-disabled", "true");
       await userEvent.click(button);

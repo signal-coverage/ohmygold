@@ -1,10 +1,12 @@
+import { wallClock } from "@/lib/format";
+import { WALL_CLOCK_HEADER } from "@/server/api/wall-clock";
 import type { ImportRequest, PreviewRequest, WorkbookFailure, WorkbookImportResult, WorkbookIssue, WorkbookPreview } from "./types";
 
 // Files do not travel over tRPC: these are plain requests to app/api/workbook.
 
-const TOO_LARGE = "The file is larger than the server accepts.";
-const TIMED_OUT = "The server did not finish in time. Try again in a few minutes.";
-const UNKNOWN = "Something went wrong. Try again.";
+const TOO_LARGE = "El archivo es más grande de lo que acepta el servidor.";
+const TIMED_OUT = "El servidor no terminó a tiempo. Inténtelo de nuevo en unos minutos.";
+const UNKNOWN = "Algo salió mal. Inténtelo de nuevo.";
 
 /** A request the server refused. `data` has the shape of a tRPC error's, so `submitErrorMessage` explains both. */
 export class WorkbookRequestError extends Error {
@@ -20,7 +22,7 @@ export class WorkbookRequestError extends Error {
 }
 
 export async function downloadWorkbook(path: string): Promise<{ blob: Blob; filename: string }> {
-  const response = await accepted(await fetch(path));
+  const response = await accepted(await fetch(path, { headers: ownClock() }));
   const filename = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "ohmygold.xlsx";
   return { blob: await response.blob(), filename };
 }
@@ -41,9 +43,12 @@ export function importWorkbook({ file, name, ledgerId, replace }: ImportRequest)
 async function send<Result>(path: string, fields: Record<string, string | File | undefined>): Promise<Result> {
   const body = new FormData();
   for (const [name, value] of Object.entries(fields)) if (value !== undefined) body.append(name, value);
-  const response = await accepted(await fetch(path, { method: "POST", body }));
+  const response = await accepted(await fetch(path, { method: "POST", body, headers: ownClock() }));
   return (await response.json()) as Result;
 }
+
+/** The books have no timezone: the server takes "now" from this computer (see server/api/wall-clock.ts). */
+const ownClock = () => ({ [WALL_CLOCK_HEADER]: wallClock() });
 
 async function accepted(response: Response): Promise<Response> {
   if (response.ok) return response;

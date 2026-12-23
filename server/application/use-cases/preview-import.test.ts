@@ -41,12 +41,24 @@ describe("previewImport", () => {
     const ledgers = [...world.state.ledgers.keys()];
     const unknown = structuredClone(data);
     unknown.operations[0]!.payload.accountId = "ACC-99";
-    expect(await preview({ data: unknown })).toMatchObject({ ok: false, issues: [{ sheet: "Operations", row: 2, column: "Payload" }], balances: [], summary: { operations: data.operations.length - 2, entries: 0 } });
+    expect(await preview({ data: unknown })).toMatchObject({ ok: false, issues: [{ sheet: "Operaciones", row: 2, column: "Datos" }], balances: [], summary: { operations: data.operations.length - 2, entries: 0 } });
 
     const tampered = structuredClone(data);
     tampered.journal[0]!.native = "1";
-    expect(await preview({ data: tampered })).toMatchObject({ ok: false, issues: [{ sheet: "Journal", row: 2 }] });
+    expect(await preview({ data: tampered })).toMatchObject({ ok: false, issues: [{ sheet: "Control", row: 2 }] });
     expect([...world.state.ledgers.keys()]).toEqual(ledgers);
+  });
+
+  it("names a system account the file has no row for as the Sistema column would", async () => {
+    const { data, preview } = await setup();
+    const file = structuredClone(data);
+    const dropped = new Set(file.accounts.filter((a) => a.systemKey?.startsWith("FX_CLEARING:")).map((a) => a.key));
+    file.accounts = file.accounts.filter((a) => !dropped.has(a.key));
+    file.journal = file.journal.filter((row) => !dropped.has(row.accountKey));
+    const { balances, issues } = await preview({ data: file });
+    expect(balances.map((b) => b.accountKey)).toContain("Cambio de moneda ARS");
+    expect(issues.map((i) => i.message).join("\n")).toMatch(/no está en el archivo: Sistema Cambio de moneda ARS\)/);
+    expect(JSON.stringify({ balances, issues })).not.toContain("FX_CLEARING");
   });
 
   it("lets an unexpected failure through, as the import would", async () => {

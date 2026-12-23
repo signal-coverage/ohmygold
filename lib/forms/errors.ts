@@ -1,19 +1,19 @@
-const UNREACHABLE = "The server could not be reached. Check your connection and try again.";
-const UNKNOWN = "Something went wrong. Try again.";
+const UNREACHABLE = "No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.";
+const UNKNOWN = "Algo salió mal. Inténtelo de nuevo.";
 
 /** Rejections whose own message names ids or machine dates, in words a reader can act on. */
 const EXPLANATIONS: Readonly<Record<string, string>> = {
-  ACCOUNT_CLOSED: "One of these accounts is closed. Reopen it from Accounts first.",
-  ALREADY_REVERSED: "This operation has already been reversed.",
-  BEFORE_ACCOUNT_OPEN: "That date is before one of the accounts was opened. Choose a later date or another account.",
-  IDEMPOTENCY_CONFLICT: "An earlier attempt was already saved, with different details. Check what was saved before you try again.",
-  LOT_ACTIVITY_OUT_OF_ORDER: "The account already has later operations in that currency. Choose a later date and time, or reverse those operations first.",
-  LOT_IN_USE: "A later operation already used the money this one brought in. Reverse that later operation first.",
-  LOTS_INSUFFICIENT: "The account does not hold that much on that date. Check the amount, the account and the date.",
-  RATE_NOT_FOUND: "There is no exchange rate for that currency on or before that date.",
-  RATE_STALE: "The latest exchange rate for that currency is too old for that date.",
-  REVERSAL_DATE_INVALID: "A reversal cannot be dated before the operation it reverses, nor in the future.",
-  REVERSAL_OF_REVERSAL: "A reversal cannot be reversed. Record the operation again instead.",
+  ACCOUNT_CLOSED: "Una de estas cuentas está cerrada. Primero reábrala desde Cuentas.",
+  ALREADY_REVERSED: "Esta operación ya fue anulada.",
+  BEFORE_ACCOUNT_OPEN: "Esa fecha es anterior a la apertura de una de las cuentas. Elija una fecha posterior u otra cuenta.",
+  IDEMPOTENCY_CONFLICT: "Ya se guardó un intento anterior, con datos distintos. Revise lo guardado antes de reintentar.",
+  LOT_ACTIVITY_OUT_OF_ORDER: "La cuenta ya tiene operaciones posteriores en esa moneda. Elija una fecha y hora posteriores o anule primero esas operaciones.",
+  LOT_IN_USE: "Una operación posterior ya usó el dinero que ingresó con esta. Anule primero esa operación posterior.",
+  LOTS_INSUFFICIENT: "La cuenta no tiene tanto en esa fecha. Revise el importe, la cuenta y la fecha.",
+  RATE_NOT_FOUND: "No hay un tipo de cambio para esa moneda en esa fecha o antes.",
+  RATE_STALE: "El último tipo de cambio de esa moneda es demasiado antiguo para esa fecha.",
+  REVERSAL_DATE_INVALID: "Una anulación no puede tener fecha anterior a la operación que anula ni fecha futura.",
+  REVERSAL_OF_REVERSAL: "Una anulación no se puede anular. En su lugar, registre la operación de nuevo.",
 };
 
 /** `lines.0.amount: must be ...`: the path is for programmers. */
@@ -49,7 +49,7 @@ export function submitErrorMessage(error: unknown): string {
   if (!(error instanceof Error) || error.message === "") return UNKNOWN;
   if (/^(Failed to fetch|fetch failed|Load failed|NetworkError)/.test(error.message)) return UNREACHABLE;
   const code = appCodeOf(error);
-  if (code === "PERIOD_LOCKED") return `That date is in a locked period: ${error.message}. Choose a later date.`;
+  if (code === "PERIOD_LOCKED") return `Esa fecha está en un período bloqueado: ${error.message}. Elija una fecha posterior.`;
   if (code === "VALIDATION") return validationMessage(error.message);
   return EXPLANATIONS[code ?? ""] ?? issueMessages(error.message) ?? error.message;
 }

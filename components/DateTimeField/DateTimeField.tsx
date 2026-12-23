@@ -1,18 +1,16 @@
 "use client";
 
-import { useId } from "react";
 import { TextField } from "@/components/ui/TextField";
-import { FIELDSET, INPUTS, LEGEND, NOTE } from "./styles";
+import { FIELDSET, INPUTS, LEGEND } from "./styles";
 import type { DateTimeFieldProps } from "./types";
 
-export function DateTimeField({ label, value, onChange, timezone, errorMessage, isRequired, isDisabled }: DateTimeFieldProps) {
-  const noteId = useId();
+export function DateTimeField({ label, value, onChange, errorMessage, isRequired, isDisabled }: DateTimeFieldProps) {
   return (
-    <fieldset aria-describedby={noteId} className={FIELDSET}>
+    <fieldset className={FIELDSET}>
       <legend className={LEGEND}>{label}</legend>
       <div className={INPUTS}>
         <TextField
-          label="Date"
+          label="Fecha"
           type="date"
           value={value.date}
           onChange={(date) => onChange({ ...value, date })}
@@ -20,11 +18,8 @@ export function DateTimeField({ label, value, onChange, timezone, errorMessage, 
           isRequired={isRequired}
           isDisabled={isDisabled}
         />
-        <TextField label="Time" type="time" value={value.time} onChange={(time) => onChange({ ...value, time })} isRequired={isRequired} isDisabled={isDisabled} />
+        <TextField label="Hora" type="time" value={value.time} onChange={(time) => onChange({ ...value, time })} isRequired={isRequired} isDisabled={isDisabled} />
       </div>
-      <p id={noteId} className={NOTE}>
-        In the ledger&apos;s timezone, {timezone}.
-      </p>
     </fieldset>
   );
 }

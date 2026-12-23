@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'3b5f0af803236e0b83759621dd2f177601be1839f9c12f9e4716f06318bbf32a'>;
+  StorageHashBase<'22fa6a9d4dec1c7936446c849c97d6cbb2ebdebb4f82b6c6852a3ddd08b9264b'>;
 export type ExecutionHash =
   ExecutionHashBase<'90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d'>;
 export type ProfileHash =
@@ -554,7 +554,6 @@ export namespace Models {
     rateMaxAgeDays: FieldOutputTypes['public']['Ledger']['rateMaxAgeDays'];
     sourceExportCode: FieldOutputTypes['public']['Ledger']['sourceExportCode'];
     status: FieldOutputTypes['public']['Ledger']['status'];
-    timezone: FieldOutputTypes['public']['Ledger']['timezone'];
     accounts: public_Account[];
     assertions: public_BalanceAssertion[];
     auditLogs: public_AuditLog[];
@@ -1631,12 +1630,6 @@ type ContractBase = Omit<
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/text@1', 'ACTIVE'>;
                   };
-                  readonly many: false;
-                };
-                readonly timezone: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
                   readonly many: false;
                 };
               };
@@ -3414,10 +3407,6 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly timezone: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
             };
             readonly relations: {
               readonly accounts: {
@@ -3577,7 +3566,6 @@ type ContractBase = Omit<
                 readonly rateMaxAgeDays: { readonly column: 'rateMaxAgeDays' };
                 readonly sourceExportCode: { readonly column: 'sourceExportCode' };
                 readonly status: { readonly column: 'status' };
-                readonly timezone: { readonly column: 'timezone' };
               };
             };
           };

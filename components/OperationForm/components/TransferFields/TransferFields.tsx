@@ -8,9 +8,9 @@ export function TransferFields({ form, book }: OperationFieldsProps) {
   const { accountId } = form.values;
   return (
     <>
-      <AccountPicker form={form} book={book} field="accountId" label="From" offered={mainAccounts("TRANSFER", book)} />
-      <AccountPicker form={form} book={book} field="toAccountId" label="To" offered={destinations("TRANSFER", accountId, book)} />
-      <AmountPicker form={form} field="amount" label="Amount" currency={currencyOf(accountId, book)} />
+      <AccountPicker form={form} book={book} field="accountId" label="Desde" offered={mainAccounts("TRANSFER", book)} />
+      <AccountPicker form={form} book={book} field="toAccountId" label="Hacia" offered={destinations("TRANSFER", accountId, book)} />
+      <AmountPicker form={form} field="amount" label="Importe" currency={currencyOf(accountId, book)} />
       <FeeFields form={form} book={book} />
     </>
   );

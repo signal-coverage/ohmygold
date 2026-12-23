@@ -25,15 +25,15 @@ function Report(config: ReportConfig) {
   );
 }
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const update = () => userEvent.click(screen.getByRole("button", { name: "Update report" }));
+const update = () => userEvent.click(screen.getByRole("button", { name: "Actualizar informe" }));
 
 describe("ReportToolbar", () => {
   it("writes the dates, the currency and the recording day to the URL, all of them, when asked to", async () => {
     await renderInLedger(<Report period="range" hasCurrency />);
-    type("From", "2026-11-01");
-    type("As recorded on", "2026-12-10");
-    expect(await optionsOf("Currency")).toEqual(["ARS", "USD"]);
-    await choose("Currency", "USD");
+    type("Desde", "2026-11-01");
+    type("Según lo registrado al", "2026-12-10");
+    expect(await optionsOf("Moneda")).toEqual(["ARS", "USD"]);
+    await choose("Moneda", "USD");
     expect(nav.push).not.toHaveBeenCalled();
     await update();
     expect(nav.push).toHaveBeenCalledExactlyOnceWith("/l/x/reports/r?from=2026-11-01&to=2026-12-23&currency=USD&recorded=2026-12-10");
@@ -43,18 +43,18 @@ describe("ReportToolbar", () => {
   it("shows what the link says, also after going back", async () => {
     nav.reset("from=2026-03-01&to=2026-03-31&currency=USD");
     await renderInLedger(<Report period="range" hasCurrency />);
-    expect(screen.getByLabelText("From")).toHaveValue("2026-03-01");
+    expect(screen.getByLabelText("Desde")).toHaveValue("2026-03-01");
     act(() => nav.go("/r?from=2026-04-01&to=2026-04-30&currency=ARS"));
-    await waitFor(() => expect(screen.getByLabelText("From")).toHaveValue("2026-04-01"));
-    expect(screen.getByLabelText("To")).toHaveValue("2026-04-30");
+    await waitFor(() => expect(screen.getByLabelText("Desde")).toHaveValue("2026-04-01"));
+    expect(screen.getByLabelText("Hasta")).toHaveValue("2026-04-30");
   });
 
   it.each([
-    ["From", "", "Enter a date that exists."],
-    ["From", "2026-12-24", "Choose a day that has already started."],
-    ["To", "2025-12-31", "This is before the start."],
-    ["As recorded on", "2026-12-24", "Choose a day up to today."],
-    ["As recorded on", "2025-12-31", "Choose a day on or after the start of the period."],
+    ["Desde", "", "Ingrese una fecha que exista."],
+    ["Desde", "2026-12-24", "Elija un día que ya haya empezado."],
+    ["Hasta", "2025-12-31", "Es anterior al inicio."],
+    ["Según lo registrado al", "2026-12-24", "Elija un día hasta hoy."],
+    ["Según lo registrado al", "2025-12-31", "Elija un día igual o posterior al inicio del período."],
   ])("refuses %s %j", async (label, value, message) => {
     await renderInLedger(<Report period="range" hasCurrency />);
     type(label, value);
@@ -65,12 +65,12 @@ describe("ReportToolbar", () => {
 
   it("offers only what the report understands", async () => {
     await renderInLedger(<Report period="day" />);
-    expect(screen.getByLabelText("As of")).toHaveValue("");
-    for (const label of ["From", "To"]) expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Currency/ })).not.toBeInTheDocument();
-    type("As of", "2026-12-24");
+    expect(screen.getByLabelText("A la fecha")).toHaveValue("");
+    for (const label of ["Desde", "Hasta"]) expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Moneda/ })).not.toBeInTheDocument();
+    type("A la fecha", "2026-12-24");
     await update();
-    expect(await screen.findByText("Choose a day up to today.")).toBeInTheDocument();
+    expect(await screen.findByText("Elija un día hasta hoy.")).toBeInTheDocument();
   });
 
   it("works for a viewer: reading is not a write", async () => {

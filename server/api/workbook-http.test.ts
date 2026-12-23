@@ -56,7 +56,7 @@ describe("who may call", () => {
     for (const res of [await handlers.template(get()), await handlers.exportLedger(get(`?ledgerId=${randomUUID()}`))]) {
       expect(res.status).toBe(401);
       expect(res.headers.get("cache-control")).toBe("no-store");
-      expect(await res.json()).toEqual({ error: { code: "UNAUTHORIZED", message: "Sign in to continue." } });
+      expect(await res.json()).toEqual({ error: { code: "UNAUTHORIZED", message: "Inicie sesión para continuar." } });
     }
     for (const handler of [handlers.preview, handlers.importWorkbook]) {
       const { taken, request } = endless();
@@ -116,7 +116,7 @@ describe("downloads", () => {
       "x-content-type-options": "nosniff",
     });
     // Its example rows are refused by the reader: that is how it is recognised here.
-    await expect(files.read(new Uint8Array(await res.arrayBuffer()), NAME)).rejects.toThrow(/example row/);
+    await expect(files.read(new Uint8Array(await res.arrayBuffer()), NAME)).rejects.toThrow(/fila de ejemplo/);
   });
 
   it("exports the ledger, to a viewer too", async () => {
@@ -201,11 +201,11 @@ describe("a request that makes no sense", () => {
     expect(res.status).toBe(422);
     const { error } = await res.json();
     expect(error).toMatchObject({ code: "UNPROCESSABLE_CONTENT", appCode: "WORKBOOK_INVALID" });
-    expect(error.issues[0]).toMatchObject({ sheet: "Journal", row: 2, column: "Native" });
+    expect(error.issues[0]).toMatchObject({ sheet: "Control", row: 2, column: "Saldo en su moneda" });
 
     const renamed = await handlers.preview(post({ ...good(), file: new File(["a,b"], NAME) }));
     expect(renamed.status).toBe(422);
-    expect((await renamed.json()).error.issues).toEqual([{ sheet: "File", message: expect.stringContaining("not an Excel workbook") }]);
+    expect((await renamed.json()).error.issues).toEqual([{ sheet: "Archivo", message: expect.stringContaining("no es de Excel") }]);
     expect(await ledgers()).toHaveLength(1);
   });
 
@@ -217,7 +217,7 @@ describe("a request that makes no sense", () => {
     for (const handler of [handlers.preview, handlers.importWorkbook]) {
       const res = await handler(post({ ...good(), file: new File([many as BlobPart], NAME) }));
       expect(res.status).toBe(422);
-      expect((await res.json()).error.issues).toEqual([{ sheet: "Operations", message: "the file has 5001 operations; at most 5000 can be imported at once" }]);
+      expect((await res.json()).error.issues).toEqual([{ sheet: "Operaciones", message: "el archivo tiene 5001 operaciones; se pueden importar como máximo 5000 a la vez" }]);
     }
     expect(run).not.toHaveBeenCalled();
   });
@@ -247,8 +247,8 @@ describe("requests at the same time", () => {
     const { as, good, waiting, running } = await slow();
     const first = as("ana").preview(post(good()));
     await running(1);
-    await expectBusy(await as("ana").preview(post(good())), /of yours is still running/);
-    await expectBusy(await as("ana").importWorkbook(post(good())), /of yours is still running/);
+    await expectBusy(await as("ana").preview(post(good())), /suya en curso/);
+    await expectBusy(await as("ana").importWorkbook(post(good())), /suya en curso/);
     expect(waiting).toHaveLength(1);
     waiting[0]!.resolve();
     expect((await first).status).toBe(200);
@@ -270,7 +270,7 @@ describe("requests at the same time", () => {
     const { as, good, waiting, running } = await slow();
     const busy = Array.from({ length: MAX_RUNNING_IMPORTS }, (_, i) => as(`user${i}`).preview(post(good())));
     await running(MAX_RUNNING_IMPORTS);
-    await expectBusy(await as("ana").preview(post(good())), /busy/);
+    await expectBusy(await as("ana").preview(post(good())), /ocupado/);
     expect((await as("ana").template(get())).status).toBe(200);
     waiting[0]!.resolve();
     await busy[0];

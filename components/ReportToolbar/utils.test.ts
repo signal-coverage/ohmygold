@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ReportConfig, ReportContext } from "./types";
 import { apiDates, readOptions, toQuery } from "./utils";
 
-const CONTEXT: ReportContext = { today: "2026-12-23", timezone: "America/Argentina/Buenos_Aires", currencies: [{ code: "ARS" }, { code: "USD" }], displayCurrency: "ARS" };
+const CONTEXT: ReportContext = { today: "2026-12-23", currencies: [{ code: "ARS" }, { code: "USD" }], displayCurrency: "ARS" };
 const RANGE: ReportConfig = { period: "range", hasCurrency: true };
 const read = (query: string, config = RANGE) => readOptions(new URLSearchParams(query), config, CONTEXT);
 
@@ -49,8 +49,9 @@ describe("toQuery", () => {
 });
 
 describe("apiDates", () => {
-  it("is the last moment of each day in the ledger's timezone", () => {
-    expect(apiDates({ to: "2026-11-30", recorded: "2026-12-01" }, CONTEXT)).toEqual({ asOf: "2026-12-01T02:59:59.999Z", recordedUpTo: "2026-12-02T02:59:59.999Z" });
+  it("asks for the end of the day of the books, and of the recording day on this computer", () => {
+    expect(apiDates({ to: "2026-11-30", recorded: "2026-12-01" }, CONTEXT)).toEqual({ asOf: "2026-11-30T23:59:59.999Z", recordedUpTo: new Date(2026, 11, 1, 23, 59, 59, 999).toISOString() });
+    expect(apiDates({ recorded: "2026-12-01" }, CONTEXT).asOf).toBe("2026-12-01T23:59:59.999Z");
   });
 
   it("leaves the moment to the server while the day is not over", () => {

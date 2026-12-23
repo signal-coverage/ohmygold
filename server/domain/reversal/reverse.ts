@@ -7,13 +7,13 @@ import { d } from "@/server/domain/money/decimal";
 
 export class AlreadyReversedError extends DomainError {
   constructor(entryId: string) {
-    super("ALREADY_REVERSED", `Entry ${entryId} has already been reversed`);
+    super("ALREADY_REVERSED", `El asiento ${entryId} ya fue anulado`);
   }
 }
 
 export class CannotReverseReversalError extends DomainError {
   constructor(entryId: string) {
-    super("REVERSAL_OF_REVERSAL", `Entry ${entryId} is a reversal and cannot itself be reversed`);
+    super("REVERSAL_OF_REVERSAL", `El asiento ${entryId} es una anulación y no se puede anular`);
   }
 }
 
@@ -25,7 +25,7 @@ export class ReversalDateError extends DomainError {
 
 export class LotInUseError extends DomainError {
   constructor(lotId: string) {
-    super("LOT_IN_USE", `Lot ${lotId} was already consumed by a later operation; reverse that operation first`);
+    super("LOT_IN_USE", `Una operación posterior ya consumió el lote ${lotId}; anule primero esa operación`);
   }
 }
 
@@ -41,7 +41,6 @@ export interface ReversalInput {
   lotsCreatedByOriginal: readonly string[];
   lots: readonly Lot[];
   now: Date;
-  timezone: string;
   /** Explicit date, between the original's date and now; must pass the period lock. */
   requestedEffectiveAt?: Date;
   ledgerStatus: "ACTIVE" | "ARCHIVED";
@@ -71,10 +70,10 @@ export function planReversal(input: ReversalInput): ReversalPlan {
   const latest = new Date(Math.max(input.now.getTime(), original.effectiveAt.getTime()));
   const effectiveAt = input.requestedEffectiveAt ?? latest;
   if (effectiveAt.getTime() < original.effectiveAt.getTime()) {
-    throw new ReversalDateError(`A reversal cannot be dated ${effectiveAt.toISOString()}, before the entry it reverses (${original.effectiveAt.toISOString()})`);
+    throw new ReversalDateError(`Una anulación no puede tener fecha ${effectiveAt.toISOString()}, anterior al asiento que anula (${original.effectiveAt.toISOString()})`);
   }
   if (effectiveAt.getTime() > latest.getTime()) {
-    throw new ReversalDateError(`A reversal cannot be dated in the future (${effectiveAt.toISOString()})`);
+    throw new ReversalDateError(`Una anulación no puede tener fecha futura (${effectiveAt.toISOString()})`);
   }
   const touched = [...new Set(original.postings.map((p) => p.accountId))].map((id) => {
     const account = input.accounts.get(id);
@@ -83,7 +82,6 @@ export function planReversal(input: ReversalInput): ReversalPlan {
   });
   const { effectiveDate } = assertPostable({
     effectiveAt,
-    timezone: input.timezone,
     ledgerStatus: input.ledgerStatus,
     lockedThrough: input.lockedThrough,
     accounts: touched,

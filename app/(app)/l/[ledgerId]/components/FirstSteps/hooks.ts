@@ -13,20 +13,20 @@ export function useFirstSteps(): { steps: Step[]; canWrite: boolean } {
     canWrite,
     steps: [
       {
-        label: "Create your accounts",
-        hint: "Where your money is: a bank account, cash, a wallet.",
+        label: "Cree sus cuentas",
+        hint: "Dónde está su dinero: una cuenta bancaria, efectivo, una billetera.",
         href: ledgerPath(ledgerId, "/accounts"),
         isDone: holdingAccounts(accounts.data ?? [], ["ASSET", "LIABILITY"]).length > 0,
       },
       {
-        label: "Add an exchange rate",
-        hint: `Only needed if you hold a currency other than ${ledger.functionalCurrency}.`,
+        label: "Agregue un tipo de cambio",
+        hint: `Solo es necesario si tiene una moneda distinta de ${ledger.functionalCurrency}.`,
         href: ledgerPath(ledgerId, "/rates"),
         isDone: (rates.data ?? []).length > 0,
       },
       {
-        label: "Record an opening balance",
-        hint: 'What each account holds today. Choose the type "Opening balance".',
+        label: "Registre un saldo inicial",
+        hint: 'Lo que tiene hoy cada cuenta. Elija el tipo "Saldo inicial".',
         href: ledgerPath(ledgerId, "/operations/new"),
         isDone: false,
       },

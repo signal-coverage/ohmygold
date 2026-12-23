@@ -12,7 +12,6 @@ const book: Book = {
     { code: "EUR", scale: 2 },
   ],
   functional: { code: "ARS", scale: 2 },
-  timezone: "America/Argentina/Buenos_Aires",
 };
 const AT = { date: "2026-12-23", time: "10:00" };
 const values = (over: Partial<OperationValues>): OperationValues => ({ ...emptyValues(book), at: AT, description: "Thing", ...over });
@@ -31,11 +30,11 @@ const problems = (type: OperationType, over: Partial<OperationValues>) => {
 };
 const usd = (amount: string) => ({ currency: "USD", amount });
 const ars = (amount: string) => ({ currency: "ARS", amount });
-const common = { effectiveAt: "2026-12-23T13:00:00Z", description: "Thing" };
+const common = { effectiveAt: "2026-12-23T10:00:00Z", description: "Thing" };
 
 describe("commands", () => {
   it("income: the amount is in the currency of the account", () => {
-    expect(command("INCOME", { accountId: BANK_USD.id, categoryId: SALARY.id, amount: "100.50" })).toEqual({
+    expect(command("INCOME", { accountId: BANK_USD.id, categoryId: SALARY.id, amount: "100,50" })).toEqual({
       ...common,
       type: "INCOME",
       assetAccountId: BANK_USD.id,
@@ -56,7 +55,7 @@ describe("commands", () => {
     const move = { accountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: "50" };
     const plain = { ...common, type: "TRANSFER", fromAccountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: ars("50") };
     expect(command("TRANSFER", { ...move, feeAmount: "9" })).toEqual(plain);
-    expect(command("TRANSFER", { ...move, hasFee: true, feeAmount: "1.5" })).toEqual({ ...plain, fee: { amount: ars("1.5"), expenseAccountId: FEES.id } });
+    expect(command("TRANSFER", { ...move, hasFee: true, feeAmount: "1,5" })).toEqual({ ...plain, fee: { amount: ars("1.5"), expenseAccountId: FEES.id } });
   });
 
   it("conversion: each side in its own currency, the fee in the one given up", () => {
@@ -108,7 +107,13 @@ describe("problems", () => {
   });
 
   it("refuses more decimals than the currency of the account has", () => {
-    expect(problems("EXPENSE", { accountId: BANK_ARS.id, categoryId: FOOD.id, amount: "1.234" })).toEqual({ amount: "ARS amounts have at most 2 decimals." });
+    expect(problems("EXPENSE", { accountId: BANK_ARS.id, categoryId: FOOD.id, amount: "1,234" })).toEqual({ amount: "Los importes en ARS tienen como máximo 2 decimales." });
+  });
+
+  it("reads a dot as thousands and refuses one that is anything else", () => {
+    const spend = { accountId: BANK_ARS.id, categoryId: FOOD.id };
+    expect(command("EXPENSE", { ...spend, amount: "1.500" })).toMatchObject({ lines: [{ amount: ars("1500") }] });
+    expect(problems("EXPENSE", { ...spend, amount: "10.50" })).toEqual({ amount: "El punto solo separa los miles, como en 1.500. Para los decimales use la coma, como en 1.234,50." });
   });
 
   it("refuses a transfer to the same account or to another currency, and a conversion within one", () => {
@@ -124,7 +129,7 @@ describe("problems", () => {
   });
 
   it("asks a fee for its amount", () => {
-    expect(problems("TRANSFER", { accountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: "1", hasFee: true })).toEqual({ feeAmount: "Enter an amount." });
+    expect(problems("TRANSFER", { accountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: "1", hasFee: true })).toEqual({ feeAmount: "Ingrese un importe." });
   });
 });
 
@@ -147,15 +152,15 @@ describe("rates", () => {
   });
 
   it("sends an override with its reason, and never one typed for another currency", () => {
-    const override = { overrideBase: "USD", overrideRate: "1300.123456", overrideReason: "Paid at the kiosk" };
+    const override = { overrideBase: "USD", overrideRate: "1.300,123456", overrideReason: "Paid at the kiosk" };
     expect(command("EXPENSE", { ...spend, ...override })).toMatchObject({ rateOverrides: [{ base: "USD", quote: "ARS", rate: "1300.123456", reason: "Paid at the kiosk" }] });
     expect(command("EXPENSE", { ...spend, ...override, accountId: BANK_EUR.id })).not.toHaveProperty("rateOverrides");
   });
 
   it("requires a rate above zero and a reason", () => {
     expect(problems("EXPENSE", { ...spend, overrideBase: "USD", overrideRate: "0" })).toEqual({
-      overrideRate: "Enter a rate greater than zero, like 1250.50.",
-      overrideReason: "Say why this rate applies.",
+      overrideRate: "Ingrese un tipo de cambio mayor que cero, por ejemplo 1.250,50.",
+      overrideReason: "Indique por qué corresponde este tipo de cambio.",
     });
   });
 });
@@ -164,8 +169,8 @@ describe("dates", () => {
   const spend = { accountId: BANK_ARS.id, categoryId: FOOD.id, amount: "1" };
 
   it("keeps the exact instant of the original while its minute is left alone", () => {
-    const correcting = { ...book, originalAt: "2026-12-23T13:00:42.500Z" };
-    expect(command("EXPENSE", spend, correcting).effectiveAt).toBe("2026-12-23T13:00:42.500Z");
-    expect(command("EXPENSE", { ...spend, at: { ...AT, time: "10:01" } }, correcting).effectiveAt).toBe("2026-12-23T13:01:00Z");
+    const correcting = { ...book, originalAt: "2026-12-23T10:00:42.500Z" };
+    expect(command("EXPENSE", spend, correcting).effectiveAt).toBe("2026-12-23T10:00:42.500Z");
+    expect(command("EXPENSE", { ...spend, at: { ...AT, time: "10:01" } }, correcting).effectiveAt).toBe("2026-12-23T10:01:00Z");
   });
 });

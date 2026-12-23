@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/Button";
 export default function AppError({ reset }: { error: unknown; reset: () => void }) {
   return (
     <PageHeader
-      title="Something went wrong"
-      description="This page could not be shown. Try again, or open another one from the menu."
-      actions={<Button onPress={reset}>Try again</Button>}
+      title="Algo salió mal"
+      description="No se pudo mostrar esta página. Inténtelo de nuevo o abra otra desde el menú."
+      actions={<Button onPress={reset}>Reintentar</Button>}
     />
   );
 }

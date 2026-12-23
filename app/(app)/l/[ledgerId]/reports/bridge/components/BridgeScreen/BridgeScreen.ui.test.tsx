@@ -39,32 +39,32 @@ const rowsOf = (table: HTMLElement) =>
 describe("net worth bridge", () => {
   it("shows each line with its direction, and closes a running period at the moment the report says", async () => {
     const { inputsOf } = await setup(BRIDGE);
-    expect(rowsOf(await screen.findByRole("table", { name: "Net worth bridge" }))).toEqual([
-      ["Net worth at the end of Nov 30, 2026", "1,000.00"],
-      ["Income", "+900.00"],
-      ["Expenses", "-100.00"],
-      ["Realized FX", "-10.00"],
-      ["Opening balances and equity", "0.00"],
-      ["Unrealized FX change", "+50.00"],
-      ["Net worth at Dec 23, 2026, 12:00", "1,840.00"],
+    expect(rowsOf(await screen.findByRole("table", { name: "Variación del patrimonio" }))).toEqual([
+      ["Patrimonio neto al final del 30 nov 2026", "1.000,00"],
+      ["Ingresos", "+900,00"],
+      ["Gastos", "-100,00"],
+      ["Diferencia de cambio realizada", "-10,00"],
+      ["Saldos iniciales y capital", "0,00"],
+      ["Variación por diferencia de cambio no realizada", "+50,00"],
+      ["Patrimonio neto al 23 dic 2026, 15:00", "1.840,00"],
     ]);
-    expect(screen.getByText("Books reconcile (functional currency)")).toBeInTheDocument();
-    expect(screen.getByText(/Rates come from "manual" and are at most 7 days old\./)).toBeInTheDocument();
+    expect(screen.getByText("La contabilidad cierra (moneda funcional)")).toBeInTheDocument();
+    expect(screen.getByText(/Los tipos de cambio provienen de "manual" y tienen como máximo 7 días de antigüedad\./)).toBeInTheDocument();
     expect(inputsOf("report.bridge")).toEqual([{ ledgerId: LEDGER_A, from: "2026-12-01", to: "2026-12-31", displayCurrency: "ARS" }]);
   });
 
   it("adds the translation difference in another currency", async () => {
     await setup(DISPLAYED);
-    expect(rowsOf(await screen.findByRole("table", { name: "Net worth bridge" }))).toContainEqual(["Translation difference", "-3.00"]);
+    expect(rowsOf(await screen.findByRole("table", { name: "Variación del patrimonio" }))).toContainEqual(["Diferencia de conversión", "-3,00"]);
   });
 
   it.each([BRIDGE, DISPLAYED])("shows an error and no figure at all when it does not reconcile", async (bridge) => {
     await setup({ ...bridge, reconciles: false });
-    expect(await screen.findByRole("alert")).toHaveTextContent("The bridge does not reconcile");
+    expect(await screen.findByRole("alert")).toHaveTextContent("La conciliación no cierra");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.queryByText(/1,840/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Books reconcile/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Check the books" })).toHaveAttribute("href", `/l/${LEDGER_A}/audit`);
+    expect(screen.queryByText(/1.840/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/La contabilidad cierra/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Verificar la contabilidad" })).toHaveAttribute("href", `/l/${LEDGER_A}/audit`);
   });
 
   it("marks what a flow without a value is missing from, and does not call that verified", async () => {
@@ -74,15 +74,15 @@ describe("net worth bridge", () => {
       complete: false,
       unvalued: [{ accountId: SALARY.id, currency: "ARS", at: "2026-12-05T15:00:00.000Z", reason: "RATE_NOT_FOUND" }],
     });
-    const table = await screen.findByRole("table", { name: "Net worth bridge" });
-    for (const name of [/^Income/, /^Expenses/, /^Realized FX/, /^Opening balances and equity/, /^Net worth at the end/, /^Net worth at Dec/]) {
-      expect(within(within(table).getByRole("rowheader", { name })).getByText("Incomplete")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "Variación del patrimonio" });
+    for (const name of [/^Ingresos/, /^Gastos/, /^Diferencia de cambio realizada/, /^Saldos iniciales y capital/, /^Patrimonio neto al final/, /^Patrimonio neto al 23/]) {
+      expect(within(within(table).getByRole("rowheader", { name })).getByText("Incompleto")).toBeInTheDocument();
     }
-    expect(rowsOf(table)).toContainEqual(["Unrealized FX change", "+50.00"]);
-    expect(rowsOf(table)).toContainEqual(["Translation difference", "Not available: something in this period could not be valued"]);
-    expect(screen.queryByText(/Books reconcile/)).not.toBeInTheDocument();
-    expect(screen.getByText("Reconciliation shown for the valued part only")).toBeInTheDocument();
-    expect(await screen.findByText(/^Salary: there is no/)).toBeInTheDocument();
+    expect(rowsOf(table)).toContainEqual(["Variación por diferencia de cambio no realizada", "+50,00"]);
+    expect(rowsOf(table)).toContainEqual(["Diferencia de conversión", "No disponible: algo de este período no se pudo valuar"]);
+    expect(screen.queryByText(/La contabilidad cierra/)).not.toBeInTheDocument();
+    expect(screen.getByText("Se muestra la conciliación solo de la parte valuada")).toBeInTheDocument();
+    expect(await screen.findByText(/^Salary: no hay/)).toBeInTheDocument();
   });
 
   it("says what is not available when a holding could not be valued, and which one", async () => {
@@ -93,20 +93,20 @@ describe("net worth bridge", () => {
       complete: false,
       unvalued: [{ accountId: BANK_EUR.id, currency: "EUR", at: "2026-12-23T15:00:00.000Z", reason: "RATE_NOT_FOUND" }],
     });
-    const table = await screen.findByRole("table", { name: "Net worth bridge" });
-    const missing = "Not available: something in this period could not be valued";
+    const table = await screen.findByRole("table", { name: "Variación del patrimonio" });
+    const missing = "No disponible: algo de este período no se pudo valuar";
     expect(rowsOf(table)).toEqual(
       expect.arrayContaining([
-        ["Unrealized FX change", missing],
-        ["Translation difference", missing],
+        ["Variación por diferencia de cambio no realizada", missing],
+        ["Diferencia de conversión", missing],
       ]),
     );
-    expect(within(table).getAllByText("Incomplete")).toHaveLength(6);
-    expect(screen.queryByText(/Books reconcile/)).not.toBeInTheDocument();
-    expect(screen.getByText("Whether the books reconcile could not be checked")).toBeInTheDocument();
+    expect(within(table).getAllByText("Incompleto")).toHaveLength(6);
+    expect(screen.queryByText(/La contabilidad cierra/)).not.toBeInTheDocument();
+    expect(screen.getByText("No se pudo comprobar si la contabilidad cierra")).toBeInTheDocument();
     // The API does not say which of the two currencies lacked the rate.
-    expect(await screen.findByText("Euros (EUR): there is no EUR/ARS or EUR/USD rate on or before Dec 23, 2026, 12:00.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Add EUR/ARS rate" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Add EUR/USD rate" })).toBeInTheDocument();
+    expect(await screen.findByText("Euros (EUR): no hay un tipo de cambio EUR/ARS o EUR/USD al 23 dic 2026, 15:00 o antes.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Agregar tipo de cambio EUR/ARS" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Agregar tipo de cambio EUR/USD" })).toBeInTheDocument();
   });
 });

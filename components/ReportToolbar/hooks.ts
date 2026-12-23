@@ -1,6 +1,6 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { nowIn } from "@/lib/format";
+import { nowLocal } from "@/lib/format";
 import { useForm } from "@/lib/forms/useForm";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import type { ReportConfig, ReportContext, ReportToolbarProps, ToolbarValues } from "./types";
@@ -8,11 +8,11 @@ import { apiDates, optionsSchema, readOptions, toQuery, toValues } from "./utils
 
 /** The options of a report, kept in the URL so it can be shared. Needs a `<Suspense>` above it (`useSearchParams`). */
 export function useReportOptions(config: ReportConfig): ReportToolbarProps & { dates: ReturnType<typeof apiDates> } {
-  const { ledger, currencies, displayCurrency } = useCurrentLedger();
+  const { currencies, displayCurrency } = useCurrentLedger();
   const router = useRouter();
   const pathname = usePathname();
   const query = useSearchParams();
-  const context: ReportContext = { today: nowIn(ledger.timezone).date, timezone: ledger.timezone, currencies, displayCurrency };
+  const context: ReportContext = { today: nowLocal().date, currencies, displayCurrency };
   const options = readOptions(query, config, context);
   return { config, context, options, dates: apiDates(options, context), onApply: (next) => router.push(`${pathname}?${toQuery(next)}`) };
 }

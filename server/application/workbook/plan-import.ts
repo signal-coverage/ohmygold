@@ -3,11 +3,12 @@ import { commandPayload, parsePostCommand, type PostCommand } from "@/server/app
 import { currencyCodesOf } from "@/server/application/context";
 import { ValidationError } from "@/server/application/errors";
 import { SYSTEM_ACCOUNT_SPECS, SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec, type SystemAccountSpec } from "@/server/application/system-keys";
-import { isKnownTimezone } from "@/server/application/use-cases/create-ledger";
 import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import { collectIssues, type Issues } from "@/server/application/workbook/issues";
 import { mapAccountRefs } from "@/server/application/workbook/keys";
+import { ambiguityOf } from "@/server/application/workbook/parse-rows";
 import type { AccountRow, OperationRow, RateRow, RowPlace, WorkbookData } from "@/server/application/workbook/model";
+import { META_LABELS, columnLabel, sheetLabel, systemLabel, valueLabel } from "@/server/application/workbook/schema";
 import { RULE_VERSION, d, type Currency, type Decimal } from "@/server/domain";
 
 export type PlannedOperation = { row: OperationRow } & (
@@ -38,7 +39,7 @@ export function planImport(data: WorkbookData, catalog: readonly Currency[]): { 
 function planAll(data: WorkbookData, catalog: readonly Currency[], issues: Issues): ImportPlan | undefined {
   // Other posting rules explain every other difference, so they are reported alone.
   if (data.meta.ruleVersion !== RULE_VERSION) {
-    issues.add({ sheet: "Meta", column: "Value", message: `the file was made with posting rule version ${data.meta.ruleVersion}; only version ${RULE_VERSION} can be imported` });
+    issues.add({ sheet: "Meta", column: "Value", message: `el archivo se hizo con la versión ${data.meta.ruleVersion} de las reglas contables; solo se puede importar la versión ${RULE_VERSION}` });
     return undefined;
   }
   const currencies = checkCurrencies(data, catalog, issues);
@@ -55,28 +56,28 @@ function planAll(data: WorkbookData, catalog: readonly Currency[], issues: Issue
 
 const MAX_TEXT_IN_MESSAGE = 64;
 const quoted = (text: string): string => `"${text.length <= MAX_TEXT_IN_MESSAGE ? text : `${text.slice(0, MAX_TEXT_IN_MESSAGE)}…`}"`;
-const unknownAccount = (key: string): string => `no row of Accounts or Categories has the key ${quoted(key)}`;
-const unknownCurrency = (code: string): string => `the currency ${quoted(code)} is not in the Currencies sheet`;
+const unknownAccount = (key: string): string => `ninguna fila de ${sheetLabel("Accounts")} ni de ${sheetLabel("Categories")} tiene la clave ${quoted(key)}`;
+const unknownCurrency = (code: string): string => `la moneda ${quoted(code)} no está en la hoja ${sheetLabel("Currencies")}`;
 
 /** Text columns take neither NUL nor half a surrogate pair. */
 const isStorable = (text: string): boolean => !/\u0000|\p{Surrogate}/u.test(text);
-const NOT_STORABLE = "contains a character that cannot be stored";
+const NOT_STORABLE = "contiene un carácter que no se puede guardar";
 
 function checkText(issues: Issues, at: RowPlace, column: string, text: string, max: number): void {
-  if (text.trim() === "") issues.add({ ...at, column, message: "is required" });
-  else if (text.trim().length > max) issues.add({ ...at, column, message: `must have at most ${max} characters` });
+  if (text.trim() === "") issues.add({ ...at, column, message: "es obligatorio" });
+  else if (text.trim().length > max) issues.add({ ...at, column, message: `debe tener como máximo ${max} caracteres` });
   else if (!isStorable(text)) issues.add({ ...at, column, message: NOT_STORABLE });
 }
 
 /** `YYYY` below 1000 is a typing mistake, and the database reads the oldest of them differently. */
 function checkInstant(issues: Issues, at: RowPlace, column: string, iso: string): void {
-  if (new Date(iso).getUTCFullYear() < 1000) issues.add({ ...at, column, message: "is not a plausible date" });
+  if (new Date(iso).getUTCFullYear() < 1000) issues.add({ ...at, column, message: "no es una fecha posible" });
 }
 
 /** Amounts are stored with 38 digits, 18 of them decimals. */
 const LIMIT = d(`1${"0".repeat(20)}`);
 const fits = (value: Decimal): boolean => value.abs().lessThan(LIMIT);
-const TOO_LARGE = "is too large: at most 20 digits before the decimal point";
+const TOO_LARGE = "es demasiado grande: como máximo 20 dígitos antes del punto decimal";
 
 /** Reports the second and later uses of a value within one namespace. */
 function uniqueness(issues: Issues, what: string): (at: RowPlace, column: string, value: string) => boolean {
@@ -84,7 +85,7 @@ function uniqueness(issues: Issues, what: string): (at: RowPlace, column: string
   return (at, column, value) => {
     const taken = first.get(value);
     if (taken === undefined) first.set(value, at);
-    else issues.add({ ...at, column, message: `the ${what} ${quoted(value)} was already used in ${taken.sheet} row ${taken.row}` });
+    else issues.add({ ...at, column, message: `${what} ${quoted(value)} ya se usó en ${sheetLabel(taken.sheet)} fila ${taken.row}` });
     return taken === undefined;
   };
 }
@@ -103,7 +104,7 @@ function linkedFirst<R extends { at: RowPlace; key: string }>(rows: readonly R[]
       next = link === undefined ? undefined : byKey.get(link);
     }
     if (next && (chain.has(next) || cyclic.has(next))) {
-      if (chain.has(next)) issues.add({ ...next.at, column, message: `${quoted(next.key)} leads back to itself` });
+      if (chain.has(next)) issues.add({ ...next.at, column, message: `${quoted(next.key)} vuelve a sí misma` });
       for (const r of chain) cyclic.add(r);
     } else {
       for (const r of [...chain].reverse()) placed.add(r);
@@ -115,13 +116,13 @@ function linkedFirst<R extends { at: RowPlace; key: string }>(rows: readonly R[]
 /** The codes the file may use: rows of `Currencies` that agree with the application's catalog. */
 function checkCurrencies(data: WorkbookData, catalog: readonly Currency[], issues: Issues): ReadonlySet<string> {
   const byCode = new Map(catalog.map((c) => [c.code, c]));
-  const unique = uniqueness(issues, "code");
+  const unique = uniqueness(issues, "el código");
   for (const { at, code, kind, scale } of data.currencies) {
     if (!unique(at, "Code", code)) continue;
     const known = byCode.get(code);
-    if (!known) issues.add({ ...at, column: "Code", message: `${quoted(code)} is not a currency of this application` });
-    else if (known.kind !== kind) issues.add({ ...at, column: "Kind", message: `${code} is ${known.kind} in this application` });
-    else if (known.scale !== scale) issues.add({ ...at, column: "Scale", message: `${code} has ${known.scale} decimals in this application, not ${scale}` });
+    if (!known) issues.add({ ...at, column: "Code", message: `${quoted(code)} no es una moneda de esta aplicación` });
+    else if (known.kind !== kind) issues.add({ ...at, column: "Kind", message: `${code} es ${valueLabel(known.kind)} en esta aplicación` });
+    else if (known.scale !== scale) issues.add({ ...at, column: "Scale", message: `${code} tiene ${known.scale} decimales en esta aplicación, no ${scale}` });
   }
   // A code reported above is not reported again wherever it is used.
   return new Set(data.currencies.map((c) => c.code));
@@ -129,9 +130,8 @@ function checkCurrencies(data: WorkbookData, catalog: readonly Currency[], issue
 
 function checkMeta({ meta }: WorkbookData, currencies: ReadonlySet<string>, issues: Issues): void {
   const report = (message: string) => issues.add({ sheet: "Meta", column: "Value", message });
-  if (!currencies.has(meta.functionalCurrency)) report(`FunctionalCurrency: ${unknownCurrency(meta.functionalCurrency)}`);
-  if (!isKnownTimezone(meta.timezone)) report(`Timezone: ${quoted(meta.timezone)} is not a known timezone, such as America/Argentina/Buenos_Aires`);
-  if (!isStorable(meta.exportCode)) report(`ExportCode: ${NOT_STORABLE}`);
+  if (!currencies.has(meta.functionalCurrency)) report(`${META_LABELS.FunctionalCurrency}: ${unknownCurrency(meta.functionalCurrency)}`);
+  if (!isStorable(meta.exportCode)) report(`${META_LABELS.ExportCode}: ${NOT_STORABLE}`);
 }
 
 function systemSpecs(currencies: ReadonlySet<string>): ReadonlyMap<string, SystemAccountSpec> {
@@ -143,8 +143,8 @@ function planAccounts(data: WorkbookData, currencies: ReadonlySet<string>, issue
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const specs = systemSpecs(currencies);
   const system = new Map<string, AccountRow>();
-  const uniqueKey = uniqueness(issues, "key");
-  const uniqueSystem = uniqueness(issues, "system key");
+  const uniqueKey = uniqueness(issues, "la clave");
+  const uniqueSystem = uniqueness(issues, "la clave de sistema");
 
   for (const row of rows) {
     const { at } = row;
@@ -157,23 +157,24 @@ function planAccounts(data: WorkbookData, currencies: ReadonlySet<string>, issue
 
     if (row.systemKey !== undefined) {
       const spec = specs.get(row.systemKey);
+      const shown = systemLabel(row.systemKey);
       if (!spec) {
-        report("System", `${quoted(row.systemKey)} is not an account every ledger owns; leave System blank for your own accounts`);
+        report("System", `${quoted(shown)} no es una cuenta que tenga todo libro; deje ${columnLabel("System")} vacío en sus propias cuentas`);
         continue;
       }
-      if (uniqueSystem(at, "System", row.systemKey)) system.set(row.systemKey, row);
-      if (row.kind !== spec.kind) report("Kind", `the system account ${spec.key} is ${spec.kind}`);
-      if (row.currency !== spec.currency) report("Currency", spec.currency === undefined ? `the system account ${spec.key} has no currency` : `the system account ${spec.key} is held in ${spec.currency}`);
-      if (row.openedAt !== SYSTEM_ACCOUNT_OPENED_AT) report("OpenedAt", `system accounts are open since ${SYSTEM_ACCOUNT_OPENED_AT}`);
-      if (row.status !== "OPEN") report("Status", "system accounts cannot be closed");
-      if (row.parent !== undefined) report("Parent", "system accounts have no parent");
+      if (uniqueSystem(at, "System", shown)) system.set(row.systemKey, row);
+      if (row.kind !== spec.kind) report("Kind", `la cuenta de sistema ${quoted(shown)} es ${valueLabel(spec.kind)}`);
+      if (row.currency !== spec.currency) report("Currency", spec.currency === undefined ? `la cuenta de sistema ${quoted(shown)} no tiene moneda` : `la cuenta de sistema ${quoted(shown)} es en ${spec.currency}`);
+      if (row.openedAt !== SYSTEM_ACCOUNT_OPENED_AT) report("OpenedAt", `las cuentas de sistema están abiertas desde ${SYSTEM_ACCOUNT_OPENED_AT}`);
+      if (row.status !== "OPEN") report("Status", "las cuentas de sistema no se pueden cerrar");
+      if (row.parent !== undefined) report("Parent", "las cuentas de sistema no tienen cuenta superior");
       continue;
     }
     if (row.parent === undefined) continue;
     const parent = byKey.get(row.parent);
     if (!parent) report("Parent", unknownAccount(row.parent));
-    else if (parent.systemKey !== undefined) report("Parent", `${quoted(row.parent)} is a system account and cannot be a parent`);
-    else if (parent.kind !== row.kind) report("Parent", `a parent must be of the same kind: ${quoted(row.parent)} is ${parent.kind}`);
+    else if (parent.systemKey !== undefined) report("Parent", `${quoted(row.parent)} es una cuenta de sistema y no puede tener subcuentas`);
+    else if (parent.kind !== row.kind) report("Parent", `la cuenta superior debe ser de la misma clase: ${quoted(row.parent)} es ${valueLabel(parent.kind)}`);
   }
   const own = rows.filter((r) => r.systemKey === undefined);
   return { system, accounts: linkedFirst(own, (r) => r.parent, "Parent", issues), known: new Set(byKey.keys()) };
@@ -181,14 +182,14 @@ function planAccounts(data: WorkbookData, currencies: ReadonlySet<string>, issue
 
 function planRates(rows: readonly RateRow[], currencies: ReadonlySet<string>, issues: Issues): RateRow[] {
   const byKey = new Map(rows.map((r) => [r.key, r]));
-  const uniqueKey = uniqueness(issues, "key");
+  const uniqueKey = uniqueness(issues, "la clave");
   const corrected = new Map<string, RateRow>();
   for (const row of rows) {
     const { at } = row;
     const report = (column: string, message: string) => issues.add({ ...at, column, message });
     uniqueKey(at, "Key", row.key);
     for (const [column, code] of [["Base", row.base], ["Quote", row.quote]] as const) if (!currencies.has(code)) report(column, unknownCurrency(code));
-    if (row.base === row.quote) report("Quote", "base and quote must differ");
+    if (row.base === row.quote) report("Quote", "las dos monedas deben ser distintas");
     if (!fits(d(row.rate))) report("Rate", TOO_LARGE);
     checkText(issues, at, "Source", row.source, 60);
     checkInstant(issues, at, "EffectiveAt", row.effectiveAt);
@@ -196,9 +197,9 @@ function planRates(rows: readonly RateRow[], currencies: ReadonlySet<string>, is
     if (row.supersedes === undefined) continue;
     const target = byKey.get(row.supersedes);
     const earlier = corrected.get(row.supersedes);
-    if (!target) report("Supersedes", `no row of Rates has the key ${quoted(row.supersedes)}`);
-    else if (target.base !== row.base || target.quote !== row.quote || target.source.trim() !== row.source.trim()) report("Supersedes", `a rate corrects one of the same pair and source; ${quoted(target.key)} is another`);
-    else if (earlier) report("Supersedes", `${quoted(target.key)} was already corrected in row ${earlier.at.row}`);
+    if (!target) report("Supersedes", `ninguna fila de ${sheetLabel("Rates")} tiene la clave ${quoted(row.supersedes)}`);
+    else if (target.base !== row.base || target.quote !== row.quote || target.source.trim() !== row.source.trim()) report("Supersedes", `un tipo de cambio corrige otro del mismo par y fuente; ${quoted(target.key)} es distinto`);
+    else if (earlier) report("Supersedes", `${quoted(target.key)} ya se corrigió en la fila ${earlier.at.row}`);
     else corrected.set(target.key, row);
   }
   return linkedFirst(rows, (r) => r.supersedes, "Supersedes", issues);
@@ -213,9 +214,9 @@ const reversalSchema = z.strictObject({
 
 function planOperations(rows: readonly OperationRow[], accounts: ReadonlySet<string>, currencies: ReadonlySet<string>, issues: Issues): PlannedOperation[] {
   const all = new Map(rows.map((r) => [r.key, r]));
-  const uniqueKey = uniqueness(issues, "key");
-  const uniqueRef = uniqueness(issues, "reference");
-  const uniquePlace = uniqueness(issues, "place");
+  const uniqueKey = uniqueness(issues, "la clave");
+  const uniqueRef = uniqueness(issues, "la referencia");
+  const uniquePlace = uniqueness(issues, "la posición");
   const above = new Map<string, OperationRow>();
   const reversed = new Map<string, OperationRow>();
   const replaced = new Map<string, OperationRow>();
@@ -226,13 +227,13 @@ function planOperations(rows: readonly OperationRow[], accounts: ReadonlySet<str
     /** The operation a link names, if it is one that was posted before this row. */
     const linked = (column: "Reverses" | "Supersedes", key: string): OperationRow | undefined => {
       const target = above.get(key);
-      if (!target) report(column, all.has(key) ? `${quoted(key)} must be above this row: rows are posted in order` : `no row of Operations has the key ${quoted(key)}`);
+      if (!target) report(column, all.has(key) ? `${quoted(key)} debe estar más arriba que esta fila: las filas se registran en orden` : `ninguna fila de ${sheetLabel("Operations")} tiene la clave ${quoted(key)}`);
       return target;
     };
 
     const isNew = uniqueKey(at, "Key", row.key);
     if (!isStorable(row.key)) report("Key", NOT_STORABLE);
-    if (row.ruleVersion !== RULE_VERSION) report("RuleVersion", `the operation was posted with rule version ${row.ruleVersion}; only version ${RULE_VERSION} can be imported`);
+    if (row.ruleVersion !== RULE_VERSION) report("RuleVersion", `la operación se registró con la versión ${row.ruleVersion} de las reglas; solo se puede importar la versión ${RULE_VERSION}`);
     if (row.originalCreatedBy !== undefined) checkText(issues, at, "OriginalCreatedBy", row.originalCreatedBy, 200);
     checkInstant(issues, at, "EffectiveAt", row.effectiveAt);
     if (row.originalRecordedAt !== undefined) checkInstant(issues, at, "OriginalRecordedAt", row.originalRecordedAt);
@@ -242,22 +243,22 @@ function planOperations(rows: readonly OperationRow[], accounts: ReadonlySet<str
     if (row.type === "REVERSAL") {
       planned = planReversalRow(row, report);
       for (const [column, value] of [["ExternalRef", row.externalRef], ["EvidenceRef", row.evidenceRef], ["Supersedes", row.supersedes], ["LotOrder", row.lotOrder]] as const) {
-        if (value !== undefined) report(column, "must be blank in a REVERSAL");
+        if (value !== undefined) report(column, `debe quedar vacío en una ${valueLabel("REVERSAL")}`);
       }
       const target = row.reverses === undefined ? undefined : linked("Reverses", row.reverses);
       const earlier = target && reversed.get(target.key);
-      if (row.reverses === undefined) report("Reverses", "is required for a REVERSAL");
-      else if (target?.type === "REVERSAL") report("Reverses", `${quoted(target.key)} is a reversal and cannot itself be reversed`);
-      else if (target && earlier) report("Reverses", `${quoted(target.key)} was already reversed in row ${earlier.at.row}`);
+      if (row.reverses === undefined) report("Reverses", `es obligatorio en una ${valueLabel("REVERSAL")}`);
+      else if (target?.type === "REVERSAL") report("Reverses", `${quoted(target.key)} es una anulación y no se puede anular`);
+      else if (target && earlier) report("Reverses", `${quoted(target.key)} ya se anuló en la fila ${earlier.at.row}`);
       else if (target) reversed.set(target.key, row);
     } else {
       planned = planCommandRow(row, accounts, currencies, report);
-      if (row.reverses !== undefined) report("Reverses", "only a REVERSAL reverses another operation");
+      if (row.reverses !== undefined) report("Reverses", `solo una ${valueLabel("REVERSAL")} anula otra operación`);
       if (row.externalRef !== undefined) uniqueRef(at, "ExternalRef", row.externalRef.trim());
       const target = row.supersedes === undefined ? undefined : linked("Supersedes", row.supersedes);
       const earlier = target && replaced.get(target.key);
-      if (target && !reversed.has(target.key)) report("Supersedes", `${quoted(target.key)} is not reversed above this row; a correction replaces a reversed operation`);
-      else if (target && earlier) report("Supersedes", `${quoted(target.key)} was already corrected in row ${earlier.at.row}`);
+      if (target && !reversed.has(target.key)) report("Supersedes", `${quoted(target.key)} no está anulada más arriba de esta fila; una corrección reemplaza una operación anulada`);
+      else if (target && earlier) report("Supersedes", `${quoted(target.key)} ya se corrigió en la fila ${earlier.at.row}`);
       else if (target) replaced.set(target.key, row);
     }
     if (isNew) above.set(row.key, row);
@@ -269,7 +270,7 @@ type Report = (column: string, message: string) => void;
 
 /** The columns people read repeat what the payload says; one that disagrees means one of the two was edited alone. */
 function compareWithPayload(report: Report, pairs: readonly (readonly [column: string, cell: string | undefined, payload: string | undefined])[]): void {
-  for (const [column, cell, payload] of pairs) if (cell !== payload) report(column, `differs from the Payload, which says ${payload === undefined ? "nothing" : quoted(payload)}`);
+  for (const [column, cell, payload] of pairs) if (cell !== payload) report(column, `no coincide con la columna ${columnLabel("Payload")}, que dice ${payload === undefined ? "nada" : quoted(payload)}`);
 }
 
 const instantOf = (iso: string): string => new Date(iso).toISOString();
@@ -277,7 +278,7 @@ const instantOf = (iso: string): string => new Date(iso).toISOString();
 function planReversalRow(row: OperationRow, report: Report): PlannedOperation | undefined {
   const parsed = reversalSchema.safeParse(row.payload);
   if (!parsed.success) {
-    for (const issue of parsed.error.issues) report("Payload", `${issue.path.join(".") || "(root)"}: ${issue.message}`);
+    for (const issue of parsed.error.issues) report("Payload", `${issue.path.join(".") || "(raíz)"}: ${issue.message}`);
     return undefined;
   }
   const { reversesOperationId, reason, effectiveAt } = parsed.data;
@@ -292,8 +293,12 @@ function planReversalRow(row: OperationRow, report: Report): PlannedOperation | 
 
 function planCommandRow(row: OperationRow, accounts: ReadonlySet<string>, currencies: ReadonlySet<string>, report: Report): PlannedOperation | undefined {
   if ("idempotencyKey" in row.payload) {
-    report("Payload", "idempotencyKey: is not part of the format");
+    report("Payload", "idempotencyKey: no forma parte del formato");
     return undefined;
+  }
+  for (const [path, text] of figuresOf(row.payload)) {
+    const ambiguity = ambiguityOf(text);
+    if (ambiguity) report("Payload", `${path}: ${ambiguity}`);
   }
   let command: PostCommand;
   try {
@@ -323,9 +328,16 @@ function planCommandRow(row: OperationRow, accounts: ReadonlySet<string>, curren
   const { texts, sums } = contentOf(commandPayload(command));
   if (!texts.every(isStorable)) report("Payload", NOT_STORABLE);
   const valued = overrides.map((o) => (sums.get(o.base) ?? d("0")).times(d(o.rate)));
-  if (![...sums.values(), ...overrides.map((o) => d(o.rate)), ...valued].every(fits)) report("Payload", `an amount, a rate or their product ${TOO_LARGE}`);
-  if (overrides.some((o) => d(o.rate).decimalPlaces() > 18)) report("Payload", "a rate has at most 18 decimals");
+  if (![...sums.values(), ...overrides.map((o) => d(o.rate)), ...valued].every(fits)) report("Payload", `un importe, un tipo de cambio o su producto ${TOO_LARGE}`);
+  if (overrides.some((o) => d(o.rate).decimalPlaces() > 18)) report("Payload", "un tipo de cambio admite hasta 18 decimales");
   return { kind: "POST", row, command };
+}
+
+/** The amounts and rates of a payload as they are written, each with its path. */
+function figuresOf(value: unknown, path: readonly string[] = []): [path: string, text: string][] {
+  if (typeof value === "string") return ["amount", "rate"].includes(path.at(-1) ?? "") ? [[path.join("."), value]] : [];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, child]) => figuresOf(child, [...path, key]));
 }
 
 /** Every text of a payload, and the total of its amounts per currency. */

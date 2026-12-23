@@ -46,14 +46,21 @@ Never run `prisma db update` on a hardened database: it reconciles to the contra
 | Migration | Contract change | `rawSql` hardening |
 | --- | --- | --- |
 | `identity_catalog` | Ledger, member, currency, rate, account | `ledger_currency_in_scope()` scope triggers: a currency is a system currency or custom to the same ledger |
-| `journal` | Operation, entry, posting, lot, consumption, assertion, audit log, import record | Scope triggers (posting, lot). Append-only: `ledger_reject_mutation()` on UPDATE, DELETE and TRUNCATE for operation, journal_entry, posting, audit_log, exchange_rate, lot_consumption. Deferred `posting_entry_balanced`. `ledger_validate_posting()` (sealing, currency match, scale, rate, functional amount). `ledger_stamp_operation()` (`recordedAt := now()`, effective date vs. ledger timezone). Guards on ledger, account, currency |
+| `journal` | Operation, entry, posting, lot, consumption, assertion, audit log, import record | Scope triggers (posting, lot). Append-only: `ledger_reject_mutation()` on UPDATE, DELETE and TRUNCATE for operation, journal_entry, posting, audit_log, exchange_rate, lot_consumption. Deferred `posting_entry_balanced`. `ledger_validate_posting()` (sealing, currency match, scale, rate, functional amount). `ledger_stamp_operation()` (`recordedAt := now()`, effective date = the UTC day of `effectiveAt`; see `drop_timezone`). Guards on ledger, account, currency |
 | `lot_guards` | Lot `@@check` constraints | `ledger_guard_lot()` (immutable columns). Lots cannot be deleted or truncated |
 | `lot_availability` | `Lot.heldSince` (+ check `heldSince >= acquiredAt`) | Balance, posting, operation and currency-scope validators become `SECURITY DEFINER` (RLS cannot blind them). `journal_entry_stamp` sets `createdTxid`. `ledger_guard_lot()` replaced: a voided lot is final, `heldSince` is immutable. `ledger_validate_lot()`: ASSET account, account currency, source posting of the same account |
-| `write_side` | `Posting.position` (+ unique per entry, non-zero amount), `Account.systemKey` (+ `isSystem` iff key, unique per ledger), `Ledger.defaultRateSource` / `rateMaxAgeDays`, one reversal per entry, reversal shape and self-reference checks | `GRANT UPDATE` on the rate settings. `journal_entry_seq`: an entry's `seq` must equal `ledger.lastSeq`, which `ledger_guard` lets move by exactly +1 (the application bumps the counter first, under the ledger lock). Deferred `journal_entry_not_empty` (at least two postings). `account_parent` (no cycles). `ledger_guard` also freezes the timezone once the ledger has operations. `currency_code_scope` (a ledger currency cannot reuse a system code). Data: the system currency catalog (ARS, USD, EUR, BRL, USDC, USDT, BTC, ETH) is seeded by a `dataTransform` with fixed ids, because the application role cannot insert system currencies and a data-only migration would be a self-edge |
+| `write_side` | `Posting.position` (+ unique per entry, non-zero amount), `Account.systemKey` (+ `isSystem` iff key, unique per ledger), `Ledger.defaultRateSource` / `rateMaxAgeDays`, one reversal per entry, reversal shape and self-reference checks | `GRANT UPDATE` on the rate settings. `journal_entry_seq`: an entry's `seq` must equal `ledger.lastSeq`, which `ledger_guard` lets move by exactly +1 (the application bumps the counter first, under the ledger lock). Deferred `journal_entry_not_empty` (at least two postings). `account_parent` (no cycles). `currency_code_scope` (a ledger currency cannot reuse a system code). Data: the system currency catalog (ARS, USD, EUR, BRL, USDC, USDT, BTC, ETH) is seeded by a `dataTransform` with fixed ids, because the application role cannot insert system currencies and a data-only migration would be a self-edge |
 | `import_lookup` | `import_record`: index on `fileHash`, policy `member_imports` (SELECT the records of any ledger the user is a member of, so an import into a new ledger can warn about a repeated file) | None |
 | `access_control` | `@@rls` + policies on 13 tables, `@@index([userId])` | Role `ohmygold_app` (first step). Grants (last step): SELECT/INSERT, plus column-limited UPDATE on mutable tables |
+| `drop_timezone` | Drops `Ledger.timezone` (destructive) | Replaces `ledger_stamp_operation()` (`effectiveDate = (effectiveAt AT TIME ZONE 'UTC')::date`) and `ledger_guard_ledger()` (no timezone to freeze) |
 
 `migrations.db.test.ts` pins this matrix: the exact table list, the exact trigger list, RLS enabled everywhere, and that `ohmygold_app` holds only SELECT/INSERT (plus column UPDATE, never on append-only tables). **A new table or trigger fails that test until you add it there**, which is the point: a new table also needs a `GRANT` and a policy.
+
+## Dates and times
+
+The books have no timezone. `effectiveAt` is the date and time the user typed, stored as if it were UTC, and `effectiveDate` is its day. System timestamps (`recordedAt`, audit, import) are real instants. "Now", for comparisons with `effectiveAt`, is the wall clock of the caller, sent by the browser in the `x-wall-clock` header (`server/api/wall-clock.ts`); without it, UTC.
+
+Rows stored before `drop_timezone` keep what they had: a real instant in `effectiveAt` and a day computed in the ledger's old timezone. The journal is append-only, so they are not rewritten, and they now show in UTC.
 
 ## Roles and provisioning
 
@@ -134,15 +141,17 @@ One `.xlsx` format serves the export, the template and the import (spec section 
 
 ### Format
 
+The file is written in Spanish: sheet names, column headers, dropdown values, account subtypes, the `Sistema` column, the field names of `Información`, the keys an export or the template makes up (`CTA-1`, `CAT-1`, `TC-1`, `OP-1`) and the `EJEMPLO-` prefix of the template's example rows. The code uses English ids, and `workbook/schema.ts` maps them; only the field names and codes inside the `Datos` JSON stay in English in the file. Keys are free text: an import accepts whatever a person chose.
+
 | Sheet | Content |
 | --- | --- |
-| `Meta` | Layout version, export code, functional currency, timezone, rule version, date, end of the source's audit trail (informational). |
-| `Currencies` | The currencies the file may use. They must match the system catalog. |
-| `Accounts`, `Categories` | ASSET, LIABILITY and EQUITY accounts; INCOME and EXPENSE accounts. `System` marks the ones every ledger owns. |
-| `Rates` | The rate table, corrections included. Operations never read it during an import. |
-| `Operations` | One row per operation, in the order they were recorded. `Payload` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `LotOrder` keeps FIFO ties as they were. |
-| `Journal` | Totals per account and currency that the import must reproduce. |
-| `Tags`, `Instructions` | Ignored by the import. |
+| `Información` | Layout version, export code, functional currency, rule version, date, end of the source's audit trail (informational). |
+| `Monedas` | The currencies the file may use. They must match the system catalog. |
+| `Cuentas`, `Categorías` | Asset, liability and equity accounts; income and expense accounts. `Sistema` marks the ones every ledger owns. |
+| `Tipos de cambio` | The rate table, corrections included. Operations never read it during an import. |
+| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Orden de lotes` keeps FIFO ties as they were. |
+| `Control` | Totals per account and currency that the import must reproduce. |
+| `Etiquetas`, `Instrucciones` | Ignored by the import. |
 
 Every cell is text. Money never passes through an Excel number: a numeric cell is accepted only when its double is exactly the decimal written in the file (0.5 is, 0.1 is not). Text that starts with `=`, `+`, `-` or `@` is stored with a leading `'`, which the reader removes. Formulas are refused.
 
@@ -163,7 +172,7 @@ The upload is refused by `Content-Length` and again while it is read, so an over
 ### Import
 
 - **A copy, never a restore.** The import creates a new ledger, owned by whoever imports, with new ids, a new hash chain and one `LEDGER_IMPORTED` audit row. The original date of recording and author survive only as provenance columns.
-- **A replay.** Each operation goes through the normal posting and reversal rules, with the file's own rates, in one `create` transaction. The resulting balances must equal the `Journal` sheet, or everything rolls back. A file with another `ruleVersion` is refused.
+- **A replay.** Each operation goes through the normal posting and reversal rules, with the file's own rates, in one `create` transaction. The resulting balances must equal the `Control` sheet, or everything rolls back. A file with another `ruleVersion` is refused.
 - **The preview is the same replay, rolled back** (`dryRun`). It takes as long as the import and stores nothing.
 - **Idempotent.** The client chooses the new ledger's id. The same id with the same file (SHA-256) returns the first result; with another file it is a conflict. The same file under a new id is allowed, with a warning in the preview.
 - **Replace is two steps**, because a unit of work covers one ledger. The new ledger is imported and committed; then the old one is locked and archived, if its `lastSeq` is still the one the preview saw. Otherwise both stay active and the answer is `replaced: false`. `lastSeq` moves only with entries: accounts, rates or settings changed meanwhile are not noticed.

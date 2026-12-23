@@ -5,7 +5,7 @@ import type { ImportFailedProps } from "./types";
 export function ImportFailed({ reason }: ImportFailedProps) {
   return (
     <Alert tone="danger" title={reason}>
-      Trying again is safe: if the import did finish, the server finds it instead of repeating it.
+      Reintentar es seguro: si la importación llegó a terminar, el servidor la encuentra en lugar de repetirla.
     </Alert>
   );
 }

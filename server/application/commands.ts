@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/server/application/zod-locale";
 import { ValidationError } from "@/server/application/errors";
 import { d } from "@/server/domain";
 
@@ -7,8 +8,8 @@ const DECIMAL_TEXT = /^\d+(\.\d+)?$/;
 /** Plain positive decimal text, normalized so equal numbers have one spelling ("10.00" -> "10"). */
 export const positiveDecimal = z
   .string()
-  .regex(DECIMAL_TEXT, "must be plain decimal text such as 12.5")
-  .refine((text) => /[1-9]/.test(text), "must be greater than zero")
+  .regex(DECIMAL_TEXT, "debe ser un número decimal simple, como 12.5")
+  .refine((text) => /[1-9]/.test(text), "debe ser mayor que cero")
   .transform((text) => d(text).toFixed());
 
 const currencyCode = z.string().min(1).max(16);
@@ -22,7 +23,7 @@ const rateOverride = z.strictObject({
   base: currencyCode,
   quote: currencyCode,
   rate: positiveDecimal,
-  reason: z.string().trim().min(1, "a rate override needs a reason"),
+  reason: z.string().trim().min(1, "un tipo de cambio propio necesita un motivo"),
 });
 
 const fee = z.strictObject({ amount: money, expenseAccountId: accountId });
@@ -102,7 +103,7 @@ const UUID = z.uuid();
  */
 export function requireUuidAccountIds(command: PostCommand): void {
   const bad = accountRefs(command).filter(([, id]) => !UUID.safeParse(id).success);
-  if (bad.length > 0) throw new ValidationError(bad.map(([path]) => `${path}: must be an account id (UUID)`));
+  if (bad.length > 0) throw new ValidationError(bad.map(([path]) => `${path}: debe ser el identificador de una cuenta (UUID)`));
 }
 
 /**

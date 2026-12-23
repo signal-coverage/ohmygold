@@ -63,7 +63,6 @@ model Ledger {
   id                   Uuid         @id @onCreate(uuid(7))
   name                 String
   functionalCurrencyId Uuid
-  timezone             String
   lockedThrough        Date?
   status               LedgerStatus @default(ACTIVE)
   sourceExportCode     String?

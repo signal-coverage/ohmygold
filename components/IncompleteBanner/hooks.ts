@@ -10,10 +10,10 @@ export function useIncompleteBanner() {
 
   /** A line without an account is the revaluation of all holdings. */
   function nameOf(accountId: string | undefined): string {
-    if (accountId === undefined) return "The change in value of your holdings";
+    if (accountId === undefined) return "La variación del valor de sus tenencias";
     const list = accounts.data ?? [];
     const account = list.find((a) => a.id === accountId);
-    return account === undefined ? "An account" : accountLabel(account, list);
+    return account === undefined ? "Una cuenta" : accountLabel(account, list);
   }
 
   return { nameOf, isExpanded, expand: () => setExpanded(true) };

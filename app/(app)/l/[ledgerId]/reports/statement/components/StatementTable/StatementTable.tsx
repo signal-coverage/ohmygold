@@ -13,18 +13,18 @@ export function StatementTable({ statement, accountName }: StatementTableProps) 
   const measures = statementMeasures(statement.currency, useCurrentLedger().ledger.functionalCurrency);
   return (
     <Table
-      label={`Statement of ${accountName}`}
+      label={`Extracto de ${accountName}`}
       rows={statementRows(statement)}
       rowKey={(row) => row.key}
       columns={[
-        { id: "date", header: "Date", cell: (row) => row.line && formatLocalDate(row.line.date) },
+        { id: "date", header: "Fecha", cell: (row) => row.line && formatLocalDate(row.line.date) },
         {
           id: "operation",
-          header: "Operation",
+          header: "Operación",
           isRowHeader: true,
           cell: ({ line }) =>
             line === undefined ? (
-              "Opening balance"
+              "Saldo inicial"
             ) : (
               <span className={OPERATION}>
                 <span>{line.description}</span>
@@ -48,7 +48,7 @@ export function StatementTable({ statement, accountName }: StatementTableProps) 
         ]),
       ]}
       footer={{
-        operation: "Closing balance",
+        operation: "Saldo final",
         ...Object.fromEntries(measures.map(({ id, currency }) => [`${id}-balance`, <LedgerAmount key={id} value={statement.closing[id]} currency={currency} isCurrencyHidden />])),
       }}
     />

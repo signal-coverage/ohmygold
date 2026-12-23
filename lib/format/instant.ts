@@ -7,47 +7,53 @@ export interface LocalDateTime {
   time: string;
 }
 
+// The books have no timezone: a date and time of an entry travel and are shown exactly as typed, written as if UTC.
+// Only system timestamps (when something was recorded or checked) are real instants, shown on this computer's clock.
+
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOCAL_TIME = /^\d{2}:\d{2}(:\d{2})?$/;
 
-/**
- * The instant of a local date and time in the ledger's timezone, as the ISO text the API takes. When daylight saving
- * skips that time it moves forward by the gap; when it happens twice, the first one is taken. Throws a `RangeError` for a
- * date or time that does not exist.
- */
-export function toInstant(localDate: string, time: string, tz: string): string {
+/** The typed date and time as the ISO text the API takes. Throws a `RangeError` for one that does not exist. */
+export function toInstant(localDate: string, time: string): string {
   if (!LOCAL_DATE.test(localDate) || !LOCAL_TIME.test(time)) throw new RangeError(`Not a local date and time: ${JSON.stringify([localDate, time])}`);
-  return Temporal.PlainDateTime.from(`${localDate}T${time}`, { overflow: "reject" })
-    .toZonedDateTime(tz, { disambiguation: "compatible" })
-    .toInstant()
-    .toString();
+  return `${Temporal.PlainDateTime.from(`${localDate}T${time}`, { overflow: "reject" }).toString({ smallestUnit: "second" })}Z`;
 }
 
-/** What the clock on the wall shows at an instant, to the minute: the value of a `DateTimeField`. */
-export function toLocalDateTime(instant: string, tz: string): LocalDateTime {
-  const local = Temporal.Instant.from(instant).toZonedDateTimeISO(tz);
-  return { date: local.toPlainDate().toString(), time: local.toPlainTime().toString({ smallestUnit: "minute" }) };
+/** The date and time of an entry, to the minute: the value of a `DateTimeField`. */
+export function toLocalDateTime(instant: string): LocalDateTime {
+  const text = new Date(instant).toISOString();
+  return { date: text.slice(0, 10), time: text.slice(11, 16) };
 }
 
-/** A calendar day, such as "Jan 5, 2026". It has no timezone, so none can move it. */
+/** What the clock on this computer's wall shows now, written as if UTC: "now" for the dates of the books. */
+export function wallClock(at: Date = new Date()): string {
+  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString();
+}
+
+/** A calendar day, such as "5 ene 2026". */
 export function formatLocalDate(localDate: string): string {
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${localDate}T00:00:00Z`));
+  return new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${localDate}T00:00:00Z`));
 }
 
-/** A month `YYYY-MM`, such as "Jan 2026". */
+/** A month `YYYY-MM`, such as "ene 2026". */
 export function formatMonth(month: string): string {
-  return new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
+  return new Intl.DateTimeFormat("es-AR", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
 }
 
-/** An instant in the ledger's timezone, such as "Dec 22, 2026, 23:15". */
-export function formatInstant(instant: string, tz: string): string {
-  const { date, time } = toLocalDateTime(instant, tz);
+/** The date and time of an entry, such as "22 dic 2026, 23:15". */
+export function formatInstant(instant: string): string {
+  const { date, time } = toLocalDateTime(instant);
   return `${formatLocalDate(date)}, ${time}`;
 }
 
-/** The date and time it is now in a timezone: where a `DateTimeField` starts. */
-export function nowIn(tz: string): LocalDateTime {
-  return toLocalDateTime(new Date().toISOString(), tz);
+/** A system timestamp, on this computer's clock. */
+export function formatTimestamp(instant: string): string {
+  return formatInstant(wallClock(new Date(instant)));
+}
+
+/** The date and time it is now: where a `DateTimeField` starts. */
+export function nowLocal(): LocalDateTime {
+  return toLocalDateTime(wallClock());
 }
 
 /** The days `isLocalDate` accepts, for the `min` and `max` of a date input. */
@@ -65,9 +71,15 @@ export function isLocalDate(text: string): boolean {
   }
 }
 
-/** The last millisecond of a local day. */
-export function endOfDay(localDate: string, tz: string): string {
-  return new Date(Date.parse(toInstant(addDays(localDate, 1), "00:00", tz)) - 1).toISOString();
+/** The last millisecond of a day of the books. */
+export function endOfDay(localDate: string): string {
+  return `${localDate}T23:59:59.999Z`;
+}
+
+/** The last real instant of a day on this computer: up to when "recorded by the end of that day" reaches. */
+export function endOfRecordedDay(localDate: string): string {
+  const [year, month, day] = localDate.split("-").map(Number) as [number, number, number];
+  return new Date(year, month - 1, day, 23, 59, 59, 999).toISOString();
 }
 
 /** The day `days` after a local date. */

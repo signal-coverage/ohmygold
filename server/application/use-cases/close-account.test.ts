@@ -35,6 +35,12 @@ describe("closeAccount", () => {
     await expect(close(system.id)).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it("says what the account still holds with a decimal comma", async () => {
+    const { close, post, commands, ids } = await setup();
+    await post(commands.opening({ amount: { currency: "ARS", amount: "1500.5" } }));
+    await expect(close(ids.cash)).rejects.toThrow("la cuenta todavía tiene 1.500,5 ARS (1.500,5 en la moneda funcional)");
+  });
+
   it("allows closing once the balance is back to zero", async () => {
     const { close, post, commands, ids, statusOf } = await setup();
     await post(commands.opening({ amount: { currency: "ARS", amount: "100" } }));

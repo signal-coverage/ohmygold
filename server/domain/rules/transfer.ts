@@ -25,14 +25,14 @@ export function planTransfer(
 ): PlannedEntry {
   const from = requireAccount(ctx, p.fromAccountId, ["ASSET"]);
   const to = requireAccount(ctx, p.toAccountId, ["ASSET"]);
-  if (from.id === to.id) throw new InvalidOperationError("A transfer needs two different accounts");
+  if (from.id === to.id) throw new InvalidOperationError("Una transferencia necesita dos cuentas distintas");
   const currency = p.amount.currency;
   if (from.currency !== currency.code || to.currency !== currency.code) {
-    throw new InvalidOperationError("A transfer must stay in one currency; use a conversion to change currency");
+    throw new InvalidOperationError("Una transferencia no cambia de moneda; para eso use una conversión");
   }
-  requirePositive(p.amount, "Transfer amount");
+  requirePositive(p.amount, "El importe de la transferencia");
   if (p.fee && p.fee.amount.currency.code !== currency.code) {
-    throw new InvalidOperationError("A transfer fee must be in the transferred currency");
+    throw new InvalidOperationError("La comisión de una transferencia debe estar en la moneda transferida");
   }
 
   const postings = [];
@@ -43,7 +43,7 @@ export function planTransfer(
 
   if (p.fee) {
     requireAccount(ctx, p.fee.expenseAccountId, ["EXPENSE"]);
-    requirePositive(p.fee.amount, "Fee amount");
+    requirePositive(p.fee.amount, "El importe de la comisión");
     const expense = valuePosting({
       accountId: p.fee.expenseAccountId,
       amount: p.fee.amount,

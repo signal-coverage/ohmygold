@@ -3,10 +3,10 @@ import { ApplicationError } from "@/server/application/errors";
 import { DomainError } from "@/server/domain";
 
 /** Domain errors that mean "the input is malformed", as opposed to "the request is valid but the books refuse it". */
-const MALFORMED_INPUT = new Set(["DECIMAL_INVALID", "AMOUNT_PRECISION", "QTY_INVALID", "RATE_INVALID", "TIMEZONE_INVALID", "OPERATION_INVALID"]);
+const MALFORMED_INPUT = new Set(["DECIMAL_INVALID", "AMOUNT_PRECISION", "QTY_INVALID", "RATE_INVALID", "OPERATION_INVALID"]);
 
 /** A concurrency error carries the database's own text; the caller only needs to know a retry is the answer. */
-const CONCURRENCY_MESSAGE = "The ledger was busy. Try again.";
+const CONCURRENCY_MESSAGE = "El libro estaba ocupado. Inténtelo de nuevo.";
 
 type Code = ConstructorParameters<typeof TRPCError>[0]["code"];
 
@@ -44,5 +44,5 @@ export function toTrpcError(error: unknown, log: (error: unknown) => void = cons
     if (code !== undefined) return new TRPCError({ code, message: error.code === "CONCURRENCY" ? CONCURRENCY_MESSAGE : error.message, cause: error });
   }
   log(error);
-  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Something went wrong. Try again, and tell us if it keeps happening." });
+  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Algo salió mal. Inténtelo de nuevo y avísenos si sigue pasando." });
 }

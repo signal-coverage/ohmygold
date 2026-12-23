@@ -1,6 +1,6 @@
 import { useToast } from "@/components/ui/Toast";
 import type { Account } from "@/lib/accounts/types";
-import { nowIn } from "@/lib/format";
+import { nowLocal } from "@/lib/format";
 import { useForm } from "@/lib/forms/useForm";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { trpc } from "@/lib/trpc/client";
@@ -9,7 +9,7 @@ import type { AccountValues, CreatableKind } from "./types";
 import { accountSchema } from "./utils";
 
 export function useAccountForm(accounts: readonly Account[], onDone: () => void) {
-  const { ledgerId, ledger, currencies, readOnlyReason } = useCurrentLedger();
+  const { ledgerId, currencies, readOnlyReason } = useCurrentLedger();
   const utils = trpc.useUtils();
   const toast = useToast();
   // Settled, not only succeeded: when the reply is lost the account may exist all the same.
@@ -21,14 +21,14 @@ export function useAccountForm(accounts: readonly Account[], onDone: () => void)
     subtype: SUBTYPE_OPTIONS[0]!.value,
     currency: null,
     parentId: NO_PARENT.value,
-    openedAt: nowIn(ledger.timezone).date,
+    openedAt: nowLocal().date,
   };
   const form = useForm({
     schema: accountSchema(accounts, currencyOptions),
     initial,
     onSubmit: async (account, { idempotencyKey }) => {
       await create.mutateAsync({ ...account, ledgerId, accountId: idempotencyKey });
-      toast.success(`${account.name} was created.`);
+      toast.success(`Se creó ${account.name}.`);
       onDone();
     },
   });

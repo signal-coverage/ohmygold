@@ -14,7 +14,7 @@ export interface WorkbookIssue {
 const MESSAGE_ISSUES = 5;
 
 function describeIssue({ sheet, row, column, message }: WorkbookIssue): string {
-  const place = [`${sheet}${row === undefined ? "" : ` row ${row}`}`, ...(column === undefined ? [] : [column])].join(", ");
+  const place = [`${sheet}${row === undefined ? "" : ` fila ${row}`}`, ...(column === undefined ? [] : [column])].join(", ");
   return `${place}: ${message}`;
 }
 
@@ -22,6 +22,6 @@ function describeIssue({ sheet, row, column, message }: WorkbookIssue): string {
 export class WorkbookError extends ApplicationError {
   constructor(readonly issues: readonly WorkbookIssue[]) {
     const rest = issues.length - MESSAGE_ISSUES;
-    super("WORKBOOK_INVALID", issues.slice(0, MESSAGE_ISSUES).map(describeIssue).join("; ") + (rest > 0 ? `; and ${rest} more` : ""));
+    super("WORKBOOK_INVALID", issues.slice(0, MESSAGE_ISSUES).map(describeIssue).join("; ") + (rest > 0 ? `; y ${rest} más` : ""));
   }
 }

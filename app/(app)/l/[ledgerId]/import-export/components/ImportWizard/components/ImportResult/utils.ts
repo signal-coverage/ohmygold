@@ -4,13 +4,13 @@ import type { Outcome } from "../../types";
 export function resultText(outcome: Outcome, name: string): { title: string; text: string } {
   switch (outcome) {
     case "imported":
-      return { title: "The file was imported", text: "The new ledger is ready." };
+      return { title: "Se importó el archivo", text: "El libro nuevo está listo." };
     case "replaced":
-      return { title: `${name} was replaced`, text: `The new ledger is ready. ${name} is archived: it can still be read, but not changed.` };
+      return { title: `Se reemplazó ${name}`, text: `El libro nuevo está listo. ${name} quedó archivado: todavía se puede leer, pero no modificar.` };
     case "not-replaced":
       return {
-        title: `${name} was not replaced`,
-        text: `The file was imported, but ${name} changed after the file was checked, so it was not archived. Both ledgers are active. Compare them, and archive the one you do not want from its Settings.`,
+        title: `No se reemplazó ${name}`,
+        text: `El archivo se importó, pero ${name} cambió después de revisar el archivo, así que no se archivó. Los dos libros están activos. Compárelos y archive el que no quiera desde su Configuración.`,
       };
   }
 }

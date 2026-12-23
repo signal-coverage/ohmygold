@@ -15,7 +15,7 @@ export const ledgerRouter = router({
   /** The currencies a new ledger can be kept in. Needs no ledger. */
   systemCurrencies: protectedProcedure.query(() => SYSTEM_CURRENCIES.map((c) => ({ code: c.code, name: c.name, kind: c.kind, scale: c.scale }))),
   create: protectedProcedure
-    .input(z.object({ ledgerId, name: z.string(), functionalCurrency: z.string(), timezone: z.string() }))
+    .input(z.object({ ledgerId, name: z.string(), functionalCurrency: z.string() }))
     .mutation(({ ctx, input }) => createLedger(ctx.getDeps(), { ...input, actor: ctx.actor })),
   archive: protectedProcedure.input(ledgerInput).mutation(({ ctx, input }) => archiveLedger(ctx.getDeps(), { ledgerId: input.ledgerId, actor: ctx.actor })),
   lockPeriod: protectedProcedure

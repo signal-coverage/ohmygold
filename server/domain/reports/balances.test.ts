@@ -2,27 +2,6 @@ import { describe, expect, it } from "vitest";
 import { acct, entry, rate } from "@/server/domain/reports/fixtures";
 import { nativeBalances } from "@/server/domain/reports/balances";
 import { visibleEntries, visibleRates } from "@/server/domain/reports/scope";
-import { endOfLocalDate } from "@/server/domain/time/local-date";
-
-const BA = "America/Argentina/Buenos_Aires";
-
-describe("endOfLocalDate", () => {
-  it("is the last millisecond of the local day", () => {
-    expect(endOfLocalDate("2026-03-10", BA).toISOString()).toBe("2026-03-11T02:59:59.999Z");
-    expect(endOfLocalDate("2026-03-10", "UTC").toISOString()).toBe("2026-03-10T23:59:59.999Z");
-    expect(endOfLocalDate("2026-03-10", "Asia/Tokyo").toISOString()).toBe("2026-03-10T14:59:59.999Z");
-  });
-
-  it("follows a daylight saving change: a 23 hour and a 25 hour day", () => {
-    expect(endOfLocalDate("2026-03-29", "Europe/Madrid").toISOString()).toBe("2026-03-29T21:59:59.999Z"); // starts at 23:00Z the day before, 23 hours long
-    expect(endOfLocalDate("2026-10-25", "Europe/Madrid").toISOString()).toBe("2026-10-25T22:59:59.999Z"); // 25 hours long
-  });
-
-  it("rejects something that is not a local date", () => {
-    expect(() => endOfLocalDate("10/03/2026", BA)).toThrow();
-    expect(() => endOfLocalDate("2026-03-10", "Mars/Olympus")).toThrow();
-  });
-});
 
 describe("visibleEntries", () => {
   const entries = [

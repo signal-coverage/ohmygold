@@ -12,7 +12,7 @@ export function ErrorState({ title, message, onRetry, isRetrying }: ErrorStatePr
       action={
         onRetry && (
           <Button size="sm" variant="secondary" isLoading={isRetrying} onPress={onRetry}>
-            Try again
+            Reintentar
           </Button>
         )
       }

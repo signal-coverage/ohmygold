@@ -74,14 +74,14 @@ describe("reverseOperation", () => {
   });
 
   describe("dating", () => {
-    it("defaults to today in the ledger timezone, not in UTC", async () => {
+    it("defaults to now on the caller's wall clock: reversed at 22:00, it keeps that day", async () => {
       const { post, commands, reverse, run, world } = await setup();
       const original = await post(commands.opening());
-      world.clock.set(new Date("2026-03-20T02:30:00.000Z")); // 23:30 on the 19th in Buenos Aires
+      world.clock.set(new Date("2026-03-19T22:00:00.000Z"));
       const reversed = await reverse(original.operationId);
       const operation = await run("read", (tx) => tx.operations.get(reversed.reversalOperationId));
       expect(operation?.effectiveDate).toBe("2026-03-19");
-      expect(operation?.effectiveAt.toISOString()).toBe("2026-03-20T02:30:00.000Z");
+      expect(operation?.effectiveAt.toISOString()).toBe("2026-03-19T22:00:00.000Z");
     });
 
     it("lands in the open period when the original is in a locked one", async () => {

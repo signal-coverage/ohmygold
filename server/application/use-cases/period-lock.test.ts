@@ -40,7 +40,7 @@ describe("advanceLockedThrough", () => {
     expect(await lockedThrough()).toBe("2026-03-08");
   });
 
-  it("rejects a future date, measured in the ledger timezone", async () => {
+  it("rejects a day that has not ended", async () => {
     const { lock, world, lockedThrough } = await setup();
     world.clock.set(new Date("2026-03-20T02:30:00.000Z")); // still the 19th in Buenos Aires
     await expect(lock("2026-03-20")).rejects.toBeInstanceOf(ValidationError);

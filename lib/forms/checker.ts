@@ -1,5 +1,5 @@
 import { z, type ZodType } from "zod";
-import { amountErrorMessage, isLocalDate, parseAmountInput, toInstant, toLocalDateTime, type LocalDateTime } from "@/lib/format";
+import { amountErrorMessage, formatDecimal, isLocalDate, parseAmountInput, toInstant, toLocalDateTime, type LocalDateTime } from "@/lib/format";
 
 /** A currency as the forms need it. */
 export interface Scaled {
@@ -8,7 +8,7 @@ export interface Scaled {
 }
 
 const RATE_SCALE = 18;
-const NOT_ZERO = "Enter an amount greater than zero.";
+const NOT_ZERO = "Ingrese un importe mayor que cero.";
 
 /**
  * Reads the fields of a form into what the API takes. Each method returns the clean value, or an empty string after
@@ -23,7 +23,7 @@ export interface Checker<Values> {
   /** A balance: any sign, zero included, within the currency's decimals. */
   signedAmount: (field: keyof Values & string, value: string, currency: Scaled) => string;
   /** `original` is the instant the field started from: fields show minutes, so it is kept exactly while they are untouched. */
-  instant: (field: keyof Values & string, value: LocalDateTime, timezone: string, original?: string) => string;
+  instant: (field: keyof Values & string, value: LocalDateTime, original?: string) => string;
   /** A day of the calendar, `YYYY-MM-DD`. */
   localDate: (field: keyof Values & string, value: string) => string;
   /** A rate: more than zero, up to the 18 decimals the database keeps. */
@@ -43,7 +43,7 @@ export function formSchema<Values extends object, Output>(build: (values: Values
       text(field, value, missing, max = 500) {
         const text = value.trim();
         if (text === "") return fail(field, missing);
-        return text.length > max ? fail(field, `Use at most ${max} characters.`) : text;
+        return text.length > max ? fail(field, `Use como máximo ${max} caracteres.`) : text;
       },
       choice: (field, value, allowed, missing) => (value !== null && allowed.includes(value) ? value : fail(field, missing)),
       positiveAmount(field, value, { code, scale }) {
@@ -57,18 +57,19 @@ export function formSchema<Values extends object, Output>(build: (values: Values
       },
       rate(field, value) {
         const parsed = parseAmountInput(value, RATE_SCALE);
-        return parsed.ok && /[1-9]/.test(parsed.value) ? parsed.value : fail(field, "Enter a rate greater than zero, like 1250.50.");
+        if (!parsed.ok && parsed.reason === "MISPLACED_SEPARATOR") return fail(field, amountErrorMessage(parsed.reason, { currency: "", scale: RATE_SCALE }));
+        return parsed.ok && /[1-9]/.test(parsed.value) ? parsed.value : fail(field, `Ingrese un tipo de cambio mayor que cero, por ejemplo ${formatDecimal("1250.5", { scale: 2 })}.`);
       },
-      localDate: (field, value) => (isLocalDate(value) ? value : fail(field, "Enter a date that exists.")),
-      instant(field, { date, time }, timezone, original) {
+      localDate: (field, value) => (isLocalDate(value) ? value : fail(field, "Ingrese una fecha que exista.")),
+      instant(field, { date, time }, original) {
         try {
           if (original !== undefined) {
-            const start = toLocalDateTime(original, timezone);
+            const start = toLocalDateTime(original);
             if (start.date === date && start.time === time) return original;
           }
-          return toInstant(date, time, timezone);
+          return toInstant(date, time);
         } catch {
-          return fail(field, "Enter a date and a time that exist.");
+          return fail(field, "Ingrese una fecha y una hora que existan.");
         }
       },
     });

@@ -17,7 +17,7 @@ export async function setDisplayCurrency(deps: UseCaseDeps, input: { ledgerId: s
   const { ledgerId, actor, currency } = parseInput(schema, input);
   await deps.uow.run({ ledgerId, actor, mode: "member" }, async (tx) => {
     if (currency !== null && !(await tx.currencies.all()).some((c) => c.code === currency)) {
-      throw new ValidationError([`currency: ${currency} is not a currency of this ledger`]);
+      throw new ValidationError([`currency: ${currency} no es una moneda de este libro`]);
     }
     await tx.members.setDisplayCurrency(actor.userId, currency);
   });

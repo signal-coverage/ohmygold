@@ -7,10 +7,10 @@ import { EXAMPLE_PREFIX, WORKBOOK_SCHEMA_VERSION, type SheetName } from "@/serve
 import { RULE_VERSION } from "@/server/domain";
 
 const example = (key: string): string => `${EXAMPLE_PREFIX}-${key}`;
-const CASH = example("ACC-1");
-const BANK = example("ACC-2");
-const FOOD = example("CAT-1");
-const SALARY = example("CAT-2");
+const CASH = example(localKey("ACC", 1));
+const BANK = example(localKey("ACC", 2));
+const FOOD = example(localKey("CAT", 1));
+const SALARY = example(localKey("CAT", 2));
 
 type Unplaced<T> = Omit<T, "at">;
 
@@ -37,8 +37,8 @@ function exampleOperation(row: Pick<OperationRow, "key" | "type" | "effectiveAt"
 
 /**
  * An empty workbook to fill in by hand, in the very format an export has. The currency catalog and the accounts every
- * ledger owns are real rows; the rest are examples whose keys start with `EXAMPLE`, which the reader refuses, so they
- * can never end up in somebody's books. The functional currency and timezone are blank: guessing them would be silent.
+ * ledger owns are real rows; the rest are examples whose keys start with `EXAMPLE_PREFIX`, which the reader refuses, so they
+ * can never end up in somebody's books. The functional currency is blank: guessing them would be silent.
  */
 export function buildTemplate(opts: { exportCode?: string; exportedAt?: Date } = {}): WorkbookData {
   const exampleAccount = { openedAt: "2026-01-01", status: "OPEN" } as const;
@@ -48,32 +48,31 @@ export function buildTemplate(opts: { exportCode?: string; exportedAt?: Date } =
       schemaVersion: WORKBOOK_SCHEMA_VERSION,
       exportCode: opts.exportCode ?? randomUUID(),
       functionalCurrency: "",
-      timezone: "",
       ruleVersion: RULE_VERSION,
       exportedAt: (opts.exportedAt ?? new Date()).toISOString(),
     },
     currencies: placed<CurrencyRow>("Currencies", SYSTEM_CURRENCIES.map(({ code, kind, scale }) => ({ code, kind, scale }))),
     accounts: placed<AccountRow>("Accounts", [
       ...systemAccounts(false),
-      { ...exampleAccount, key: CASH, name: "Cash", kind: "ASSET", subtype: "CASH", currency: "ARS" },
-      { ...exampleAccount, key: BANK, name: "Dollar account", kind: "ASSET", subtype: "BANK", currency: "USD" },
+      { ...exampleAccount, key: CASH, name: "Efectivo", kind: "ASSET", subtype: "CASH", currency: "ARS" },
+      { ...exampleAccount, key: BANK, name: "Cuenta en dólares", kind: "ASSET", subtype: "BANK", currency: "USD" },
     ]),
     categories: placed<AccountRow>("Categories", [
       ...systemAccounts(true),
-      { ...exampleAccount, key: FOOD, name: "Food", kind: "EXPENSE", subtype: "FOOD" },
-      { ...exampleAccount, key: SALARY, name: "Salary", kind: "INCOME", subtype: "SALARY" },
+      { ...exampleAccount, key: FOOD, name: "Comida", kind: "EXPENSE", subtype: "CUSTOM" },
+      { ...exampleAccount, key: SALARY, name: "Sueldo", kind: "INCOME", subtype: "CUSTOM" },
     ]),
     rates: placed<RateRow>("Rates", [
-      { ...exampleRate, key: example("RATE-1"), rate: "1200.5", effectiveAt: "2026-01-01T03:00:00.000Z" },
-      { ...exampleRate, key: example("RATE-2"), rate: "1250", effectiveAt: "2026-02-01T03:00:00.000Z" },
+      { ...exampleRate, key: example(localKey("RATE", 1)), rate: "1200.5", effectiveAt: "2026-01-01T00:00:00.000Z" },
+      { ...exampleRate, key: example(localKey("RATE", 2)), rate: "1250", effectiveAt: "2026-02-01T00:00:00.000Z" },
     ]),
     operations: placed<OperationRow>("Operations", [
       exampleOperation(
-        { key: example("OP-1"), type: "OPENING_BALANCE", effectiveAt: "2026-01-01T15:00:00.000Z", description: "Cash I started with", summary: "Cash 1000 ARS" },
+        { key: example("OP-1"), type: "OPENING_BALANCE", effectiveAt: "2026-01-01T15:00:00.000Z", description: "Efectivo inicial", summary: "Efectivo 1000 ARS" },
         { accountId: CASH, amount: { currency: "ARS", amount: "1000" } },
       ),
       exampleOperation(
-        { key: example("OP-2"), type: "EXPENSE", effectiveAt: "2026-01-02T15:00:00.000Z", description: "Groceries", summary: "Food 250.5 ARS; Cash -250.5 ARS" },
+        { key: example("OP-2"), type: "EXPENSE", effectiveAt: "2026-01-02T15:00:00.000Z", description: "Supermercado", summary: "Comida 250.5 ARS; Efectivo -250.5 ARS" },
         { assetAccountId: CASH, lines: [{ accountId: FOOD, amount: { currency: "ARS", amount: "250.5" } }] },
       ),
     ]),

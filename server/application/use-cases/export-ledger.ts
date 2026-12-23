@@ -8,7 +8,7 @@ import { assignKeys, mapAccountRefs } from "@/server/application/workbook/keys";
 import type { AccountRow, JournalRow, OperationRow, RowPlace, WorkbookData } from "@/server/application/workbook/model";
 import { WORKBOOK_EXTENSION, WORKBOOK_SCHEMA_VERSION, type SheetName } from "@/server/application/workbook/schema";
 import { accountTotals } from "@/server/application/workbook/totals";
-import { RULE_VERSION, roundHalfEven, toLocalDate, type Lot, type PostedEntry, type PostedPosting } from "@/server/domain";
+import { RULE_VERSION, roundHalfEven, dateOf, type Lot, type PostedEntry, type PostedPosting } from "@/server/domain";
 
 const schema = z.object({ ledgerId: z.uuid(), actor: z.object({ userId: z.string().min(1) }) });
 
@@ -68,7 +68,6 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
           schemaVersion: WORKBOOK_SCHEMA_VERSION,
           exportCode: deps.ids.newId(),
           functionalCurrency: ledger.functional.code,
-          timezone: ledger.timezone,
           ruleVersion: RULE_VERSION,
           exportedAt: now.toISOString(),
           ...(head && { auditHead: { seq: head.seq, hash: head.hash } }),
@@ -113,7 +112,7 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
         }),
         journal: journalRows(entries, [...accounts, ...categories], accountKeys),
       };
-      return { data, filename: `ohmygold-${slug(ledger.name)}-${toLocalDate(now, ledger.timezone)}${WORKBOOK_EXTENSION}` };
+      return { data, filename: `ohmygold-${slug(ledger.name)}-${dateOf(deps.clock.wallNow())}${WORKBOOK_EXTENSION}` };
     },
     { isolation: "REPEATABLE_READ_READ_ONLY" },
   );
@@ -179,7 +178,7 @@ function withExplicitRates(command: PostCommand, entry: PostedEntry, functionalC
       base: currency.code,
       quote: functionalCode,
       rate: rate.rate.toFixed(),
-      reason: `Exported rate from ${rate.source}, effective ${rate.effectiveAt.toISOString()}`,
+      reason: `Tipo de cambio exportado de ${rate.source}, vigente desde ${rate.effectiveAt.toISOString()}`,
     });
   }
   const explicit: PostCommand = overrides.length > 0 ? { ...command, rateOverrides: overrides } : command;

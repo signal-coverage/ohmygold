@@ -1,5 +1,5 @@
 export const MONTH_COLUMNS = [
-  { id: "income", header: "Income" },
-  { id: "expense", header: "Expense" },
-  { id: "net", header: "Net", signDisplay: "always" },
+  { id: "income", header: "Ingresos" },
+  { id: "expense", header: "Gastos" },
+  { id: "net", header: "Neto", signDisplay: "always" },
 ] as const;

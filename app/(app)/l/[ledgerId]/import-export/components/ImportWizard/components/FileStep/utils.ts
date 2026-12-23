@@ -8,13 +8,13 @@ const MAX_MIB = MAX_UPLOAD_BYTES / 1024 / 1024;
 function checkFile(file: File | null, check: Checker<Draft>): File {
   const problem =
     file === null
-      ? "Choose a file."
+      ? "Elija un archivo."
       : !file.name.toLowerCase().endsWith(WORKBOOK_EXTENSION)
-        ? `Choose an ${WORKBOOK_EXTENSION} file. Other formats, .xls and .csv included, cannot be read.`
+        ? `Elija un archivo ${WORKBOOK_EXTENSION}. No se pueden leer otros formatos, incluidos .xls y .csv.`
         : file.size === 0
-          ? "The file is empty."
+          ? "El archivo está vacío."
           : file.size > MAX_UPLOAD_BYTES
-            ? `The file is larger than ${MAX_MIB} MiB.`
+            ? `El archivo supera los ${MAX_MIB} MiB.`
             : undefined;
   if (problem !== undefined) check.fail("file", problem);
   // After a failure the output is dropped, so this never stands in for a real file.
@@ -25,15 +25,15 @@ function checkFile(file: File | null, check: Checker<Draft>): File {
 export function uploadSchema(canReplace: boolean) {
   return formSchema<Draft, Upload>((values, check) => ({
     file: checkFile(values.file, check),
-    name: check.text("name", values.name, "Enter a name.", 120),
+    name: check.text("name", values.name, "Ingrese un nombre.", 120),
     isReplacing: canReplace && values.isReplacing,
   }));
 }
 
 /** What the reader may do here. Importing makes a ledger of their own, so an archived one is no obstacle to it. */
 export function importAccess({ role, isArchived }: Pick<CurrentLedger, "role" | "isArchived">): { blockedReason?: string; canReplace: boolean; replaceNote?: string } {
-  if (role === "VIEWER") return { canReplace: false, blockedReason: "You are a viewer of this ledger, so you can export it but not import." };
+  if (role === "VIEWER") return { canReplace: false, blockedReason: "Usted es lector de este libro: puede exportarlo, pero no importar." };
   if (isArchived) return { canReplace: false };
-  if (role !== "OWNER") return { canReplace: false, replaceNote: "Only an owner can replace this ledger." };
+  if (role !== "OWNER") return { canReplace: false, replaceNote: "Solo un propietario puede reemplazar este libro." };
   return { canReplace: true };
 }

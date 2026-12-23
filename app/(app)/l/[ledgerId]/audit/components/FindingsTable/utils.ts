@@ -10,7 +10,7 @@ export function findingRows(findings: readonly Finding[], accounts: readonly Acc
     return {
       key: String(index),
       finding,
-      account: account === undefined ? (finding.accountId ?? "None") : accountLabel(account, accounts),
+      account: account === undefined ? (finding.accountId ?? "Ninguna") : accountLabel(account, accounts),
       currency: currencies.find((c) => c.code === account?.currency),
     };
   });

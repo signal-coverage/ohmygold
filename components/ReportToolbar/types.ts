@@ -22,7 +22,6 @@ export interface ReportOptions {
 /** What the options depend on. */
 export interface ReportContext {
   today: string;
-  timezone: string;
   currencies: readonly { code: string }[];
   displayCurrency: string;
 }

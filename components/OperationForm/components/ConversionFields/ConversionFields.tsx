@@ -10,17 +10,17 @@ export function ConversionFields({ form, book }: OperationFieldsProps) {
   const isValueNeeded = needsExecutedValue(form.values, book);
   return (
     <>
-      <AccountPicker form={form} book={book} field="accountId" label="From" offered={mainAccounts("CONVERSION", book)} />
-      <AmountPicker form={form} field="amount" label="You give" currency={currencyOf(accountId, book)} />
-      <AccountPicker form={form} book={book} field="toAccountId" label="To" offered={destinations("CONVERSION", accountId, book)} />
-      <AmountPicker form={form} field="toAmount" label="You get" currency={currencyOf(toAccountId, book)} />
+      <AccountPicker form={form} book={book} field="accountId" label="Desde" offered={mainAccounts("CONVERSION", book)} />
+      <AmountPicker form={form} field="amount" label="Usted entrega" currency={currencyOf(accountId, book)} />
+      <AccountPicker form={form} book={book} field="toAccountId" label="Hacia" offered={destinations("CONVERSION", accountId, book)} />
+      <AmountPicker form={form} field="toAmount" label="Usted recibe" currency={currencyOf(toAccountId, book)} />
       {isValueNeeded && (
         <AmountPicker
           form={form}
           field="executed"
-          label="What it was worth"
+          label="Cuánto valía"
           currency={book.functional}
-          description="Optional. Left empty, the exchange rate recorded for that day decides it."
+          description="Opcional. Si lo deja vacío, lo define el tipo de cambio registrado para ese día."
           isOptional
         />
       )}

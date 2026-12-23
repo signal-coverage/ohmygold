@@ -17,9 +17,9 @@ export function useArchiveForm({ onDone }: ArchiveFormProps) {
     initial: { name: "" },
     onSubmit: async () => {
       await archive.mutateAsync({ ledgerId: current.ledgerId });
-      toast.success(`${name} was archived.`);
+      toast.success(`Se archivó ${name}.`);
       onDone();
     },
   });
-  return { form, ledgerName: name, disabledReason: ownerOnlyReason(current, "archive a ledger") };
+  return { form, ledgerName: name, disabledReason: ownerOnlyReason(current, "archivar un libro") };
 }

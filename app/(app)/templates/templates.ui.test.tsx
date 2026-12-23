@@ -4,6 +4,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { renderWithApi } from "@/lib/testing/renderWithApi";
 import TemplatesPage from "./page";
 
+// The session check is a server-only call; pages-protection.test.ts guards that every page makes it.
+vi.mock("@clerk/nextjs/server", () => ({ auth: { protect: vi.fn() } }));
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -15,10 +18,10 @@ it("downloads the empty workbook and says what it is, with no ledger needed", as
   URL.createObjectURL = () => "blob:x";
   URL.revokeObjectURL = () => {};
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  renderWithApi(<TemplatesPage />, {});
-  expect(screen.getByRole("heading", { level: 1, name: "Templates" })).toBeInTheDocument();
-  expect(screen.getByText("A workbook is a copy, not a backup")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Download the template" }));
+  renderWithApi(await TemplatesPage(), {});
+  expect(screen.getByRole("heading", { level: 1, name: "Plantillas" })).toBeInTheDocument();
+  expect(screen.getByText("Un archivo de Excel es una copia, no un respaldo")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Descargar la plantilla" }));
   await waitFor(() => expect(click).toHaveBeenCalledOnce());
-  expect(fetched.mock.calls).toEqual([["/api/workbook/template"]]);
+  expect(fetched.mock.calls).toEqual([["/api/workbook/template", { headers: { "x-wall-clock": expect.any(String) } }]]);
 });

@@ -12,7 +12,7 @@ export interface OperationOptions {
   idempotencyKey?: string;
   externalRef?: string | null;
   reversesOperationId?: string | null;
-  /** Local date matching `effectiveAt` in the ledger timezone (UTC for test worlds). */
+  /** Local date matching `effectiveAt` . */
   effectiveAt?: string;
   effectiveDate?: string;
 }
@@ -32,7 +32,7 @@ export function worldBuilders(db: MigratedDatabase) {
       `T${currencyId.slice(0, 7)}`,
     ]);
     const ledgerId = newId();
-    await db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", timezone, "createdBy") VALUES ($1, 'Test', $2, 'UTC', 'test')`, [ledgerId, currencyId]);
+    await db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", "createdBy") VALUES ($1, 'Test', $2, 'test')`, [ledgerId, currencyId]);
     const account = async (name: string) => {
       const id = newId();
       await db.query(

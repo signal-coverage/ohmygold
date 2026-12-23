@@ -82,15 +82,6 @@ describe("account tree", () => {
   });
 });
 
-describe("ledger timezone", () => {
-  it("can change until the ledger has an operation, and is frozen afterwards", async () => {
-    const w = await newWorld();
-    await db.query(`UPDATE ledger SET timezone = 'America/Argentina/Buenos_Aires' WHERE id = $1`, [w.ledgerId]);
-    await insertOperation(w.ledgerId);
-    await expectSqlError(db.query(`UPDATE ledger SET timezone = 'UTC' WHERE id = $1`, [w.ledgerId]), SQLSTATE.checkViolation);
-  });
-});
-
 describe("currency codes", () => {
   it("keeps a ledger currency from reusing a system code", async () => {
     const w = await newWorld();

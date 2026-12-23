@@ -6,7 +6,7 @@ import { requireActiveLedger, requireOwner } from "@/server/application/use-case
 
 const schema = z.object({
   date: z.iso.date(),
-  reason: z.string().trim().min(1, "reopening a period needs a reason").max(500),
+  reason: z.string().trim().min(1, "reabrir un período necesita un motivo").max(500),
 });
 
 /**
@@ -17,10 +17,10 @@ export async function reopenPeriod(deps: UseCaseDeps, input: { ledgerId: string;
   const { date, reason } = parseInput(schema, input);
 
   await deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
-    await requireOwner(tx, input.actor, "reopen a locked period");
+    await requireOwner(tx, input.actor, "reabrir un período bloqueado");
     const ledger = await requireActiveLedger(tx, input.ledgerId);
-    if (ledger.lockedThrough === undefined) throw new ValidationError(["the ledger has no locked period"]);
-    if (date >= ledger.lockedThrough) throw new ValidationError([`date: must be earlier than the current lock date ${ledger.lockedThrough}`]);
+    if (ledger.lockedThrough === undefined) throw new ValidationError(["el libro no tiene ningún período bloqueado"]);
+    if (date >= ledger.lockedThrough) throw new ValidationError([`date: debe ser anterior a la fecha de bloqueo actual, ${ledger.lockedThrough}`]);
 
     await tx.ledgers.update({ lockedThrough: date });
     await tx.audit.append({

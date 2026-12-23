@@ -15,11 +15,11 @@ export function MissingRate({ form, book, rate }: MissingRateProps) {
   }
   return (
     <Alert tone="danger" title={form.formError ?? ""}>
-      <span>Add one dated on or before the operation and record it again, or give the rate for this operation only.</span>
+      <span>Agregue uno con fecha igual o anterior a la operación y regístrela de nuevo, o indique el tipo de cambio solo para esta operación.</span>
       <span className={WAYS_OUT}>
-        <TextLink href={rate.addPath(instantOf(form.values.at, book))}>{`Add a ${rate.base}/${book.functional.code} rate`}</TextLink>
+        <TextLink href={rate.addPath(instantOf(form.values.at))}>{`Agregar un tipo de cambio ${rate.base}/${book.functional.code}`}</TextLink>
         <Button variant="secondary" size="sm" onPress={giveRate}>
-          Give a rate for this operation only
+          Indicar un tipo de cambio solo para esta operación
         </Button>
       </span>
     </Alert>

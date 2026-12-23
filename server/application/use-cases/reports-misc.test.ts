@@ -87,7 +87,7 @@ describe("discovery", () => {
   it("listLedgers shows the ledgers of the actor with the role", async () => {
     const { world, ledgerId } = await setup();
     expect(await listLedgers(world.deps, { actor: VIEWER })).toEqual([
-      { id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", timezone: "America/Argentina/Buenos_Aires", status: "ACTIVE", role: "VIEWER" },
+      { id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", status: "ACTIVE", role: "VIEWER" },
     ]);
     expect(await listLedgers(world.deps, { actor: { userId: "nobody" } })).toEqual([]);
   });
@@ -96,7 +96,7 @@ describe("discovery", () => {
     const { world, ledgerId } = await setup();
     const overview = await getLedgerOverview(world.deps, { ledgerId, actor: VIEWER });
     expect(overview).toMatchObject({
-      ledger: { id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", timezone: "America/Argentina/Buenos_Aires", status: "ACTIVE", defaultRateSource: "MANUAL" },
+      ledger: { id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", status: "ACTIVE", defaultRateSource: "MANUAL" },
       role: "VIEWER",
       displayCurrency: "ARS",
     });

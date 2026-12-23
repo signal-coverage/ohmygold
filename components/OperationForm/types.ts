@@ -45,7 +45,6 @@ export interface Book {
   accounts: readonly Account[];
   currencies: readonly Scaled[];
   functional: Scaled;
-  timezone: string;
   /** The instant of the operation being corrected. */
   originalAt?: string;
   /** What the books valued it at, when that cannot be told from a value stated by hand. */

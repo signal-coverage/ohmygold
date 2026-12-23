@@ -15,8 +15,8 @@ export class ImportSlots {
 
   /** Runs `work` in a free slot, or refuses at once: at most one per user and `MAX_RUNNING_IMPORTS` in all. */
   async run<T>(userId: string, work: () => Promise<T>): Promise<T> {
-    if (this.users.has(userId)) throw busy("Another check or import of yours is still running. Wait until it ends and try again.");
-    if (this.users.size >= MAX_RUNNING_IMPORTS) throw busy("The server is busy with other imports. Try again in a minute.");
+    if (this.users.has(userId)) throw busy("Todavía hay otra revisión o importación suya en curso. Espere a que termine e inténtelo de nuevo.");
+    if (this.users.size >= MAX_RUNNING_IMPORTS) throw busy("El servidor está ocupado con otras importaciones. Inténtelo de nuevo en un minuto.");
     this.users.add(userId);
     try {
       return await work();

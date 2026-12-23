@@ -15,11 +15,10 @@ export function useOperationForm({ type, accounts, original, onSubmit }: Pick<Op
       accounts,
       currencies,
       functional: currencies.find((c) => c.code === ledger.functionalCurrency)!,
-      timezone: ledger.timezone,
       ...(originalAt !== undefined && { originalAt }),
       ...(originalValue !== undefined && { originalValue }),
     }),
-    [accounts, currencies, ledger.functionalCurrency, ledger.timezone, originalAt, originalValue],
+    [accounts, currencies, ledger.functionalCurrency, originalAt, originalValue],
   );
   const form = useForm({
     schema: commandSchema(type, book),

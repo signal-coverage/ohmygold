@@ -4,7 +4,7 @@ export { DomainError } from "@/server/domain/errors";
 export { Decimal, InvalidDecimalError, d, roundHalfEven, type DecimalInput } from "@/server/domain/money/decimal";
 export { AmountPrecisionError, CurrencyMismatchError, Money, type Currency } from "@/server/domain/money/money";
 
-export { InvalidTimezoneError, defaultReversalDate, endOfLocalDate, toLocalDate } from "@/server/domain/time/local-date";
+export { dateOf, endOfDate } from "@/server/domain/time/local-date";
 export {
   AccountClosedError,
   BeforeAccountOpenError,

@@ -9,14 +9,14 @@ import type { AccountRowProps } from "./types";
 /** One account and, indented below it, the ones inside it. */
 export function AccountRow({ node: { account, children } }: AccountRowProps) {
   const { toggle, isPending, readOnlyReason } = useAccountStatus(account);
-  const action = account.status === "OPEN" ? "Close" : "Reopen";
+  const action = account.status === "OPEN" ? "Cerrar" : "Reabrir";
   return (
     <li>
       <div className={ROW}>
         <span className={NAME}>{account.name}</span>
         {account.currency !== undefined && <span className={CURRENCY}>{account.currency}</span>}
-        {account.isSystem && <Badge>System</Badge>}
-        {account.status === "CLOSED" && <Badge tone="warning">Closed</Badge>}
+        {account.isSystem && <Badge>Sistema</Badge>}
+        {account.status === "CLOSED" && <Badge tone="warning">Cerrada</Badge>}
         {!account.isSystem && (
           <Button size="sm" variant="ghost" ariaLabel={`${action} ${account.name}`} isLoading={isPending} disabledReason={readOnlyReason} onPress={toggle}>
             {action}
@@ -24,7 +24,7 @@ export function AccountRow({ node: { account, children } }: AccountRowProps) {
         )}
       </div>
       {children.length > 0 && (
-        <ul aria-label={`Inside ${account.name}`} className={CHILDREN}>
+        <ul aria-label={`Dentro de ${account.name}`} className={CHILDREN}>
           {children.map((child) => (
             <AccountRow key={child.account.id} node={child} />
           ))}

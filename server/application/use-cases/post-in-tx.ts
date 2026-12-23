@@ -85,7 +85,6 @@ export async function postInTx(
   const postable = (accounts: Array<{ id: string; status: "OPEN" | "CLOSED"; openedAt: string }>) =>
     assertPostable({
       effectiveAt: command.effectiveAt,
-      timezone: ledger.timezone,
       ledgerStatus: ledger.status,
       ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
       accounts,

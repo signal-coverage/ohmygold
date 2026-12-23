@@ -3,7 +3,7 @@ import { ValidationError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireActiveLedger } from "@/server/application/use-cases/guards";
-import { toLocalDate } from "@/server/domain";
+import { dateOf } from "@/server/domain";
 
 const schema = z.object({ date: z.iso.date() });
 
@@ -17,11 +17,11 @@ export async function advanceLockedThrough(deps: UseCaseDeps, input: { ledgerId:
 
   await deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     const ledger = await requireActiveLedger(tx, input.ledgerId);
-    const today = toLocalDate(deps.clock.now(), ledger.timezone);
-    if (date >= today) throw new ValidationError([`date: ${date} has not ended yet (today is ${today} in ${ledger.timezone})`]);
+    const today = dateOf(deps.clock.wallNow());
+    if (date >= today) throw new ValidationError([`date: el día ${date} todavía no terminó (hoy es ${today})`]);
     if (ledger.lockedThrough !== undefined) {
       if (date === ledger.lockedThrough) return;
-      if (date < ledger.lockedThrough) throw new ValidationError([`date: the books are already locked through ${ledger.lockedThrough}; the lock only moves forward (use reopenPeriod to go back)`]);
+      if (date < ledger.lockedThrough) throw new ValidationError([`date: la contabilidad ya está bloqueada hasta el ${ledger.lockedThrough}; el bloqueo solo avanza (para retroceder hay que reabrir el período)`]);
     }
 
     await tx.ledgers.update({ lockedThrough: date });

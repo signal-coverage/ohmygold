@@ -11,7 +11,7 @@ import { SCREEN } from "./styles";
 export function ImportExportScreen() {
   return (
     <div className={SCREEN}>
-      <PageHeader title="Import and export" description="Take a ledger out as an Excel workbook, or turn a workbook into a ledger." />
+      <PageHeader title="Importar y exportar" description="Exporte un libro a un archivo de Excel o convierta un archivo de Excel en un libro." />
       <CopyNotice />
       <ExportCard />
       <ImportWizard />

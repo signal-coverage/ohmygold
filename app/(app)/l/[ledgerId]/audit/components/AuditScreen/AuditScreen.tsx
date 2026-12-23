@@ -13,16 +13,16 @@ export function AuditScreen() {
   return (
     <div className={SCREEN}>
       <PageHeader
-        title="Audit"
-        description="Reads the whole ledger again and verifies it: every entry balances, every reversal mirrors its original, every declared balance matches and nobody altered the audit trail."
+        title="Auditoría"
+        description="Vuelve a leer todo el libro y lo verifica: cada asiento cuadra, cada anulación refleja su original, cada saldo declarado coincide y nadie alteró el registro de auditoría."
         actions={
           <Button isLoading={check.isFetching} onPress={() => void check.refetch()}>
-            Check the books now
+            Verificar la contabilidad ahora
           </Button>
         }
       />
-      {check.error !== null && <ErrorState title="The books could not be checked" message={submitErrorMessage(check.error)} />}
-      {check.error === null && check.data === undefined && <p>The books have not been checked yet.</p>}
+      {check.error !== null && <ErrorState title="No se pudo verificar la contabilidad" message={submitErrorMessage(check.error)} />}
+      {check.error === null && check.data === undefined && <p>La contabilidad todavía no se verificó.</p>}
       {check.error === null && check.data !== undefined && <IntegrityReport report={check.data} checkedAt={new Date(check.dataUpdatedAt).toISOString()} accounts={accounts} />}
     </div>
   );

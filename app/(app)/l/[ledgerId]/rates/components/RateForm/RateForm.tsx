@@ -10,49 +10,49 @@ import { useRateForm } from "./hooks";
 import type { RateFormProps } from "./types";
 
 export function RateForm({ rates, start, onDone }: RateFormProps) {
-  const { form, timezone, defaultRateSource, readOnlyReason, chooseTarget, currencyOptions, targetOptions } = useRateForm({ rates, start, onDone });
+  const { form, defaultRateSource, readOnlyReason, chooseTarget, currencyOptions, targetOptions } = useRateForm({ rates, start, onDone });
   const { values, errors, setField } = form;
   return (
     <Form
-      label="Exchange rate"
-      submitLabel="Save rate"
+      label="Tipo de cambio"
+      submitLabel="Guardar tipo de cambio"
       onSubmit={form.submit}
       isSubmitting={form.isSubmitting}
       readOnlyReason={readOnlyReason}
       error={form.formError}
       actions={
         <Button variant="ghost" onPress={onDone}>
-          Cancel
+          Cancelar
         </Button>
       }
     >
       {targetOptions.length > 0 && (
-        <Checkbox label="This corrects a rate already in the list" isSelected={values.isCorrection} onChange={(isCorrection) => setField("isCorrection", isCorrection)} />
+        <Checkbox label="Corrige un tipo de cambio que ya está en la lista" isSelected={values.isCorrection} onChange={(isCorrection) => setField("isCorrection", isCorrection)} />
       )}
       {values.isCorrection ? (
-        <Select label="Rate to correct" options={targetOptions} value={values.supersedesId} onChange={chooseTarget} errorMessage={errors.supersedesId} isRequired />
+        <Select label="Tipo de cambio a corregir" options={targetOptions} value={values.supersedesId} onChange={chooseTarget} errorMessage={errors.supersedesId} isRequired />
       ) : (
         <>
-          <Select label="Currency" options={currencyOptions} value={values.base} onChange={(base) => setField("base", base)} errorMessage={errors.base} isRequired />
-          <Select label="Priced in" options={currencyOptions} value={values.quote} onChange={(quote) => setField("quote", quote)} errorMessage={errors.quote} isRequired />
+          <Select label="Moneda" options={currencyOptions} value={values.base} onChange={(base) => setField("base", base)} errorMessage={errors.base} isRequired />
+          <Select label="Cotizada en" options={currencyOptions} value={values.quote} onChange={(quote) => setField("quote", quote)} errorMessage={errors.quote} isRequired />
         </>
       )}
       <TextField
-        label="Rate"
+        label="Cotización"
         inputMode="decimal"
         value={values.rate}
         onChange={(rate) => setField("rate", rate)}
-        description={values.base !== null && values.quote !== null ? `How many ${values.quote} one ${values.base} is worth.` : undefined}
+        description={values.base !== null && values.quote !== null ? `Cuántos ${values.quote} vale un ${values.base}.` : undefined}
         errorMessage={errors.rate}
         isRequired
       />
-      <DateTimeField label="In force since" value={values.at} onChange={(at) => setField("at", at)} timezone={timezone} errorMessage={errors.at} isRequired />
+      <DateTimeField label="Vigente desde" value={values.at} onChange={(at) => setField("at", at)} errorMessage={errors.at} isRequired />
       {!values.isCorrection && (
         <TextField
-          label="Source"
+          label="Fuente"
           value={values.source}
           onChange={(source) => setField("source", source)}
-          description={`This ledger values its operations only with rates from "${defaultRateSource}".`}
+          description={`Este libro valúa sus operaciones solo con tipos de cambio de "${defaultRateSource}".`}
           errorMessage={errors.source}
           isRequired
         />

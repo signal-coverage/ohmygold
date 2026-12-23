@@ -1,12 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { INSTRUCTIONS } from "@/server/application/workbook/instructions";
+import { SHEET_NAMES, sheetLabel } from "@/server/application/workbook/schema";
 
 describe("the instructions in every workbook", () => {
-  it.each([/period lock/, /balance assertions/, /rate settings/, /display currency/, /other members and their roles/, /audit history/, /tags/])("say that the file leaves out %s", (what) => {
-    expect(INSTRUCTIONS.find((line) => line.startsWith("Not in this file:"))).toMatch(what);
+  it.each([/bloqueo de período/, /saldos declarados/, /configuración de tipos de cambio/, /moneda de visualización/, /demás miembros y sus roles/, /historial de auditoría/, /etiquetas/])("say that the file leaves out %s", (what) => {
+    expect(INSTRUCTIONS.find((line) => line.startsWith("No están en este archivo:"))).toMatch(what);
+  });
+
+  it("say that inside the file the point is the decimal separator and nothing groups thousands", () => {
+    expect(INSTRUCTIONS.join("\n")).toMatch(/1200\.50.*punto decimal.*sin separador de miles/);
+  });
+
+  it("call every sheet by the name its tab shows", () => {
+    const text = INSTRUCTIONS.join("\n");
+    for (const sheet of SHEET_NAMES.filter((name) => name !== "Instructions")) expect(text).toContain(sheetLabel(sheet));
+    expect(INSTRUCTIONS).toContain("Hojas");
+  });
+
+  it("leave no English name of the format outside the JSON of the Datos column", () => {
+    const prose = INSTRUCTIONS.join("\n").replace(/"rateOverrides":\[.*?\]/g, "");
+    expect(prose).not.toMatch(/\b(Sheets|Meta|Currencies|Accounts|Categories|Rates|Operations|Tags|Journal|Key|Payload|System|Currency|FunctionalCurrency|Quote|Base|Supersedes|Reverses|Type|REVERSAL|LotOrder|Summary|Native|Functional|EXAMPLE|ASSET|LIABILITY|EQUITY|INCOME|EXPENSE)\b/);
   });
 
   it("tell the user to set the period lock again", () => {
-    expect(INSTRUCTIONS.join("\n")).toMatch(/set the period lock again/i);
+    expect(INSTRUCTIONS.join("\n")).toMatch(/vuelva a definir el bloqueo de período/i);
   });
 });

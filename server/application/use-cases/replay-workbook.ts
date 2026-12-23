@@ -8,18 +8,20 @@ import { postInTx } from "@/server/application/use-cases/post-in-tx";
 import { replayStore } from "@/server/application/use-cases/replay-store";
 import { reverseInTx } from "@/server/application/use-cases/reverse-in-tx";
 import type { WorkbookIssue } from "@/server/application/workbook/errors";
-import { collectIssues } from "@/server/application/workbook/issues";
+import { collectIssues, shownIssue } from "@/server/application/workbook/issues";
 import { mapAccountRefs } from "@/server/application/workbook/keys";
 import type { AccountRow, JournalRow, OperationRow, WorkbookData } from "@/server/application/workbook/model";
 import { planImport, type ImportPlan, type PlannedOperation } from "@/server/application/workbook/plan-import";
+import { columnLabel, sheetLabel, systemLabel, valueLabel } from "@/server/application/workbook/schema";
 import { accountTotals, type AccountTotal } from "@/server/application/workbook/totals";
 import { DomainError, d, type Lot } from "@/server/domain";
+import { figureText } from "@/server/domain/money/number-format";
 
 /** What a preview and an import both take. */
 export const workbookInput = {
-  name: z.string().trim().min(1, "must not be blank").max(120),
+  name: z.string().trim().min(1, "no puede estar vacío").max(120),
   /** SHA-256 of the file. */
-  fileHash: z.string().regex(/^[0-9a-f]{64}$/, "must be a SHA-256 hash in lowercase hex"),
+  fileHash: z.string().regex(/^[0-9a-f]{64}$/, "debe ser un hash SHA-256 en hexadecimal en minúsculas"),
 };
 
 export interface ImportSummary {
@@ -62,8 +64,8 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
   const { plan, issues } = planImport(data, await tx.currencies.all());
   if (!plan) return { issues, summary, balances: [] };
 
-  const { functionalCurrency, timezone, exportCode } = data.meta;
-  await tx.ledgers.create({ id: ledgerId, name, functionalCurrency, timezone, sourceExportCode: exportCode });
+  const { functionalCurrency, exportCode } = data.meta;
+  await tx.ledgers.create({ id: ledgerId, name, functionalCurrency, sourceExportCode: exportCode });
   await tx.members.add(actor.userId, "OWNER");
   const ledger = await tx.ledgers.get();
   if (!ledger) throw new StoreInvariantError(`ledger ${ledgerId} does not exist after creating it`);
@@ -90,7 +92,7 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
     action: "LEDGER_IMPORTED",
     entityType: "ledger",
     entityId: ledgerId,
-    after: { name, functionalCurrency, timezone, exportCode, fileHash, ...result.summary },
+    after: { name, functionalCurrency, exportCode, fileHash, ...result.summary },
   });
   return { ...result, issues: [] };
 }
@@ -193,12 +195,12 @@ async function postAll(tx: LedgerTx, deps: UseCaseDeps, input: { ledger: LedgerR
         operationIds.set(row.key, operationId);
         keys.set(entryId, row.key);
         if (row.lotOrder && row.lotOrder.length !== lotIds.created()) {
-          return { ...row.at, column: "LotOrder", message: `the operation creates ${lotIds.created()} lot(s), but LotOrder has ${row.lotOrder.length}; leave it blank if you wrote the row yourself` };
+          return shownIssue({ ...row.at, column: "LotOrder", message: `la operación crea ${lotIds.created()} lote(s), pero ${columnLabel("LotOrder")} tiene ${row.lotOrder.length}; déjelo vacío si escribió la fila usted` });
         }
       }
     } catch (error) {
       if (!isRefusal(error)) throw error;
-      return { ...row.at, ...refusal(error, planned, ledger.functional.code, keys) };
+      return shownIssue({ ...row.at, ...refusal(error, planned, ledger.functional.code, keys) });
     }
   }
   return undefined;
@@ -213,17 +215,18 @@ function refusal(error: Error, planned: PlannedOperation, functional: string, ke
   if (planned.kind === "POST" && error instanceof DomainError && error.code === "RATE_NOT_FOUND") {
     const stated = new Set((planned.command.rateOverrides ?? []).filter((o) => o.quote === functional).map((o) => o.base));
     const missing = currencyCodesOf(planned.command).filter((code) => code !== functional && !stated.has(code));
-    return { column: "Payload", message: `needs a rate for ${missing.map((code) => `${code}/${functional}`).join(", ")}: state it in rateOverrides (the Rates sheet is not used to post operations)` };
+    return { column: "Payload", message: `falta un tipo de cambio para ${missing.map((code) => `${code}/${functional}`).join(", ")}: indíquelo en rateOverrides (la hoja ${sheetLabel("Rates")} no se usa para registrar operaciones)` };
   }
   return { message: error.message.replace(UUID, (id) => keys.get(id) ?? "…") };
 }
 
-/** Accounts of the new ledger as the file calls them. One the file has no row for goes by its system key. */
+/** Accounts of the new ledger as the file calls them. One the file has no row for goes by what `Sistema` would say. */
 async function accountNames(tx: LedgerTx, accountIds: ReadonlyMap<string, string>): Promise<{ keyOf(id: string): string; label(key: string): string }> {
   const keys = new Map([...accountIds].map(([key, id]) => [id, key]));
   const info = await tx.accounts.info();
-  const keyById = new Map(info.map((a) => [a.id, keys.get(a.id) ?? a.systemKey ?? a.name]));
-  const labels = new Map(info.map((a) => [keyById.get(a.id)!, keys.has(a.id) ? `"${a.name}" (${keys.get(a.id)})` : `"${a.name}" (not in the file: System ${a.systemKey})`]));
+  const system = (key: string | undefined) => (key === undefined ? undefined : systemLabel(key));
+  const keyById = new Map(info.map((a) => [a.id, keys.get(a.id) ?? system(a.systemKey) ?? a.name]));
+  const labels = new Map(info.map((a) => [keyById.get(a.id)!, keys.has(a.id) ? `"${a.name}" (${keys.get(a.id)})` : `"${a.name}" (no está en el archivo: ${columnLabel("System")} ${system(a.systemKey)})`]));
   return { keyOf: (id) => keyById.get(id) ?? "…", label: (key) => labels.get(key) ?? `"${key}"` };
 }
 
@@ -232,17 +235,17 @@ function journalIssues(journal: readonly JournalRow[], balances: readonly Import
   const id = (r: { accountKey: string; currency: string }) => JSON.stringify([r.accountKey, r.currency]);
   const computed = new Map(balances.map((b) => [id(b), b]));
   const listed = new Set(journal.map(id));
-  const say = (r: { native: string; functional: string }) => `${d(r.native).toFixed()} (functional ${d(r.functional).toFixed()})`;
+  const say = (r: { native: string; functional: string }) => `${figureText(d(r.native).toFixed())} (funcional ${figureText(d(r.functional).toFixed())})`;
 
   const wrong = journal.flatMap((row): WorkbookIssue[] => {
     const actual = computed.get(id(row)) ?? { native: "0", functional: "0" };
     const [native, functional] = [d(row.native).equals(d(actual.native)), d(row.functional).equals(d(actual.functional))];
     if (native && functional) return [];
-    return [{ ...row.at, column: native ? "Functional" : "Native", message: `${label(row.accountKey)} in ${row.currency}: the Journal says ${say(row)}, the operations give ${say(actual)}` }];
+    return [{ ...row.at, column: native ? "Functional" : "Native", message: `${label(row.accountKey)} en ${row.currency}: ${sheetLabel("Journal")} indica ${say(row)}, las operaciones dan ${say(actual)}` }];
   });
   const missing = balances
     .filter((b) => !listed.has(id(b)) && !(d(b.native).isZero() && d(b.functional).isZero()))
-    .map((b): WorkbookIssue => ({ sheet: "Journal", message: `${label(b.accountKey)} in ${b.currency}: the Journal has no row, the operations give ${say(b)}` }));
+    .map((b): WorkbookIssue => ({ sheet: "Journal", message: `${label(b.accountKey)} en ${b.currency}: ${sheetLabel("Journal")} no tiene fila, las operaciones dan ${say(b)}` }));
   return [...wrong, ...missing];
 }
 
@@ -254,5 +257,5 @@ function closedAccountIssues(plan: ImportPlan, accountIds: ReadonlyMap<string, s
   ]);
   return plan.accounts
     .filter((row) => row.status === "CLOSED" && holding.has(idOf(accountIds, row.key)))
-    .map((row) => ({ ...row.at, column: "Status", message: `the account "${row.name}" is CLOSED but still holds a balance after the last operation` }));
+    .map((row) => ({ ...row.at, column: "Status", message: `la cuenta "${row.name}" está ${valueLabel("CLOSED")} pero todavía tiene saldo después de la última operación` }));
 }

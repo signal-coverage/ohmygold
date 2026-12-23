@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LedgerForm } from "@/components/LedgerForm";
 import { apiError, renderWithApi, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { choose, optionsOf, selectTrigger } from "@/lib/testing/user";
+import { choose, selectTrigger } from "@/lib/testing/user";
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => nav }));
@@ -16,68 +16,56 @@ const CURRENCIES = [
 ];
 
 async function setup(create: ApiHandlers[string] = ({ ledgerId }: { ledgerId: string }) => ({ ledgerId, created: true })) {
-  vi.spyOn(Intl, "supportedValuesOf").mockReturnValue(["America/Argentina/Buenos_Aires", "Europe/Madrid"]);
   const view = renderWithApi(<LedgerForm />, { "ledger.systemCurrencies": () => CURRENCIES, "ledger.create": create, "ledger.list": () => [] });
-  await screen.findByLabelText("Name");
+  await screen.findByLabelText("Nombre");
   return { ...view, creations: () => view.calls.filter((call) => call.path === "ledger.create").map((call) => call.input as Record<string, string>) };
 }
-const submit = () => userEvent.click(screen.getByRole("button", { name: "Create ledger" }));
+const submit = () => userEvent.click(screen.getByRole("button", { name: "Crear libro" }));
 
 describe("LedgerForm", () => {
   it("creates a ledger under an id made here and opens it", async () => {
     const { creations } = await setup();
-    await userEvent.type(screen.getByLabelText("Name"), " Personal ");
-    await choose("Functional currency", "ARS, Argentine Peso");
-    await choose("Timezone", "Europe/Madrid");
+    await userEvent.type(screen.getByLabelText("Nombre"), " Personal ");
+    await choose("Moneda funcional", "ARS, Peso argentino");
     await submit();
     await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));
     const [created] = creations();
-    expect(created).toEqual({ ledgerId: expect.stringMatching(UUID), name: "Personal", functionalCurrency: "ARS", timezone: "Europe/Madrid" });
+    expect(created).toEqual({ ledgerId: expect.stringMatching(UUID), name: "Personal", functionalCurrency: "ARS" });
     expect(nav.push).toHaveBeenCalledWith(`/l/${created!.ledgerId}`);
   });
 
   it("is empty again after success, because the page stays mounted behind the next one", async () => {
     await setup();
-    await userEvent.type(screen.getByLabelText("Name"), "Personal");
-    await choose("Functional currency", "ARS, Argentine Peso");
-    await choose("Timezone", "Europe/Madrid");
+    await userEvent.type(screen.getByLabelText("Nombre"), "Personal");
+    await choose("Moneda funcional", "ARS, Peso argentino");
     await submit();
-    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue(""));
+    await waitFor(() => expect(screen.getByLabelText("Nombre")).toHaveValue(""));
   });
 
   it("asks for what is missing and sends nothing", async () => {
     const { creations } = await setup();
     await submit();
-    expect(await screen.findByText("Enter a name.")).toBeInTheDocument();
-    expect(screen.getByText("Choose a currency.")).toBeInTheDocument();
+    expect(await screen.findByText("Ingrese un nombre.")).toBeInTheDocument();
+    expect(screen.getByText("Elija una moneda.")).toBeInTheDocument();
     expect(creations()).toEqual([]);
   });
 
   it("warns that the functional currency is permanent", async () => {
     await setup();
-    expect(selectTrigger("Functional currency")).toHaveAccessibleDescription(/cannot be changed later/);
-  });
-
-  it("offers the browser's timezones, its own first chosen even when the list lacks it", async () => {
-    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "UTC" } as Intl.ResolvedDateTimeFormatOptions);
-    await setup();
-    expect(selectTrigger("Timezone")).toHaveTextContent("UTC");
-    expect(await optionsOf("Timezone")).toEqual(["America/Argentina/Buenos_Aires", "Europe/Madrid", "UTC"]);
-    vi.restoreAllMocks();
+    expect(selectTrigger("Moneda funcional")).toHaveAccessibleDescription(/No se puede cambiar después/);
   });
 
   it("keeps what was typed and the same id when the server refuses, so a retry cannot create two", async () => {
     let attempts = 0;
     const { creations } = await setup(({ ledgerId }: { ledgerId: string }) => {
       attempts += 1;
-      if (attempts === 1) throw apiError("The ledger was busy. Try again.", { code: "CONFLICT", appCode: "CONCURRENCY" });
+      if (attempts === 1) throw apiError("El libro estaba ocupado. Inténtelo de nuevo.", { code: "CONFLICT", appCode: "CONCURRENCY" });
       return { ledgerId, created: true };
     });
-    await userEvent.type(screen.getByLabelText("Name"), "Personal");
-    await choose("Functional currency", "USD, US Dollar");
-    await choose("Timezone", "Europe/Madrid");
+    await userEvent.type(screen.getByLabelText("Nombre"), "Personal");
+    await choose("Moneda funcional", "USD, Dólar estadounidense");
     await submit();
-    expect(await screen.findByRole("alert")).toHaveTextContent("The ledger was busy. Try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("El libro estaba ocupado. Inténtelo de nuevo.");
     expect(nav.push).not.toHaveBeenCalled();
     await submit();
     await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1));

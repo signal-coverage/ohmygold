@@ -3,8 +3,11 @@ import type { PostCommand } from "@/server/application/commands";
 /** Accounts, categories, rates and operations. Accounts and categories share one namespace: payloads refer to both. */
 export type KeyPrefix = "ACC" | "CAT" | "RATE" | "OP";
 
+/** What the file shows. Keys are otherwise free text: the import never reads anything into a prefix. */
+const SHOWN_PREFIXES: Readonly<Record<KeyPrefix, string>> = { ACC: "CTA", CAT: "CAT", RATE: "TC", OP: "OP" };
+
 export function localKey(prefix: KeyPrefix, n: number): string {
-  return `${prefix}-${n}`;
+  return `${SHOWN_PREFIXES[prefix]}-${n}`;
 }
 
 /** `id -> key`, numbered from 1 in the order given. */

@@ -13,18 +13,18 @@ export function CategoryTable({ report }: CategoryTableProps) {
   const { displayCurrency, months } = report;
   const amount = (row: FigureRow, value: string | undefined) => {
     // No figure on a line that misses one may be the one it misses.
-    if (value === undefined && row.isIncomplete) return "Not valued";
+    if (value === undefined && row.isIncomplete) return "Sin valuar";
     return <LedgerAmount value={value ?? "0"} currency={displayCurrency} signDisplay={row.signDisplay} isCurrencyHidden />;
   };
   return (
     <Table
-      label="By category"
+      label="Por categoría"
       rows={figureRows(report)}
       rowKey={(row) => row.id}
       columns={[
         {
           id: "name",
-          header: `Category (${displayCurrency})`,
+          header: `Categoría (${displayCurrency})`,
           isRowHeader: true,
           cell: (row) => (
             <span className={row.isTotal ? STRONG : undefined}>

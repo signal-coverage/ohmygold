@@ -10,7 +10,7 @@ import type { SidebarProps } from "./types";
 export function Sidebar({ id, ledgerId, isOpen, onNavigate }: SidebarProps) {
   const pathname = usePathname();
   return (
-    <nav id={id} aria-label="Ledger" className={sidebar({ isOpen })}>
+    <nav id={id} aria-label="Libro" className={sidebar({ isOpen })}>
       {NAV_GROUPS.map((group) => (
         <div key={group.heading ?? "main"}>
           {group.heading !== undefined && (

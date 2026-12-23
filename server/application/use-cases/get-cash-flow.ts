@@ -11,6 +11,6 @@ export async function getCashFlow(deps: UseCaseDeps, input: Omit<PeriodReportInp
   const parsed = parseInput(schema, input);
   requireOrderedRange(parsed);
   return readReport(deps, parsed, (ctx) =>
-    cashFlow({ entries: ctx.entries, accounts: ctx.accounts, timezone: ctx.ledger.timezone, from: parsed.from, to: parsed.to, functional: ctx.functional }),
+    cashFlow({ entries: ctx.entries, accounts: ctx.accounts, from: parsed.from, to: parsed.to, functional: ctx.functional }),
   );
 }

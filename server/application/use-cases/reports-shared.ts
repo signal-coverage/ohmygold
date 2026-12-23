@@ -11,12 +11,12 @@ const NO_LIMIT = new Date(8.64e15);
 /** Local calendar date `YYYY-MM-DD`; rejects impossible dates such as 2026-02-30. */
 export const localDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "must be a local date such as 2026-03-31")
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "debe ser una fecha como 2026-03-31")
   .refine((text) => {
     const [y, m, d] = text.split("-").map(Number) as [number, number, number];
     const date = new Date(Date.UTC(y, m - 1, d));
     return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
-  }, "is not a real calendar date");
+  }, "no es una fecha del calendario");
 
 export const instant = z.date();
 export const currencyCode = z.string().min(1).max(16);
@@ -31,7 +31,7 @@ export const reportBase = {
 
 export const dateRange = { from: localDate, to: localDate };
 export function requireOrderedRange(range: { from: string; to: string }): void {
-  if (range.from > range.to) throw new ValidationError([`from: ${range.from} is after to: ${range.to}`]);
+  if (range.from > range.to) throw new ValidationError([`from: ${range.from} es posterior a ${range.to}`]);
 }
 
 export interface ReportInput {
@@ -52,7 +52,10 @@ export interface ReportContext {
   display: Currency;
   functional: Currency;
   policy: ValuationPolicy;
+  /** Now on the caller's wall, the frame of `effectiveAt`. */
   now: Date;
+  /** The same frame for a real instant such as `recordedUpTo`. */
+  toWall: (instant: Date) => Date;
 }
 
 /**
@@ -75,7 +78,7 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
       ]);
       const code = input.displayCurrency ?? setting ?? ledger.functional.code;
       const display = currencies.find((c) => c.code === code);
-      if (!display) throw new ValidationError([`displayCurrency: ${code} is not a currency of this ledger`]);
+      if (!display) throw new ValidationError([`displayCurrency: ${code} no es una moneda de este libro`]);
 
       const operations = new Map(operationList.map((o) => [o.id, o]));
       const recordedAt = new Map(operationList.map((o) => [o.id, o.recordedAt]));
@@ -89,7 +92,8 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
         display,
         functional: ledger.functional,
         policy: { source: ledger.defaultRateSource, maxAgeMs: ledger.rateMaxAgeDays * DAY_MS },
-        now: deps.clock.now(),
+        now: deps.clock.wallNow(),
+        toWall: (instant) => new Date(instant.getTime() + deps.clock.wallNow().getTime() - deps.clock.now().getTime()),
       });
     },
     { isolation: "REPEATABLE_READ_READ_ONLY" },

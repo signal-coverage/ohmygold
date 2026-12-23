@@ -111,8 +111,8 @@ describe("useForm", () => {
     await act(() => result.current.submit());
     expect(result.current.formError).toBe("Invalid UUID");
     await act(() => result.current.submit());
-    expect(result.current.formError).toBe("The server could not be reached. Check your connection and try again.");
+    expect(result.current.formError).toBe("No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.");
     await act(() => result.current.submit());
-    expect(result.current.formError).toBe("Something went wrong. Try again.");
+    expect(result.current.formError).toBe("Algo salió mal. Inténtelo de nuevo.");
   });
 });

@@ -9,13 +9,13 @@ import type { UnvaluedItemProps } from "./types";
 import { reasonText } from "./utils";
 
 export function UnvaluedItem({ line, name, into }: UnvaluedItemProps) {
-  const { ledgerId, ledger, readOnlyReason } = useCurrentLedger();
+  const { ledgerId, readOnlyReason } = useCurrentLedger();
   const quotes = [...new Set(into)].filter((quote) => quote !== line.currency);
   return (
     <li className={ITEM}>
-      <span>{`${name}: ${reasonText(line, quotes, ledger.timezone)}`}</span>
+      <span>{`${name}: ${reasonText(line, quotes)}`}</span>
       {quotes.map((quote) => {
-        const label = `Add ${line.currency}/${quote} rate`;
+        const label = `Agregar tipo de cambio ${line.currency}/${quote}`;
         return readOnlyReason === undefined ? (
           <TextLink key={quote} href={addRatePath(ledgerId, { base: line.currency, quote, at: line.at })}>
             {label}

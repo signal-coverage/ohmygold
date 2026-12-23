@@ -13,8 +13,8 @@ export function ReopenForm(props: ReopenFormProps) {
   const { values, errors, setField } = form;
   return (
     <Form
-      label="Reopen a period"
-      submitLabel="Reopen"
+      label="Reabrir un período"
+      submitLabel="Reabrir"
       submitVariant="danger"
       onSubmit={form.submit}
       isSubmitting={form.isSubmitting}
@@ -22,13 +22,13 @@ export function ReopenForm(props: ReopenFormProps) {
       error={form.formError}
       actions={
         <Button variant="ghost" onPress={onDone}>
-          Cancel
+          Cancelar
         </Button>
       }
     >
-      <p>Days after the one you choose can be changed again, so reports already used may no longer match.</p>
+      <p>Los días posteriores al que elija se podrán modificar otra vez, así que los informes ya usados pueden dejar de coincidir.</p>
       <TextField
-        label="Keep locked through"
+        label="Mantener bloqueado hasta"
         type="date"
         max={addDays(lockedThrough, -1)}
         value={values.date}
@@ -37,10 +37,10 @@ export function ReopenForm(props: ReopenFormProps) {
         isRequired
       />
       <TextField
-        label="Reason"
+        label="Motivo"
         value={values.reason}
         onChange={(reason) => setField("reason", reason)}
-        description="It stays in the audit trail with your name."
+        description="Queda en el registro de auditoría con su nombre."
         errorMessage={errors.reason}
         isRequired
       />

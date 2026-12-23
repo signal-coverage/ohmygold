@@ -1,6 +1,8 @@
 import { initTRPC, TRPCError } from "@trpc/server";
+import "@/server/application/zod-locale";
 import { getDeps } from "@/server/api/composition";
 import { toTrpcError } from "@/server/api/errors";
+import { withWallClock } from "@/server/api/wall-clock";
 import { ApplicationError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
@@ -13,8 +15,14 @@ export interface Context {
   readonly getDeps: () => UseCaseDeps;
 }
 
-export function createContext(opts: { userId: string | null; deps?: UseCaseDeps }): Context {
-  return { userId: opts.userId, getDeps: () => opts.deps ?? getDeps() };
+export function createContext(opts: { userId: string | null; deps?: UseCaseDeps; wallClock?: string | null }): Context {
+  return {
+    userId: opts.userId,
+    getDeps: () => {
+      const deps = opts.deps ?? getDeps();
+      return { ...deps, clock: withWallClock(deps.clock, opts.wallClock ?? null) };
+    },
+  };
 }
 
 const t = initTRPC.context<Context>().create({
@@ -36,7 +44,7 @@ const mapErrors = t.middleware(async ({ next }) => {
 });
 
 const authenticated = t.middleware(({ ctx, next }) => {
-  if (ctx.userId === null) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in to continue." });
+  if (ctx.userId === null) throw new TRPCError({ code: "UNAUTHORIZED", message: "Inicie sesión para continuar." });
   const actor: Actor = { userId: ctx.userId };
   return next({ ctx: { actor } });
 });

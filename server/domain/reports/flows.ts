@@ -2,7 +2,7 @@ import { type Decimal, d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import type { AccountKind, PostedEntry } from "@/server/domain/ledger/types";
 import type { ExchangeRate } from "@/server/domain/rates/rates";
-import { toLocalDate } from "@/server/domain/time/local-date";
+import { dateOf } from "@/server/domain/time/local-date";
 import { valueAmount, type ValuationPolicy } from "@/server/domain/reports/valuation";
 import { KIND_ORDER, compareText, type ReportAccount, type UnvaluedLine } from "@/server/domain/reports/types";
 
@@ -11,8 +11,6 @@ const FX_KEYS = new Set(["REALIZED_FX_GAIN", "REALIZED_FX_LOSS"]);
 interface Range {
   entries: readonly PostedEntry[];
   accounts: readonly ReportAccount[];
-  /** The ledger timezone: months and range edges are local (R13). */
-  timezone: string;
   /** Local dates `YYYY-MM-DD`, both inclusive. */
   from: string;
   to: string;
@@ -59,7 +57,7 @@ function monthsBetween(from: string, to: string): string[] {
 
 function inRange(entries: readonly PostedEntry[], r: Range): { entry: PostedEntry; month: string }[] {
   return entries.flatMap((entry) => {
-    const date = toLocalDate(entry.effectiveAt, r.timezone);
+    const date = dateOf(entry.effectiveAt);
     return date >= r.from && date <= r.to ? [{ entry, month: date.slice(0, 7) }] : [];
   });
 }

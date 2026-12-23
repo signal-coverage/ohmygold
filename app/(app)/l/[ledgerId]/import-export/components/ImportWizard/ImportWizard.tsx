@@ -16,29 +16,29 @@ import { ACTIONS, STAGE } from "./styles";
 export function ImportWizard() {
   const { stage, draft, check, runImport, back } = useImportWizard();
   return (
-    <Card title="Import" description="A workbook becomes a new ledger, and you its owner. The file is checked first, and nothing is stored until you confirm.">
+    <Card title="Importar" description="Un archivo de Excel se convierte en un libro nuevo y usted es su propietario. Primero se revisa el archivo y no se guarda nada hasta que usted confirme.">
       <div className={STAGE}>
         {stage.name === "choosing" && <FileStep draft={draft} onCheck={check} />}
         {stage.name === "refused" && (
           <>
-            <StageTitle>The file cannot be imported</StageTitle>
-            <p>Nothing was stored. Correct what is listed here and check the file again.</p>
+            <StageTitle>El archivo no se puede importar</StageTitle>
+            <p>No se guardó nada. Corrija lo que se indica aquí y revise el archivo otra vez.</p>
             <IssueTable issues={stage.issues} />
             <div className={ACTIONS}>
               <Button variant="secondary" onPress={back}>
-                Choose another file
+                Elegir otro archivo
               </Button>
             </div>
           </>
         )}
         {stage.name === "checked" && (
           <>
-            <StageTitle>The file can be imported</StageTitle>
-            <p>{`Nothing has been stored yet. This is what ${stage.upload.name} would hold: compare it with where the file came from.`}</p>
+            <StageTitle>El archivo se puede importar</StageTitle>
+            <p>{`Todavía no se guardó nada. Esto es lo que tendría ${stage.upload.name}: compárelo con el origen del archivo.`}</p>
             <PreviewReport preview={stage.preview} />
             {stage.isImporting && (
-              <Alert tone="info" title="Importing">
-                Thousands of operations can take a few minutes. Keep this page open to see the result.
+              <Alert tone="info" title="Importando">
+                Miles de operaciones pueden tardar unos minutos. Deje esta página abierta para ver el resultado.
               </Alert>
             )}
             {stage.target === undefined ? (

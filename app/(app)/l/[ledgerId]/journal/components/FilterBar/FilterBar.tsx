@@ -12,15 +12,15 @@ import type { FilterBarProps } from "./types";
 export function FilterBar({ accounts, filters, onChange }: FilterBarProps) {
   const { draft, change, errors } = useFilterDraft(filters, onChange);
   return (
-    <div role="group" aria-label="Filters" className={BAR}>
+    <div role="group" aria-label="Filtros" className={BAR}>
       <Select
-        label="Account"
+        label="Cuenta"
         options={[ALL_ACCOUNTS, ...accountOptions(accounts, accounts)]}
         value={draft.accountId ?? ALL_ACCOUNTS.value}
         onChange={(id) => change({ accountId: id === ALL_ACCOUNTS.value ? undefined : id })}
       />
       <TextField
-        label="From"
+        label="Desde"
         type="date"
         min={FIRST_DATE}
         max={LAST_DATE}
@@ -29,7 +29,7 @@ export function FilterBar({ accounts, filters, onChange }: FilterBarProps) {
         errorMessage={errors.from}
       />
       <TextField
-        label="To"
+        label="Hasta"
         type="date"
         min={FIRST_DATE}
         max={LAST_DATE}

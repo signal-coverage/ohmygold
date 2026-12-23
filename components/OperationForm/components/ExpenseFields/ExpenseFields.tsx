@@ -7,9 +7,9 @@ import { AmountPicker } from "../AmountPicker";
 export function ExpenseFields({ form, book }: OperationFieldsProps) {
   return (
     <>
-      <AccountPicker form={form} book={book} field="accountId" label="Paid from" offered={mainAccounts("EXPENSE", book)} />
-      <AccountPicker form={form} book={book} field="categoryId" label="Category" offered={categoriesOf(book.accounts, "EXPENSE")} />
-      <AmountPicker form={form} field="amount" label="Amount" currency={currencyOf(form.values.accountId, book)} />
+      <AccountPicker form={form} book={book} field="accountId" label="Pagado desde" offered={mainAccounts("EXPENSE", book)} />
+      <AccountPicker form={form} book={book} field="categoryId" label="Categoría" offered={categoriesOf(book.accounts, "EXPENSE")} />
+      <AmountPicker form={form} field="amount" label="Importe" currency={currencyOf(form.values.accountId, book)} />
     </>
   );
 }

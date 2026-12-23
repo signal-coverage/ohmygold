@@ -26,7 +26,7 @@ export function FileField({ label, value, onChange, accept, description, errorMe
       />
       <div id={noteId} className={NOTE}>
         {description !== undefined && <p>{description}</p>}
-        {value !== null && <p>{`Chosen: ${value.name}`}</p>}
+        {value !== null && <p>{`Elegido: ${value.name}`}</p>}
       </div>
       {errorMessage !== undefined && (
         <p id={errorId} className={ERROR}>

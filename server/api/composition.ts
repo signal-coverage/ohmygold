@@ -24,7 +24,8 @@ export function getDeps(): UseCaseDeps {
   const db = createDb(url);
   globalThis.__ohmygoldDeps = {
     uow: createUnitOfWork(db, { assumeRole: "ohmygold_app" }),
-    clock: { now: () => new Date() },
+    // Without the caller's wall clock (see wall-clock.ts), the books' "now" is UTC.
+    clock: { now: () => new Date(), wallNow: () => new Date() },
     ids: { newId: randomUUID },
   };
   return globalThis.__ohmygoldDeps;

@@ -4,7 +4,6 @@ import { bookIdentity, bookIdentityHolds } from "@/server/domain/reports/book-id
 import { netWorthBridge } from "@/server/domain/reports/bridge";
 import { ARS, DAY, USDC, acct, entry, rate } from "@/server/domain/reports/fixtures";
 
-const TZ = "America/Argentina/Buenos_Aires";
 const POLICY = { source: "MANUAL", maxAgeMs: 120 * DAY };
 
 const accounts = [
@@ -33,7 +32,7 @@ const rates = [
   rate("r3", "USDC", "ARS", "1200", "2026-03-10T00:00:00Z"),
   rate("r4", "USDC", "ARS", "1250", "2026-03-31T00:00:00Z"),
 ];
-const base = { entries, accounts, timezone: TZ, from: "2026-01-01", to: "2026-03-31", functional: ARS, display: ARS, rates, policy: POLICY, now: new Date("2026-12-31T00:00:00Z") };
+const base = { entries, accounts, from: "2026-01-01", to: "2026-03-31", functional: ARS, display: ARS, rates, policy: POLICY, now: new Date("2026-12-31T00:00:00Z") };
 
 describe("bookIdentity", () => {
   it("splits functional postings so book = income - expenses + realizedFx + equityAndOpening", () => {

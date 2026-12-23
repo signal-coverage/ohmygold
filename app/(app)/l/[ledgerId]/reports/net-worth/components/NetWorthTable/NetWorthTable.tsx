@@ -12,20 +12,20 @@ export function NetWorthTable({ report }: NetWorthTableProps) {
   const { displayCurrency, lines, total, complete } = report;
   return (
     <Table
-      label="Net worth"
+      label="Patrimonio neto"
       rows={lines}
       rowKey={(line) => line.accountId}
-      emptyContent="No account had a balance then."
+      emptyContent="Ninguna cuenta tenía saldo entonces."
       columns={[
-        { id: "account", header: "Account", isRowHeader: true, cell: (line) => line.name },
-        { id: "kind", header: "Kind", cell: (line) => KIND_NAMES[line.kind] ?? line.kind },
-        { id: "native", header: "Balance", align: "end", cell: (line) => <LedgerAmount value={line.native} currency={line.currency} /> },
-        { id: "rate", header: "Rate used", align: "end", cell: (line) => rateUsed(line, displayCurrency) },
+        { id: "account", header: "Cuenta", isRowHeader: true, cell: (line) => line.name },
+        { id: "kind", header: "Clase", cell: (line) => KIND_NAMES[line.kind] ?? line.kind },
+        { id: "native", header: "Saldo", align: "end", cell: (line) => <LedgerAmount value={line.native} currency={line.currency} /> },
+        { id: "rate", header: "Tipo de cambio usado", align: "end", cell: (line) => rateUsed(line, displayCurrency) },
         {
           id: "value",
-          header: `Value (${displayCurrency})`,
+          header: `Valor (${displayCurrency})`,
           align: "end",
-          cell: ({ value }) => (value === undefined ? <Badge tone="warning">Not valued</Badge> : <LedgerAmount value={value} currency={displayCurrency} isCurrencyHidden />),
+          cell: ({ value }) => (value === undefined ? <Badge tone="warning">Sin valuar</Badge> : <LedgerAmount value={value} currency={displayCurrency} isCurrencyHidden />),
         },
       ]}
       footer={{

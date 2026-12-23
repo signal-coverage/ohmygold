@@ -9,7 +9,7 @@ export function ModalContent({ title, children, footer }: ModalContentProps) {
   const { bodyRef, footerRef } = useInitialFocus();
   return (
     <>
-      <HeroModal.CloseTrigger />
+      <HeroModal.CloseTrigger aria-label="Cerrar" />
       <HeroModal.Header>
         <HeroModal.Heading>{title}</HeroModal.Heading>
       </HeroModal.Header>

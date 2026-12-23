@@ -1,11 +1,13 @@
+import { SYSTEM_KEYS, fxClearingKey } from "@/server/application/system-keys";
+
 /** Version of the workbook layout (sheets and columns), independent of the posting rules' version. */
-export const WORKBOOK_SCHEMA_VERSION = 1;
+export const WORKBOOK_SCHEMA_VERSION = 2;
 
 /** File names end in this; no other spreadsheet format is read or written. */
 export const WORKBOOK_EXTENSION = ".xlsx";
 
 /** Keys of the template's example rows start with this, so a file that still has them is refused instead of imported. */
-export const EXAMPLE_PREFIX = "EXAMPLE";
+export const EXAMPLE_PREFIX = "EJEMPLO";
 
 export const SHEET_NAMES = ["Meta", "Currencies", "Accounts", "Categories", "Rates", "Operations", "Tags", "Journal", "Instructions"] as const;
 export type SheetName = (typeof SHEET_NAMES)[number];
@@ -76,6 +78,136 @@ export const CHOICES = {
   Rates: { SourceType: ["MANUAL", "IMPORTED", "API"] },
   Operations: { Type: ["OPENING_BALANCE", "INCOME", "EXPENSE", "TRANSFER", "CONVERSION", "ADJUSTMENT", "REVERSAL"] },
 } as const;
+
+// The code names sheets, columns and values in English; the file and its issues show them in Spanish, translated by the
+// writer, the parser and `shownIssue`. The `Payload` JSON stays in English.
+
+const SHEET_LABELS: Readonly<Record<SheetName, string>> = {
+  Meta: "Información",
+  Currencies: "Monedas",
+  Accounts: "Cuentas",
+  Categories: "Categorías",
+  Rates: "Tipos de cambio",
+  Operations: "Operaciones",
+  Tags: "Etiquetas",
+  Journal: "Control",
+  Instructions: "Instrucciones",
+};
+
+/** One name per column id: sheets that share a column show it the same way. */
+const COLUMN_LABELS: Readonly<Record<string, string>> = {
+  Field: "Campo",
+  Value: "Valor",
+  Code: "Código",
+  Kind: "Tipo",
+  Scale: "Decimales",
+  Key: "Clave",
+  Parent: "Cuenta superior",
+  Name: "Nombre",
+  Subtype: "Subtipo",
+  Currency: "Moneda",
+  OpenedAt: "Fecha de apertura",
+  Status: "Estado",
+  System: "Sistema",
+  Base: "Moneda base",
+  Quote: "Moneda cotizada",
+  Rate: "Cotización",
+  EffectiveAt: "Fecha",
+  Source: "Fuente",
+  SourceType: "Origen",
+  Supersedes: "Reemplaza",
+  Type: "Tipo",
+  Description: "Descripción",
+  ExternalRef: "Referencia externa",
+  EvidenceRef: "Comprobante",
+  Reverses: "Anula",
+  RuleVersion: "Versión de reglas",
+  Payload: "Datos",
+  OriginalRecordedAt: "Registro original",
+  OriginalCreatedBy: "Autor original",
+  LotOrder: "Orden de lotes",
+  Summary: "Resumen",
+  AccountKey: "Clave de cuenta",
+  Native: "Saldo en su moneda",
+  Functional: "Saldo en moneda funcional",
+  Instructions: "Instrucciones",
+};
+
+/** The fields of the `Meta` sheet. */
+export const META_LABELS = {
+  SchemaVersion: "Versión de formato",
+  ExportCode: "Código de exportación",
+  FunctionalCurrency: "Moneda funcional",
+  RuleVersion: "Versión de reglas",
+  ExportedAt: "Fecha de exportación",
+  AuditHeadSeq: "Último registro de auditoría",
+  AuditHeadHash: "Huella de auditoría",
+} as const;
+export type MetaField = keyof typeof META_LABELS;
+
+/** Every value of `CHOICES`. */
+const VALUE_LABELS: Readonly<Record<string, string>> = {
+  FIAT: "Fiduciaria",
+  CRYPTO: "Cripto",
+  ASSET: "Activo",
+  LIABILITY: "Pasivo",
+  EQUITY: "Capital",
+  INCOME: "Ingreso",
+  EXPENSE: "Gasto",
+  OPEN: "Abierta",
+  CLOSED: "Cerrada",
+  MANUAL: "Manual",
+  IMPORTED: "Importado",
+  API: "Automático",
+  OPENING_BALANCE: "Saldo inicial",
+  TRANSFER: "Transferencia",
+  CONVERSION: "Conversión",
+  ADJUSTMENT: "Ajuste",
+  REVERSAL: "Anulación",
+};
+
+/** The subtypes the application itself offers or seeds; any other one is the user's own text and is not translated. */
+const SUBTYPE_LABELS: Readonly<Record<string, string>> = {
+  BANK: "Banco",
+  CASH: "Efectivo",
+  WALLET: "Billetera",
+  EXCHANGE: "Exchange",
+  CRYPTO_WALLET: "Billetera cripto",
+  INVESTMENT: "Inversión",
+  RECEIVABLE: "A cobrar",
+  PAYABLE: "A pagar",
+  CUSTOM: "Otro",
+  SYSTEM: "Sistema",
+  TAXES: "Impuestos",
+};
+const SUBTYPE_CODES: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(SUBTYPE_LABELS).map(([code, label]) => [label, code]));
+
+/** The `Sistema` column. Kept apart from the account names, so renaming a default account does not change the format. */
+const SYSTEM_LABELS: Readonly<Record<string, string>> = {
+  [SYSTEM_KEYS.openingBalances]: "Saldos iniciales",
+  [SYSTEM_KEYS.realizedFxGain]: "Ganancia por diferencia de cambio",
+  [SYSTEM_KEYS.realizedFxLoss]: "Pérdida por diferencia de cambio",
+  [SYSTEM_KEYS.rounding]: "Redondeo",
+  [SYSTEM_KEYS.unreconciledDifference]: "Diferencia sin conciliar",
+  [SYSTEM_KEYS.fees]: "Comisiones",
+  [SYSTEM_KEYS.taxes]: "Impuestos",
+  [SYSTEM_KEYS.interestIncome]: "Intereses ganados",
+};
+const SYSTEM_CODES: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(SYSTEM_LABELS).map(([key, label]) => [label, key]));
+/** The clearing accounts are one per currency, so the currency code follows both prefixes. */
+const CLEARING_KEY = fxClearingKey("");
+const CLEARING_LABEL = "Cambio de moneda ";
+
+const lookup = (labels: Readonly<Record<string, string>>, id: string): string => (Object.hasOwn(labels, id) ? labels[id]! : id);
+
+/** The name the file shows. Anything that is not a sheet, a column or a value of the format comes back as it is. */
+export const sheetLabel = (sheet: string): string => lookup(SHEET_LABELS, sheet);
+export const columnLabel = (column: string): string => lookup(COLUMN_LABELS, column);
+export const valueLabel = (value: string): string => lookup(VALUE_LABELS, value);
+export const subtypeLabel = (subtype: string): string => lookup(SUBTYPE_LABELS, subtype);
+export const subtypeCode = (text: string): string => lookup(SUBTYPE_CODES, text);
+export const systemLabel = (key: string): string => (key.startsWith(CLEARING_KEY) ? CLEARING_LABEL + key.slice(CLEARING_KEY.length) : lookup(SYSTEM_LABELS, key));
+export const systemKeyOf = (text: string): string => (text.startsWith(CLEARING_LABEL) ? fxClearingKey(text.slice(CLEARING_LABEL.length)) : lookup(SYSTEM_CODES, text));
 
 /** Columns that hold a code from the `Currencies` sheet. */
 export const CURRENCY_COLUMNS: Readonly<Partial<Record<SheetName, readonly string[]>>> = {

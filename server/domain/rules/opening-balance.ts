@@ -16,7 +16,7 @@ export function planOpeningBalance(
   p: { accountId: string; amount: Money; cost?: OpeningCost },
 ): PlannedEntry {
   const account = requireAccount(ctx, p.accountId, ["ASSET", "LIABILITY"]);
-  requirePositive(p.amount, "Opening balance");
+  requirePositive(p.amount, "El saldo inicial");
 
   const currency = p.amount.currency;
   const qty = p.amount.amount;
@@ -25,11 +25,11 @@ export function planOpeningBalance(
 
   if (currency.code !== ctx.functional.code) {
     if (!p.cost) {
-      throw new InvalidOperationError(`An opening balance in ${currency.code} needs its functional cost or "assumed at market"`);
+      throw new InvalidOperationError(`Un saldo inicial en ${currency.code} necesita su costo en moneda funcional o usar el del mercado`);
     }
     if (p.cost.kind === "EXPLICIT") {
       if (p.cost.functional.currency.code !== ctx.functional.code || !p.cost.functional.isPositive()) {
-        throw new InvalidOperationError("The explicit cost must be a positive amount in the functional currency");
+        throw new InvalidOperationError("El costo indicado debe ser un importe positivo en la moneda funcional");
       }
       functionalAmount = p.cost.functional.amount;
       rate = impliedRate(functionalAmount, qty, ctx.effectiveAt, "EXPLICIT_COST");

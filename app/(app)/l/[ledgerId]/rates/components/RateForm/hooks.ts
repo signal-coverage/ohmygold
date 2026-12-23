@@ -1,5 +1,5 @@
 import { useToast } from "@/components/ui/Toast";
-import { nowIn, toLocalDateTime } from "@/lib/format";
+import { nowLocal, toLocalDateTime } from "@/lib/format";
 import { useForm } from "@/lib/forms/useForm";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { trpc } from "@/lib/trpc/client";
@@ -9,7 +9,7 @@ import { rateSchema, valuesOf } from "./utils";
 
 export function useRateForm({ rates, start, onDone }: RateFormProps) {
   const { ledgerId, ledger, currencies, readOnlyReason } = useCurrentLedger();
-  const { timezone, functionalCurrency, defaultRateSource } = ledger;
+  const { functionalCurrency, defaultRateSource } = ledger;
   const toast = useToast();
   const utils = trpc.useUtils();
   const superseded = supersededIds(rates);
@@ -22,20 +22,20 @@ export function useRateForm({ rates, start, onDone }: RateFormProps) {
     },
   });
   const form = useForm<RateValues, ReturnType<ReturnType<typeof rateSchema>["parse"]>>({
-    schema: rateSchema({ inForce, currencies, timezone }),
+    schema: rateSchema({ inForce, currencies }),
     initial: {
       base: start.base ?? null,
       quote: start.quote ?? functionalCurrency,
       rate: "",
-      at: start.at === undefined ? nowIn(timezone) : toLocalDateTime(start.at, timezone),
+      at: start.at === undefined ? nowLocal() : toLocalDateTime(start.at),
       source: defaultRateSource,
       isCorrection: start.target !== undefined,
       supersedesId: null,
-      ...(start.target && valuesOf(start.target, timezone)),
+      ...(start.target && valuesOf(start.target)),
     },
     onSubmit: async (rate, { idempotencyKey }) => {
       await add.mutateAsync({ ledgerId, rateId: idempotencyKey, ...rate });
-      toast.success("Rate saved.");
+      toast.success("Tipo de cambio guardado.");
       onDone();
     },
   });
@@ -43,17 +43,16 @@ export function useRateForm({ rates, start, onDone }: RateFormProps) {
   function chooseTarget(id: string) {
     const target = inForce.find((rate) => rate.id === id);
     if (target === undefined) return;
-    const taken = valuesOf(target, timezone);
+    const taken = valuesOf(target);
     for (const field of ["base", "quote", "source", "at", "supersedesId"] as const) form.setField(field, taken[field]);
   }
 
   return {
     form,
-    timezone,
     defaultRateSource,
     readOnlyReason,
     chooseTarget,
     currencyOptions: currencies.map(({ code }) => ({ value: code, label: code })),
-    targetOptions: inForce.map((rate) => ({ value: rate.id, label: rateLabel(rate, timezone) })),
+    targetOptions: inForce.map((rate) => ({ value: rate.id, label: rateLabel(rate) })),
   };
 }

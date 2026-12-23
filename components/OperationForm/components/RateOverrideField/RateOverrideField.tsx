@@ -10,9 +10,9 @@ export function RateOverrideField({ form, book, base }: RateOverrideFieldProps) 
   const { values, errors, setField } = form;
   return (
     <fieldset className={GROUP}>
-      <legend className={LEGEND}>Rate for this operation only</legend>
+      <legend className={LEGEND}>Tipo de cambio solo para esta operación</legend>
       <TextField
-        label={`Rate (${book.functional.code} per 1 ${base})`}
+        label={`Cotización (${book.functional.code} por 1 ${base})`}
         inputMode="decimal"
         value={values.overrideRate}
         onChange={(rate) => setField("overrideRate", rate)}
@@ -20,14 +20,14 @@ export function RateOverrideField({ form, book, base }: RateOverrideFieldProps) 
         isRequired
       />
       <TextField
-        label="Reason for this rate"
+        label="Motivo de este tipo de cambio"
         value={values.overrideReason}
         onChange={(reason) => setField("overrideReason", reason)}
         errorMessage={errors.overrideReason}
         isRequired
       />
       <Button variant="ghost" size="sm" onPress={() => setField("overrideBase", null)}>
-        Use the recorded rate instead
+        Usar el tipo de cambio registrado
       </Button>
     </fieldset>
   );

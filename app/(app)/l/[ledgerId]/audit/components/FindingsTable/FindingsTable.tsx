@@ -8,16 +8,16 @@ import type { FindingsTableProps } from "./types";
 import { findingRows } from "./utils";
 
 export function FindingsTable({ findings, accounts }: FindingsTableProps) {
-  const { ledger, currencies } = useCurrentLedger();
+  const { currencies } = useCurrentLedger();
   return (
     <Table
-      label="Findings"
+      label="Hallazgos"
       rows={findingRows(findings, accounts, currencies)}
       rowKey={(row) => row.key}
       columns={[
         {
           id: "problem",
-          header: "Problem",
+          header: "Problema",
           isRowHeader: true,
           cell: ({ finding }) => (
             <span className={PROBLEM}>
@@ -26,9 +26,9 @@ export function FindingsTable({ findings, accounts }: FindingsTableProps) {
             </span>
           ),
         },
-        { id: "account", header: "Account", cell: (row) => row.account },
-        { id: "entry", header: "Entry", cell: ({ finding }) => <span className={ID}>{finding.entryId ?? "None"}</span> },
-        { id: "details", header: "Details", cell: ({ finding, currency }) => findingText(finding, currency, ledger.timezone) },
+        { id: "account", header: "Cuenta", cell: (row) => row.account },
+        { id: "entry", header: "Asiento", cell: ({ finding }) => <span className={ID}>{finding.entryId ?? "Ninguno"}</span> },
+        { id: "details", header: "Detalle", cell: ({ finding, currency }) => findingText(finding, currency) },
       ]}
     />
   );

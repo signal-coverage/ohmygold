@@ -1,13 +1,13 @@
 import { categoriesOf, holdingAccounts } from "@/lib/accounts/options";
 import type { Account } from "@/lib/accounts/types";
 import { formSchema, type Checker, type Scaled } from "@/lib/forms/checker";
-import { nowIn } from "@/lib/format";
+import { nowLocal } from "@/lib/format";
 import { COST_OPTIONS, DIRECTION_OPTIONS, FEES_KEY } from "./consts";
 import type { Book, OperationBody, OperationType, OperationValues } from "./types";
 
-export function emptyValues(book: Pick<Book, "accounts" | "timezone">): OperationValues {
+export function emptyValues(book: Pick<Book, "accounts">): OperationValues {
   return {
-    at: nowIn(book.timezone),
+    at: nowLocal(),
     description: "",
     accountId: null,
     toAccountId: null,
@@ -73,19 +73,19 @@ const ids = (accounts: readonly Account[]) => accounts.map((a) => a.id);
 /** Turns a form into the command the API takes for its type (spec section 8). */
 export function commandSchema(type: OperationType, book: Book) {
   return formSchema<OperationValues, OperationBody>((values, check) => {
-    const accountId = check.choice("accountId", values.accountId, ids(mainAccounts(type, book)), "Choose an account.");
+    const accountId = check.choice("accountId", values.accountId, ids(mainAccounts(type, book)), "Elija una cuenta.");
     // Without an account the submit has already failed; this only lets the amount be checked too.
-    const currency = currencyOf(values.accountId, book) ?? { code: "These", scale: 18 };
+    const currency = currencyOf(values.accountId, book) ?? { code: "esta moneda", scale: 18 };
     const money = (field: "amount" | "feeAmount") => ({ currency: currency.code, amount: check.positiveAmount(field, values[field], currency) });
     const inFunctional = (field: "cost" | "executed") => ({ currency: book.functional.code, amount: check.positiveAmount(field, values[field], book.functional) });
-    const category = (kind: "INCOME" | "EXPENSE") => check.choice("categoryId", values.categoryId, ids(categoriesOf(book.accounts, kind)), "Choose a category.");
+    const category = (kind: "INCOME" | "EXPENSE") => check.choice("categoryId", values.categoryId, ids(categoriesOf(book.accounts, kind)), "Elija una categoría.");
 
     const common = {
-      effectiveAt: check.instant("at", values.at, book.timezone, book.originalAt),
-      description: check.text("description", values.description, "Describe the operation."),
+      effectiveAt: check.instant("at", values.at, book.originalAt),
+      description: check.text("description", values.description, "Describa la operación."),
       ...overrideOf(type, values, book, check),
     };
-    const fee = () => values.hasFee && { fee: { amount: money("feeAmount"), expenseAccountId: check.choice("feeCategoryId", values.feeCategoryId, ids(categoriesOf(book.accounts, "EXPENSE")), "Choose a category.") } };
+    const fee = () => values.hasFee && { fee: { amount: money("feeAmount"), expenseAccountId: check.choice("feeCategoryId", values.feeCategoryId, ids(categoriesOf(book.accounts, "EXPENSE")), "Elija una categoría.") } };
 
     switch (type) {
       case "INCOME":
@@ -93,12 +93,12 @@ export function commandSchema(type: OperationType, book: Book) {
       case "EXPENSE":
         return { ...common, type, assetAccountId: accountId, lines: [{ accountId: category("EXPENSE"), amount: money("amount") }] };
       case "TRANSFER": {
-        const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(type, values.accountId, book)), "Choose another account in the same currency.");
+        const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(type, values.accountId, book)), "Elija otra cuenta en la misma moneda.");
         return { ...common, type, fromAccountId: accountId, toAccountId, amount: money("amount"), ...fee() };
       }
       case "CONVERSION": {
-        const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(type, values.accountId, book)), "Choose an account in another currency.");
-        const received = currencyOf(values.toAccountId, book) ?? { code: "These", scale: 18 };
+        const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(type, values.accountId, book)), "Elija una cuenta en otra moneda.");
+        const received = currencyOf(values.toAccountId, book) ?? { code: "esta moneda", scale: 18 };
         const isStated = needsExecutedValue(values, book) && values.executed.trim() !== "";
         return {
           ...common,
@@ -118,9 +118,9 @@ export function commandSchema(type: OperationType, book: Book) {
           ...common,
           type,
           accountId,
-          direction: check.choice("direction", values.direction, DIRECTION_OPTIONS.map((o) => o.value), "Say which way the balance goes.") as "INCREASE" | "DECREASE",
+          direction: check.choice("direction", values.direction, DIRECTION_OPTIONS.map((o) => o.value), "Indique si el saldo sube o baja.") as "INCREASE" | "DECREASE",
           amount: money("amount"),
-          reason: check.text("reason", values.reason, "Say why the balance is adjusted."),
+          reason: check.text("reason", values.reason, "Indique por qué se ajusta el saldo."),
         };
     }
   });
@@ -128,7 +128,7 @@ export function commandSchema(type: OperationType, book: Book) {
 
 /** R21: a foreign balance without its cost would make up a gain the day it is spent. */
 function openingCost(values: OperationValues, check: Checker<OperationValues>, explicit: () => { currency: string; amount: string }) {
-  const kind = check.choice("costKind", values.costKind, COST_OPTIONS.map((o) => o.value), "Say how the cost is known.");
+  const kind = check.choice("costKind", values.costKind, COST_OPTIONS.map((o) => o.value), "Indique cómo se conoce el costo.");
   return kind === "EXPLICIT" ? { kind: "EXPLICIT" as const, functional: explicit() } : { kind: "ASSUMED_AT_MARKET" as const };
 }
 
@@ -141,7 +141,7 @@ function overrideOf(type: OperationType, values: OperationValues, book: Book, ch
         base: values.overrideBase,
         quote: book.functional.code,
         rate: check.rate("overrideRate", values.overrideRate),
-        reason: check.text("overrideReason", values.overrideReason, "Say why this rate applies."),
+        reason: check.text("overrideReason", values.overrideReason, "Indique por qué corresponde este tipo de cambio."),
       },
     ],
   };

@@ -2,8 +2,8 @@ import { formatInstant, rateText } from "@/lib/format";
 import type { Rate, RateStart } from "./types";
 
 /** Tells a rate from any other of the ledger. */
-export function rateLabel(rate: Rate, timezone: string): string {
-  return `${rateText(rate)}, ${rate.source}, ${formatInstant(rate.effectiveAt, timezone)}`;
+export function rateLabel(rate: Rate): string {
+  return `${rateText(rate)}, ${rate.source}, ${formatInstant(rate.effectiveAt)}`;
 }
 
 export function newestFirst(rates: readonly Rate[]): Rate[] {

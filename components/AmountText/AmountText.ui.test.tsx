@@ -10,8 +10,8 @@ describe("AmountText", () => {
         <AmountText value="-1234.5" currency="USD" scale={2} signDisplay="always" />
       </>,
     );
-    expect(screen.getByText("+1,234.50 USD")).toHaveClass("text-success-soft-foreground");
-    expect(screen.getByText("-1,234.50 USD")).toHaveClass("text-danger-soft-foreground");
+    expect(screen.getByText("+1.234,50 USD")).toHaveClass("text-success-soft-foreground");
+    expect(screen.getByText("-1.234,50 USD")).toHaveClass("text-danger-soft-foreground");
   });
 
   it("leaves a plain balance and a zero uncoloured, and the currency optional", () => {
@@ -21,7 +21,7 @@ describe("AmountText", () => {
         <AmountText value="0" scale={2} signDisplay="always" />
       </>,
     );
-    expect(screen.getByText("10.00").className).not.toMatch(/success|danger/);
-    expect(screen.getByText("0.00").className).not.toMatch(/success|danger/);
+    expect(screen.getByText("10,00").className).not.toMatch(/success|danger/);
+    expect(screen.getByText("0,00").className).not.toMatch(/success|danger/);
   });
 });

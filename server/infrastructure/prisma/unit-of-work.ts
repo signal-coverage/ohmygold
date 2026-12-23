@@ -37,7 +37,7 @@ class DryRunRollback extends Error {}
  * A dry run fires the deferred triggers at the end (they would otherwise wait for a COMMIT that never comes) and rolls back.
  */
 export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWork {
-  const clock: Clock = opts.clock ?? { now: () => new Date() };
+  const clock: Clock = opts.clock ?? { now: () => new Date(), wallNow: () => new Date() };
   const ids: Ids = opts.ids ?? { newId: () => randomUUID() };
   const build = opts.createTx ?? createLedgerTx;
   const delay = opts.retryDelayMs ?? 10;
@@ -77,7 +77,7 @@ export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWo
         const member = await tx.orm.public.LedgerMember.where({ ledgerId, userId: actor.userId }).first();
         if (!member) throw new NotAMemberError(actor.userId, ledgerId);
         if (mode === "write") {
-          if (member.role === "VIEWER") throw new ForbiddenError("viewers cannot write to a ledger");
+          if (member.role === "VIEWER") throw new ForbiddenError("los lectores no pueden modificar el libro");
           await tx.orm.public.Ledger.where({ id: ledgerId }).forNoKeyUpdate().first();
         }
       }
@@ -93,20 +93,19 @@ export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWo
       await tx.query(tx.raw.sql`SELECT set_config('app.user_id', ${actor.userId}, true) AS v`.returnsRow(text).build());
       const rows = await tx.query(
         tx.raw.sql`
-          SELECT l.id::text AS id, l.name AS name, c.code AS fc, l.timezone AS tz, l.status::text AS status, m.role::text AS role,
+          SELECT l.id::text AS id, l.name AS name, c.code AS fc, l.status::text AS status, m.role::text AS role,
                  coalesce(to_char(l."lockedThrough", 'YYYY-MM-DD'), '') AS locked
           FROM ledger l
           JOIN ledger_member m ON m."ledgerId" = l.id AND m."userId" = ${actor.userId}
           JOIN currency c ON c.id = l."functionalCurrencyId"
           ORDER BY l.name, l.id`
-          .returnsRow({ id: "pg/text@1", name: "pg/text@1", fc: "pg/text@1", tz: "pg/text@1", status: "pg/text@1", role: "pg/text@1", locked: "pg/text@1" })
+          .returnsRow({ id: "pg/text@1", name: "pg/text@1", fc: "pg/text@1", status: "pg/text@1", role: "pg/text@1", locked: "pg/text@1" })
           .build(),
       );
       return rows.map((r) => ({
         id: r.id,
         name: r.name,
         functionalCurrency: r.fc,
-        timezone: r.tz,
         status: r.status as LedgerSummary["status"],
         role: r.role as LedgerSummary["role"],
         ...(r.locked !== "" && { lockedThrough: r.locked }),

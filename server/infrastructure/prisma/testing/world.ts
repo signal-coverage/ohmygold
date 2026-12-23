@@ -10,7 +10,6 @@ import type { Db } from "@/server/db/client";
 import { createUnitOfWork } from "@/server/infrastructure/prisma/unit-of-work";
 
 export const OWNER: Actor = { userId: "u1" };
-export const TIMEZONE = "America/Argentina/Buenos_Aires";
 export const NOON = "2026-03-10T12:00:00.000Z";
 
 /** The use cases wired to the real store as the application role, with a clock the test moves by hand. */
@@ -23,7 +22,7 @@ export function realDeps(db: Db, now = new Date("2026-03-10T15:00:00.000Z")) {
 /** A ledger created through `createLedger` (ARS), with USDC accounts, ARS cash, salary and food, and a USDC/ARS rate of 1200. */
 export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
   const ledgerId = randomUUID();
-  await createLedger(deps, { ledgerId, name: "End to end", functionalCurrency: "ARS", timezone: TIMEZONE, actor });
+  await createLedger(deps, { ledgerId, name: "End to end", functionalCurrency: "ARS", actor });
   const open = async (kind: "ASSET" | "INCOME" | "EXPENSE", name: string, subtype: string, currency?: string) =>
     (await createAccount(deps, { ledgerId, actor, kind, name, subtype, openedAt: "2026-01-01", ...(currency !== undefined && { currency }) })).accountId;
   const ids = {

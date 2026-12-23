@@ -9,14 +9,14 @@ const schema = z
   .object({
     accountId: z.uuid().optional(),
     kind: z.enum(["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"]),
-    name: z.string().trim().min(1, "must not be blank").max(120),
-    subtype: z.string().trim().min(1, "must not be blank").max(60),
+    name: z.string().trim().min(1, "no puede estar vacío").max(120),
+    subtype: z.string().trim().min(1, "no puede estar vacío").max(60),
     currency: z.string().trim().min(1).optional(),
     parentId: z.uuid().optional(),
     openedAt: z.iso.date(),
   })
   .refine((a) => (a.kind !== "ASSET" && a.kind !== "LIABILITY") || a.currency !== undefined, {
-    message: "a currency is required for ASSET and LIABILITY accounts",
+    message: "las cuentas ASSET y LIABILITY necesitan una moneda",
     path: ["currency"],
   });
 
@@ -61,13 +61,13 @@ export async function createAccount(deps: UseCaseDeps, input: CreateAccountInput
 
     const issues: string[] = [];
     if (params.currency !== undefined && !(await tx.currencies.all()).some((c) => c.code === params.currency)) {
-      issues.push(`currency: "${params.currency}" is not a known currency`);
+      issues.push(`currency: "${params.currency}" no es una moneda conocida`);
     }
     if (params.parentId !== undefined) {
       const parent = (await tx.accounts.all()).find((a) => a.id === params.parentId);
-      if (!parent) issues.push("parentId: no such account in this ledger");
-      else if (parent.isSystem) issues.push("parentId: a system account cannot be a parent");
-      else if (parent.kind !== params.kind) issues.push(`parentId: the parent is ${parent.kind}, the account is ${params.kind}`);
+      if (!parent) issues.push("parentId: no existe esa cuenta en este libro");
+      else if (parent.isSystem) issues.push("parentId: una cuenta del sistema no puede tener subcuentas");
+      else if (parent.kind !== params.kind) issues.push(`parentId: la cuenta superior es ${parent.kind} y esta es ${params.kind}`);
     }
     if (issues.length > 0) throw new ValidationError(issues);
 

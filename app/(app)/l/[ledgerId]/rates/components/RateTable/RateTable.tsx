@@ -10,29 +10,29 @@ import { SOURCE_TYPES } from "./consts";
 import type { RateTableProps } from "./types";
 
 export function RateTable({ rates, onCorrect }: RateTableProps) {
-  const { ledger, readOnlyReason } = useCurrentLedger();
+  const { readOnlyReason } = useCurrentLedger();
   const superseded = supersededIds(rates);
   return (
     <Table
-      label="Exchange rates"
+      label="Tipos de cambio"
       rows={newestFirst(rates)}
       rowKey={(rate) => rate.id}
-      emptyContent="No exchange rates yet."
+      emptyContent="Todavía no hay tipos de cambio."
       columns={[
-        { id: "rate", header: "Rate", isRowHeader: true, cell: rateText },
-        { id: "effective", header: "In force since", cell: (rate) => formatInstant(rate.effectiveAt, ledger.timezone) },
-        { id: "source", header: "Source", cell: (rate) => rate.source },
-        { id: "type", header: "Type", cell: (rate) => SOURCE_TYPES[rate.sourceType] },
+        { id: "rate", header: "Cotización", isRowHeader: true, cell: rateText },
+        { id: "effective", header: "Vigente desde", cell: (rate) => formatInstant(rate.effectiveAt) },
+        { id: "source", header: "Fuente", cell: (rate) => rate.source },
+        { id: "type", header: "Tipo", cell: (rate) => SOURCE_TYPES[rate.sourceType] },
         {
           id: "actions",
-          header: "Actions",
+          header: "Acciones",
           align: "end",
           cell: (rate) =>
             superseded.has(rate.id) ? (
-              <Badge>Superseded</Badge>
+              <Badge>Reemplazado</Badge>
             ) : (
-              <Button size="sm" variant="ghost" ariaLabel={`Correct ${rateLabel(rate, ledger.timezone)}`} disabledReason={readOnlyReason} onPress={() => onCorrect(rate)}>
-                Correct
+              <Button size="sm" variant="ghost" ariaLabel={`Corregir ${rateLabel(rate)}`} disabledReason={readOnlyReason} onPress={() => onCorrect(rate)}>
+                Corregir
               </Button>
             ),
         },

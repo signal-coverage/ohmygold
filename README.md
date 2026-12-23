@@ -1,30 +1,43 @@
 # OhMyGold
 
-Personal finance with double-entry accounting rigor. You record what happened (a salary, an expense, a currency conversion, a loan) and the app writes the balanced journal entry behind it.
+Finanzas personales con el rigor de la contabilidad por partida doble. Usted registra lo que pasó (un sueldo, un gasto, una conversión de moneda, un préstamo) y la aplicación escribe por detrás el asiento balanceado.
 
-- Entries are never edited or deleted. A mistake is reversed or corrected with another entry.
-- Several currencies per ledger, with FIFO cost lots and realized exchange gains and losses.
-- Reports: balances, net worth, income and expense, cash flow, account statement and the net worth bridge.
-- Excel: export a ledger, download an empty template, and import a workbook into a new ledger after a preview.
-- Period locks, balance assertions, a hash-chained audit trail and an integrity check that rereads the whole ledger.
+- Los asientos nunca se editan ni se borran. Un error se anula o se corrige con otro asiento.
+- Varias monedas por libro, con lotes de costo por orden de llegada (PEPS) y diferencias de cambio realizadas.
+- Informes: saldos, patrimonio neto, ingresos y gastos, flujo de fondos, extracto de cuenta y variación del patrimonio.
+- Excel: exportar un libro, descargar una plantilla vacía e importar un archivo en un libro nuevo, con revisión previa.
+- Bloqueo de períodos, saldos declarados, registro de auditoría encadenado por hash y una verificación de integridad que vuelve a leer todo el libro.
 
-## Run it
+## Idioma, fechas y horas
 
-You need Node.js 24 (24.11 or later), a PostgreSQL database and a [Clerk](https://clerk.com) application.
+**La aplicación está solo en español.** No hay traducciones ni selector de idioma: los textos están escritos directamente en español, incluidas las pantallas de Clerk (`esMX`) y los componentes de HeroUI y React Aria (`es-AR`). El formato de Excel (nombres de hojas, columnas y códigos) es un contrato y sigue en inglés.
 
-1. Install the dependencies.
+**No hay zonas horarias.** La fecha y la hora de una operación o de un tipo de cambio son las que usted escribe, y se muestran igual, sin conversiones: una operación cargada a las 22:00 queda en ese día en cualquier computadora. Se guardan como si fueran UTC.
+
+- «Ahora», en los formularios y en las comprobaciones de fechas futuras o períodos cerrados, es el reloj de su computadora. El navegador lo envía al servidor en el encabezado `x-wall-clock`.
+- Los momentos del sistema (cuándo se registró, importó o verificó algo) son instantes reales y se muestran en la hora de su computadora.
+
+**Los números usan coma decimal y punto para los miles** (`1.000,50`), tanto al mostrarlos como al escribirlos. Al escribir, el punto se acepta solo si agrupa miles (`1.500` es mil quinientos); `10.50` o `1.00,5` se rechazan, nunca se interpretan de otra manera.
+
+Dentro del archivo de Excel los números no cambian: punto decimal y sin separador de miles (`1200.50`), igual que en la API y la base de datos. Como `1.500` en una celda de texto podría querer decir mil quinientos, la importación lo rechaza y pide escribir `1500` o `1.5`.
+
+## Ejecutarla
+
+Necesita Node.js 24 (24.11 o posterior), una base de datos PostgreSQL y una aplicación de [Clerk](https://clerk.com).
+
+1. Instale las dependencias.
 
    ```bash
    npm install
    ```
 
-2. Apply the migrations, connected as the **owner** of the database. They create the tables, the triggers, the system currencies and the role `ohmygold_app`.
+2. Aplique las migraciones conectándose como **propietario** de la base. Crean las tablas, los triggers, las monedas del sistema y el rol `ohmygold_app`.
 
    ```bash
    DATABASE_URL="postgres://<owner>:<password>@<host>:5432/<database>" npm run db:migrate
    ```
 
-   In PowerShell, set the variable first and clear it afterwards:
+   En PowerShell, defina primero la variable y bórrela después:
 
    ```powershell
    $env:DATABASE_URL = "postgres://<owner>:<password>@<host>:5432/<database>"
@@ -32,88 +45,105 @@ You need Node.js 24 (24.11 or later), a PostgreSQL database and a [Clerk](https:
    Remove-Item Env:DATABASE_URL
    ```
 
-3. Give the application role a password, once per environment, as the owner:
+3. Dé una contraseña al rol de la aplicación, una vez por entorno, como propietario:
 
    ```sql
    ALTER ROLE ohmygold_app WITH LOGIN PASSWORD '...';
    ```
 
-4. Put the three variables below in `.env.local`, which Git ignores. Here `DATABASE_URL` uses `ohmygold_app`, not the owner.
+4. Ponga las tres variables de abajo en `.env.local`, que Git ignora. Aquí `DATABASE_URL` usa `ohmygold_app`, no el propietario.
 
-5. Start the app, open <http://localhost:3000>, sign up and create your first ledger.
+5. Inicie la aplicación, abra <http://localhost:3000>, cree su cuenta y su primer libro.
 
    ```bash
    npm run dev
    ```
 
-For a production build, run `npm run build` and then `npm start`.
+Para producción, ejecute `npm run build` y después `npm start`.
 
-| Variable | What it is |
+### En Neon
+
+`neon deploy` escribe `DATABASE_URL` (con pool) y `DATABASE_URL_UNPOOLED` (directa) en `.env`, o en `.env.local` si no existe `.env`. Las migraciones usan la directa. La CLI lee `.env.local` y `.env`, con la misma prioridad que Next: lo que pase por la terminal gana sobre los dos archivos.
+
+Para desarrollar, no use `production`: los asientos no se pueden borrar. Cambie a la branch `dev` con `neon checkout dev`, que actualiza las variables de entorno. `neon.ts` la conserva; las demás branches nuevas vencen a los 7 días.
+
+Esas cadenas se conectan como propietario. La aplicación cambia a `ohmygold_app` dentro de cada transacción, así que la seguridad a nivel de fila se sigue aplicando, pero el propietario de Neon no puede cambiar de rol hasta que usted se lo permita, una sola vez, después de la primera migración:
+
+```sql
+GRANT ohmygold_app TO neondb_owner WITH SET TRUE, INHERIT FALSE;
+```
+
+Con esta configuración no hacen falta los pasos 3 y 4 para la base de datos. Dar a `ohmygold_app` su propio inicio de sesión, como se describe allí, sigue siendo la opción más estricta: la aplicación nunca tiene la contraseña del propietario.
+
+| Variable | Qué es |
 | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string. The app connects as `ohmygold_app`, so row-level security applies. Only migrations use the owner. |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key. |
-| `CLERK_SECRET_KEY` | Clerk secret key. Server only: never commit it. |
+| `DATABASE_URL` | Cadena de conexión a PostgreSQL. La aplicación se conecta como `ohmygold_app`, así que se aplica la seguridad a nivel de fila. Solo las migraciones usan el propietario. |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clave publicable de Clerk. |
+| `CLERK_SECRET_KEY` | Clave secreta de Clerk. Solo en el servidor: nunca la suba al repositorio. |
 
-On a hosting platform, check two limits. Importing needs requests of up to 300 seconds (`maxDuration` in `app/api/workbook`) and bodies of a little over 5 MiB. A platform with lower limits works, but refuses the larger files.
+En una plataforma de hosting, revise dos límites. Importar necesita solicitudes de hasta 300 segundos (`maxDuration` en `app/api/workbook`) y cuerpos de algo más de 5 MiB. Una plataforma con límites menores funciona, pero rechaza los archivos más grandes.
 
-Previews and imports hold a database connection while they run, so each user may run one at a time and the server three; more get a 429. The count lives in the memory of one process. With several instances (serverless functions included) each one counts on its own: put a shared limiter in front, or make the connection pool large enough for all of them.
+Las revisiones e importaciones ocupan una conexión a la base mientras duran, así que cada usuario puede ejecutar una a la vez y el servidor tres; las demás reciben un 429. La cuenta vive en la memoria de un solo proceso. Con varias instancias (incluidas las funciones serverless) cada una cuenta por su lado: ponga delante un limitador compartido o dimensione el pool de conexiones para todas.
 
-Roles, migrations and database hardening are explained in [server/db/README.md](server/db/README.md).
+Los roles, las migraciones y el endurecimiento de la base se explican en [server/db/README.md](server/db/README.md) (en inglés).
 
-## Import and export
+## Importar y exportar
 
-Everything is under **Import and export** in a ledger. The template is also under `/templates`, linked from **New ledger**.
+Todo está en **Importar y exportar**, dentro de un libro. La plantilla también está en `/templates`, enlazada desde **Nuevo libro**.
 
-1. **Export this ledger** downloads one `.xlsx` with its accounts, categories, rates and operations. Any member can do it, also in an archived ledger.
-2. To import, choose a file and a name for the new ledger, and press **Check the file**. The report shows the balances the import would give, or every problem with its sheet, row and column. Nothing is stored yet.
-3. Press **Import**. If you ticked **Replace**, type the name of the current ledger: once the new one is complete, the old one is archived. Only an owner can do this, and nothing is deleted. The page compares the number of entries of the ledger and of the file, warns when the file has fewer, and lists what the new ledger will not have. Set the period lock again afterwards.
+1. **Exportar este libro** descarga un `.xlsx` con sus cuentas, categorías, tipos de cambio y operaciones. Lo puede hacer cualquier miembro, también en un libro archivado.
+2. Para importar, elija un archivo y un nombre para el libro nuevo y presione **Revisar el archivo**. El informe muestra los saldos que daría la importación, o cada problema con su hoja, fila y columna. Todavía no se guarda nada.
+3. Presione **Importar**. Si marcó **Reemplazar**, escriba el nombre del libro actual: cuando el nuevo está completo, el anterior se archiva. Solo un propietario puede hacerlo y no se borra nada. La página compara la cantidad de asientos del libro y del archivo, avisa cuando el archivo tiene menos y enumera lo que el libro nuevo no tendrá. Después, vuelva a definir el bloqueo de período.
 
-Things to know:
+A tener en cuenta:
 
-- **A workbook is a copy, not a backup.** An import creates a new ledger with new ids and a new audit trail. Back up the database itself.
-- The totals and the checksum detect corruption, not authenticity: anybody can edit a workbook.
-- A file holds at most 5 MiB, 20,000 rows per sheet and, to be imported from the app, 5,000 operations. A larger ledger can be exported, but not imported again from here.
-- If the old ledger changed after the check, it is not archived and both stay active. The page says so.
-- If the reply is lost, press the button again: the same import is found, not repeated. After reloading the page, look for the new ledger in the list first.
+- **Un archivo de Excel es una copia, no un respaldo.** Importar crea un libro nuevo con identificadores nuevos y su propio registro de auditoría. Respalde la base de datos.
+- Los totales y la suma de verificación detectan daños, no autenticidad: cualquiera puede editar un archivo.
+- Un archivo admite como máximo 5 MiB, 20.000 filas por hoja y, para importarlo desde la aplicación, 5.000 operaciones. Un libro más grande se puede exportar, pero no volver a importar desde aquí.
+- El formato actual es la versión 2. Los archivos exportados con la versión 1 (la que incluía zona horaria) se rechazan.
+- Si el libro anterior cambió después de la revisión, no se archiva y los dos quedan activos. La página lo indica.
+- Si se pierde la respuesta, presione el botón de nuevo: se encuentra la misma importación, no se repite. Si recargó la página, busque primero el libro nuevo en la lista.
 
-The format, the limits and the checks are explained in [server/db/README.md](server/db/README.md#excel-workbook).
+El formato, los límites y las verificaciones se explican en [server/db/README.md](server/db/README.md#excel-workbook).
 
-## How it is built
+## Cómo está construida
 
-Next.js 16 (App Router), React 19, HeroUI 3, Tailwind CSS 4, tRPC 11 with React Query, Clerk, Prisma 8 and PostgreSQL.
+Next.js 16 (App Router), React 19, HeroUI 3, Tailwind CSS 4, tRPC 11 con React Query, Clerk, Prisma 8 y PostgreSQL.
 
-Dependencies point inwards. `server/domain` holds the accounting rules and knows nothing about the database or the web. `server/application` holds the use cases and reaches storage only through ports. `server/infrastructure` implements those ports with Prisma and reads and writes `.xlsx` with exceljs, and `server/api` exposes the use cases over tRPC, or over plain HTTP for files. The interface (`app`, `components`, `lib`) talks only to that API. PostgreSQL checks the critical rules again with constraints, triggers and row-level security.
+Las dependencias apuntan hacia adentro. `server/domain` tiene las reglas contables y no sabe nada de la base ni de la web. `server/application` tiene los casos de uso y llega al almacenamiento solo por puertos. `server/infrastructure` implementa esos puertos con Prisma y lee y escribe `.xlsx` con exceljs, y `server/api` expone los casos de uso por tRPC, o por HTTP simple para los archivos. La interfaz (`app`, `components`, `lib`) habla solo con esa API. PostgreSQL vuelve a comprobar las reglas críticas con restricciones, triggers y seguridad a nivel de fila.
 
-Money is decimal text from the database to the screen, never a JavaScript number.
+El dinero es texto decimal desde la base hasta la pantalla, nunca un número de JavaScript.
 
-| Path | What is there |
+| Ruta | Qué hay |
 | --- | --- |
-| `app` | Pages. Each one keeps its own components next to it. |
-| `components` | Components used by more than one page. `components/ui` wraps HeroUI, which is imported nowhere else. |
-| `lib` | Client helpers: formatting, forms, tRPC, test utilities. |
-| `server` | Domain, application, infrastructure, API and database schema. |
-| `docs/superpowers` | The design spec and the implementation plans. |
+| `app` | Páginas. Cada una guarda sus componentes al lado. |
+| `components` | Componentes usados por más de una página. `components/ui` envuelve HeroUI, que no se importa en ningún otro lado. |
+| `lib` | Utilidades del cliente: formato, formularios, tRPC, pruebas. |
+| `server` | Dominio, aplicación, infraestructura, API y esquema de la base. |
+| `docs/superpowers` | La especificación de diseño y los planes de implementación. |
 
-## Tests
+## Pruebas
 
-| Command | What it runs |
+| Comando | Qué ejecuta |
 | --- | --- |
-| `npm test` | The two tiers below. No database or keys needed. Also runs before each commit. |
-| `npm run test:unit` | Domain, use cases and pure client logic, in Node. |
-| `npm run test:ui` | Components and pages in jsdom, against a fake API. |
-| `npm run test:db` | Constraints, triggers, row-level security and the use cases end to end, on an embedded PostgreSQL. |
-| `TEST_DATABASE_URL=... npm run test:db` | The same plus the concurrency tests, on a real server. Run it before the first deploy. |
+| `npm test` | Los dos niveles de abajo. No necesita base ni claves. También corre antes de cada commit. |
+| `npm run test:unit` | Dominio, casos de uso y lógica pura del cliente, en Node. |
+| `npm run test:ui` | Componentes y páginas en jsdom, contra una API falsa. |
+| `npm run test:db` | Restricciones, triggers, seguridad a nivel de fila y los casos de uso de punta a punta, en un PostgreSQL embebido. |
+| `TEST_DATABASE_URL=... npm run test:db` | Lo mismo más las pruebas de concurrencia, en un servidor real. Ejecútelo antes del primer despliegue. |
 
-Check types and style with `npx next typegen`, `npx tsc --noEmit` and `npm run lint`.
+Compruebe tipos y estilo con `npx next typegen`, `npx tsc --noEmit` y `npm run lint`.
 
-## Known limitations
+## Limitaciones conocidas
 
-- **The interface has not been checked in a browser.** It was verified with jsdom tests, type checks and a production build, with no Clerk keys or database. Look over the layout, the sign-in flow and keyboard use on the first run. There is no dark theme switch.
-- Exchange rates are entered by hand.
-- There is no way to invite members or change their roles from the app.
-- Past balance assertions and the audit trail cannot be browsed: the API has no endpoint for them. The integrity check does verify both.
-- A statement labels a reversal, but not the operation it reversed.
-- A period lock can be moved to an earlier day, but not removed.
-- Excel import and export have not been tried with a file saved by Excel, LibreOffice or Google Sheets, only with files made by the tests.
-- Excel files leave out members, settings, the period lock, balance assertions and tags.
-- Importing needs an open ledger: with none yet, create one first and replace it.
+- **La interfaz no se revisó en un navegador.** Se verificó con pruebas en jsdom, comprobación de tipos y un build de producción. Revise el diseño, el flujo de inicio de sesión y el uso con teclado en la primera ejecución. No hay selector de tema oscuro.
+- Los campos de fecha y hora nativos del navegador siguen el idioma del navegador, no el de la aplicación.
+- Un libro creado antes de la traducción conserva los nombres en inglés de sus cuentas de sistema.
+- Los tipos de cambio se cargan a mano.
+- No hay forma de invitar miembros ni cambiar sus roles desde la aplicación.
+- Los saldos declarados anteriores y el registro de auditoría no se pueden explorar: la API no tiene un punto de acceso para ellos. La verificación de integridad sí comprueba ambos.
+- Un extracto marca una anulación, pero no la operación que anuló.
+- Un bloqueo de período se puede mover a un día anterior, pero no quitar.
+- La importación y exportación de Excel no se probaron con un archivo guardado por Excel, LibreOffice o Google Sheets, solo con archivos generados por las pruebas.
+- Los archivos de Excel no incluyen miembros, configuración, bloqueo de período, saldos declarados ni etiquetas.
+- Importar necesita un libro abierto: si todavía no tiene ninguno, cree uno y reemplácelo.

@@ -13,11 +13,11 @@ const schema = z
     quote: z.string().trim().min(1).max(16),
     rate: positiveDecimal,
     effectiveAt: z.date(),
-    source: z.string().trim().min(1, "must not be blank").max(60),
+    source: z.string().trim().min(1, "no puede estar vacío").max(60),
     sourceType: z.enum(["MANUAL", "IMPORTED", "API"]),
     supersedesId: z.uuid().optional(),
   })
-  .refine((r) => r.base !== r.quote, { message: "base and quote must differ", path: ["quote"] });
+  .refine((r) => r.base !== r.quote, { message: "las dos monedas deben ser distintas", path: ["quote"] });
 
 export interface AddExchangeRateInput {
   ledgerId: string;
@@ -62,7 +62,7 @@ export async function addExchangeRate(deps: UseCaseDeps, input: AddExchangeRateI
 
     const known = new Set((await tx.currencies.all()).map((c) => c.code));
     const unknown = [params.base, params.quote].filter((code) => !known.has(code));
-    if (unknown.length > 0) throw new ValidationError(unknown.map((code) => `currency: "${code}" is not a known currency`));
+    if (unknown.length > 0) throw new ValidationError(unknown.map((code) => `currency: "${code}" no es una moneda conocida`));
 
     const pair = await tx.rates.candidates(params.base, params.quote, FAR_FUTURE);
     const superseded = new Set(pair.flatMap((r) => (r.supersedesId ? [r.supersedesId] : [])));
@@ -70,12 +70,12 @@ export async function addExchangeRate(deps: UseCaseDeps, input: AddExchangeRateI
 
     if (params.supersedesId !== undefined) {
       const target = pair.find((r) => r.id === params.supersedesId && samePair(r));
-      if (!target) throw new ValidationError([`supersedesId: no ${params.base}/${params.quote} rate from "${params.source}" with that id`]);
-      if (superseded.has(target.id)) throw new ValidationError(["supersedesId: that rate was already superseded"]);
+      if (!target) throw new ValidationError([`supersedesId: no hay un tipo de cambio ${params.base}/${params.quote} de "${params.source}" con ese identificador`]);
+      if (superseded.has(target.id)) throw new ValidationError(["supersedesId: ese tipo de cambio ya fue reemplazado"]);
     } else {
       const clash = pair.find((r) => samePair(r) && !superseded.has(r.id) && r.effectiveAt.getTime() === params.effectiveAt.getTime());
       if (clash) {
-        throw new ValidationError([`a ${params.base}/${params.quote} rate from "${params.source}" at ${params.effectiveAt.toISOString()} already exists; set supersedesId to correct it`]);
+        throw new ValidationError([`ya existe un tipo de cambio ${params.base}/${params.quote} de "${params.source}" al ${params.effectiveAt.toISOString()}; indique supersedesId para corregirlo`]);
       }
     }
 

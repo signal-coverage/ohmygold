@@ -23,13 +23,13 @@ export function figureRows({ categories, months, totals, realizedFx, unvalued }:
 
   return [
     ...income,
-    totalOf("income", "Total income", income),
+    totalOf("income", "Total de ingresos", income),
     ...expense,
-    totalOf("expense", "Total expense", expense),
-    totalOf("net", "Net, before realized FX", [...income, ...expense]),
+    totalOf("expense", "Total de gastos", expense),
+    totalOf("net", "Neto, antes de la diferencia de cambio realizada", [...income, ...expense]),
     {
       id: "realized-fx",
-      name: "Realized FX",
+      name: "Diferencia de cambio realizada",
       byMonth: realizedFx.byMonth,
       total: realizedFx.total,
       isTotal: false,

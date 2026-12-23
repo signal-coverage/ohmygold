@@ -6,7 +6,7 @@ import type { ReverseDialogProps } from "./types";
 
 export function ReverseDialog({ item, onClose }: ReverseDialogProps) {
   return (
-    <Modal title={item === undefined ? "Reverse" : `Reverse ${item.description}`} isOpen={item !== undefined} onClose={onClose}>
+    <Modal title={item === undefined ? "Anular" : `Anular ${item.description}`} isOpen={item !== undefined} onClose={onClose}>
       {item !== undefined && <ReverseForm item={item} onDone={onClose} />}
     </Modal>
   );

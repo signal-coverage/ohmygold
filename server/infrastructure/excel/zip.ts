@@ -14,7 +14,7 @@ const CENTRAL_SIZE = 46;
 const LOCAL_SIZE = 30;
 const MAX_COMMENT = 0xffff;
 
-const TOO_LARGE = `the file is too large once decompressed (at most ${MAX_INFLATED_BYTES / 1024 / 1024} MiB)`;
+const TOO_LARGE = `el archivo es demasiado grande una vez descomprimido (como máximo ${MAX_INFLATED_BYTES / 1024 / 1024} MiB)`;
 
 interface Entry {
   method: number;
@@ -45,14 +45,14 @@ export function openZip(input: Uint8Array): OpenedZip {
   const end = findEnd(bytes);
   const count = bytes.readUInt16LE(end + 10);
   let position = bytes.readUInt32LE(end + 16);
-  if (count > MAX_ZIP_ENTRIES) refuse(`the file contains too many files (${count}; at most ${MAX_ZIP_ENTRIES})`);
+  if (count > MAX_ZIP_ENTRIES) refuse(`el archivo contiene demasiados archivos (${count}; como máximo ${MAX_ZIP_ENTRIES})`);
 
   const entries = new Map<string, Entry>();
   let total = 0;
   for (let i = 0; i < count; i++) {
     if (position + CENTRAL_SIZE > end || bytes.readUInt32LE(position) !== CENTRAL_HEADER) refuse(DAMAGED);
     const flags = bytes.readUInt16LE(position + 8);
-    if (flags & 1) refuse("the file is protected with a password");
+    if (flags & 1) refuse("el archivo está protegido con contraseña");
     const entry: Entry = {
       method: bytes.readUInt16LE(position + 10),
       crc: bytes.readUInt32LE(position + 16),

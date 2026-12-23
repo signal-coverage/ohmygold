@@ -9,7 +9,6 @@ import {
 
 const base = {
   effectiveAt: new Date("2026-02-01T15:00:00Z"),
-  timezone: "America/Argentina/Buenos_Aires",
   ledgerStatus: "ACTIVE" as const,
   accounts: [{ id: "a1", status: "OPEN" as const, openedAt: "2026-01-01" }],
   isReversalMirror: false,

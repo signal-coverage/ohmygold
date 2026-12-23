@@ -4,6 +4,7 @@ import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireAccount, requireActiveLedger } from "@/server/application/use-cases/guards";
 import { d } from "@/server/domain";
+import { figureText } from "@/server/domain/money/number-format";
 
 const schema = z.object({
   accountId: z.uuid(),
@@ -11,7 +12,7 @@ const schema = z.object({
   /** Signed plain decimal text: a liability or an overdraft is negative. */
   nativeAmount: z
     .string()
-    .regex(/^-?\d+(\.\d+)?$/, "must be plain decimal text such as 1500.50")
+    .regex(/^-?\d+(\.\d+)?$/, "debe ser un número decimal simple, como 1500.50")
     .transform((text) => d(text).toFixed()),
   evidenceRef: z.string().trim().min(1).max(500).optional(),
 });
@@ -34,10 +35,10 @@ export async function declareBalanceAssertion(deps: UseCaseDeps, input: DeclareB
   await deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     await requireActiveLedger(tx, input.ledgerId);
     const account = await requireAccount(tx, params.accountId);
-    if (account.currency === undefined) throw new ValidationError(["accountId: balance assertions apply to accounts that hold a currency"]);
+    if (account.currency === undefined) throw new ValidationError(["accountId: los saldos declarados solo se aplican a cuentas que tienen una moneda"]);
     const currency = (await tx.currencies.all()).find((c) => c.code === account.currency);
     if (currency && d(params.nativeAmount).decimalPlaces() > currency.scale) {
-      throw new ValidationError([`nativeAmount: ${currency.code} has ${currency.scale} decimal places, got ${params.nativeAmount}`]);
+      throw new ValidationError([`nativeAmount: ${currency.code} admite ${currency.scale} decimales y se recibió ${figureText(params.nativeAmount)}`]);
     }
 
     // R15: declaring what is already on record is a retry, not news; it leaves no second audit row.

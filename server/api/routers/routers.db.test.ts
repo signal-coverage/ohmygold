@@ -15,7 +15,6 @@ afterAll(async () => {
   await db.close();
 });
 
-const TZ = "America/Argentina/Buenos_Aires";
 const NOON = "2026-03-10T12:00:00.000Z";
 
 function world() {
@@ -33,7 +32,7 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
   const w = world();
   const api = w.as(userId);
   const ledgerId = randomUUID();
-  await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS", timezone: TZ });
+  await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS" });
   const open = async (kind: "ASSET" | "INCOME" | "EXPENSE", name: string, subtype: string, currency?: string) =>
     (await api.account.create({ ledgerId, accountId: randomUUID(), kind, name, subtype, openedAt: "2026-01-01", ...(currency !== undefined && { currency }) })).accountId;
   const ids = {
@@ -56,13 +55,13 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
 describe("ledger router", () => {
   it("creates, lists, describes and archives a ledger", async () => {
     const { api, ledgerId, userId } = await bootstrap();
-    expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "API ledger", functionalCurrency: "ARS", timezone: TZ, status: "ACTIVE", role: "OWNER" }]);
+    expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "API ledger", functionalCurrency: "ARS", status: "ACTIVE", role: "OWNER" }]);
     const overview = await api.ledger.overview({ ledgerId });
     expect(overview).toMatchObject({ role: "OWNER", displayCurrency: "ARS", members: [{ userId, role: "OWNER" }] });
     expect((await api.ledger.systemCurrencies()).map((c) => c.code)).toEqual(expect.arrayContaining(["ARS", "USDC", "BTC"]));
     await api.ledger.archive({ ledgerId });
     expect((await api.ledger.overview({ ledgerId })).ledger.status).toBe("ARCHIVED");
-    await expect(api.account.create({ ledgerId, kind: "EXPENSE", name: "Late", subtype: "X", openedAt: "2026-03-01" })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT", message: expect.stringContaining("archived") });
+    await expect(api.account.create({ ledgerId, kind: "EXPENSE", name: "Late", subtype: "X", openedAt: "2026-03-01" })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT", message: expect.stringContaining("archivado") });
   });
 
   it("locks and reopens a period", async () => {
@@ -76,8 +75,8 @@ describe("ledger router", () => {
 
   it("answers a repeated create with the same parameters as already done, and refuses other parameters", async () => {
     const { api, ledgerId } = await bootstrap();
-    expect(await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS", timezone: TZ })).toEqual({ ledgerId, created: false });
-    await expect(api.ledger.create({ ledgerId, name: "Another", functionalCurrency: "ARS", timezone: TZ })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS" })).toEqual({ ledgerId, created: false });
+    await expect(api.ledger.create({ ledgerId, name: "Another", functionalCurrency: "ARS" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 });
 

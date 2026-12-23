@@ -20,21 +20,21 @@ export function planIncome(
 ): PlannedEntry {
   const asset = requireAccount(ctx, p.assetAccountId, ["ASSET"]);
   const deductions = p.deductionLines ?? [];
-  if (p.incomeLines.length === 0) throw new InvalidOperationError("Income needs at least one income line");
+  if (p.incomeLines.length === 0) throw new InvalidOperationError("Un ingreso necesita al menos una línea de ingreso");
   for (const line of p.incomeLines) {
     requireAccount(ctx, line.accountId, ["INCOME"]);
-    requirePositive(line.amount, "Income amount");
+    requirePositive(line.amount, "El importe del ingreso");
   }
   for (const line of deductions) {
     requireAccount(ctx, line.accountId, ["EXPENSE"]);
-    requirePositive(line.amount, "Deduction amount");
+    requirePositive(line.amount, "El importe del descuento");
   }
 
   const assetCurrency = currencyOf(ctx, asset);
   const gross = p.incomeLines.reduce((sum, l) => sum.plus(l.amount.amount), d("0"));
   const withheld = deductions.reduce((sum, l) => sum.plus(l.amount.amount), d("0"));
   const net = gross.minus(withheld);
-  if (!net.greaterThan(0)) throw new InvalidOperationError("Deductions must be smaller than the income");
+  if (!net.greaterThan(0)) throw new InvalidOperationError("Los descuentos deben ser menores que el ingreso");
 
   const rateOf = spotRates(ctx);
   const assetPosting = valuePosting({

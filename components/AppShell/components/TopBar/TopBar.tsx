@@ -12,7 +12,7 @@ export function TopBar({ navigation }: TopBarProps) {
     <header className={BAR}>
       {navigation !== undefined && (
         <div className={MENU}>
-          <Button variant="ghost" isIconOnly ariaLabel="Navigation" ariaExpanded={navigation.isOpen} ariaControls={navigation.id} onPress={navigation.toggle}>
+          <Button variant="ghost" isIconOnly ariaLabel="Navegación" ariaExpanded={navigation.isOpen} ariaControls={navigation.id} onPress={navigation.toggle}>
             <MenuIcon aria-hidden="true" className={MENU_ICON} />
           </Button>
         </div>

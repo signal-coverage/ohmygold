@@ -38,12 +38,12 @@ export function planConversion(
   const fromCurrency = p.from.currency;
   const toCurrency = p.to.currency;
   if (fromCurrency.code === toCurrency.code) {
-    throw new InvalidOperationError("A conversion needs two different currencies; use a transfer instead");
+    throw new InvalidOperationError("Una conversión necesita dos monedas distintas; use una transferencia");
   }
-  requirePositive(p.from, "Converted amount");
-  requirePositive(p.to, "Received amount");
+  requirePositive(p.from, "El importe convertido");
+  requirePositive(p.to, "El importe recibido");
   if (p.fee && p.fee.amount.currency.code !== fromCurrency.code) {
-    throw new InvalidOperationError("A conversion fee must be in the currency converted from");
+    throw new InvalidOperationError("La comisión de una conversión debe estar en la moneda de origen");
   }
 
   const functionalCode = ctx.functional.code;
@@ -63,7 +63,7 @@ export function planConversion(
   let feeDisposal: ReturnType<typeof disposeAtCost> | undefined;
   if (p.fee) {
     requireAccount(ctx, p.fee.expenseAccountId, ["EXPENSE"]);
-    requirePositive(p.fee.amount, "Fee amount");
+    requirePositive(p.fee.amount, "El importe de la comisión");
     // R5: the fee is valued at the rate this conversion actually executed at, not at a table rate.
     const feeRate =
       fromCurrency.code === functionalCode
@@ -107,7 +107,7 @@ function executedValue(
   if (p.to.currency.code === ctx.functional.code) return p.to.amount;
   if (p.executedFunctional) {
     if (p.executedFunctional.currency.code !== ctx.functional.code || !p.executedFunctional.isPositive()) {
-      throw new InvalidOperationError("The executed value must be a positive amount in the functional currency");
+      throw new InvalidOperationError("El valor de la operación debe ser un importe positivo en la moneda funcional");
     }
     return p.executedFunctional.amount;
   }

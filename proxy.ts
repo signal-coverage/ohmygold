@@ -1,16 +1,11 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { clerkMiddleware } from "@clerk/nextjs/server";
 
-const isPublicRoute = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)"]);
-
-// Pages require a session. The tRPC route is left to answer for itself: it answers 401 as JSON
-// (a redirect to the sign-in page would be useless to a fetch call) and every procedure that
-// touches data is protected by its own `protectedProcedure`.
-const isApiRoute = createRouteMatcher(["/api(.*)"]);
-
-export default clerkMiddleware(async (auth, request) => {
-  if (isPublicRoute(request) || isApiRoute(request)) return;
-  await auth.protect();
-});
+// Makes the session readable on the server and protects nothing by path: each page calls `auth.protect()`,
+// and the API routes answer 401 themselves.
+export default clerkMiddleware(
+  // The app's own pages, not the hosted ones of Clerk, which would be in English.
+  { signInUrl: "/sign-in", signUpUrl: "/sign-up" },
+);
 
 export const config = {
   matcher: [

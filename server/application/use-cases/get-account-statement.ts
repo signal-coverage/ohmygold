@@ -31,7 +31,6 @@ export async function getAccountStatement(deps: UseCaseDeps, input: GetAccountSt
       account,
       ...(parsed.from !== undefined && { from: parsed.from }),
       ...(parsed.to !== undefined && { to: parsed.to }),
-      timezone: ctx.ledger.timezone,
     });
   });
 }

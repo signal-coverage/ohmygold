@@ -37,10 +37,9 @@ describe("exportLedger", () => {
     const head = await run("read", (tx) => tx.audit.head());
     const { data, filename } = await doExport();
     expect(data.meta).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       exportCode: expect.stringMatching(/^[0-9a-f-]{36}$/),
       functionalCurrency: "ARS",
-      timezone: "America/Argentina/Buenos_Aires",
       ruleVersion: RULE_VERSION,
       exportedAt: "2026-03-11T15:00:00.000Z",
       auditHead: { seq: head!.seq, hash: head!.hash },
@@ -50,16 +49,16 @@ describe("exportLedger", () => {
     expect(data.currencies).toContainEqual({ at: { sheet: "Currencies", row: expect.any(Number) }, code: "USDC", kind: "CRYPTO", scale: 6 });
   });
 
-  it("names the file safely whatever the ledger is called, dated in the ledger's timezone", async () => {
+  it("names the file safely whatever the ledger is called, dated by the caller's wall clock", async () => {
     const { doExport, run, world } = await setup();
-    world.clock.set(new Date("2026-03-12T01:00:00.000Z"));
+    world.clock.set(new Date("2026-03-11T22:00:00.000Z"));
     await run("write", (tx) => tx.ledgers.update({ name: '../Años "2026"\r\n/ x' }));
     expect((await doExport()).filename).toBe("ohmygold-anos-2026-x-2026-03-11.xlsx");
     await run("write", (tx) => tx.ledgers.update({ name: "家計" }));
     expect((await doExport()).filename).toBe("ohmygold-ledger-2026-03-11.xlsx");
   });
 
-  it("splits accounts and categories, parents before children, with system keys and status", async () => {
+  it("splits accounts and categories, parents before children, with la clave de sistemas and status", async () => {
     const { doExport, run, ids } = await setup();
     const child = randomUUID();
     await run("write", async (tx) => {
@@ -69,9 +68,9 @@ describe("exportLedger", () => {
     const { data } = await doExport();
     expect(new Set(data.accounts.map((a) => a.kind))).toEqual(new Set(["ASSET", "EQUITY"]));
     expect(new Set(data.categories.map((a) => a.kind))).toEqual(new Set(["INCOME", "EXPENSE"]));
-    expect(data.accounts.map((a) => a.key)).toEqual(data.accounts.map((_, i) => `ACC-${i + 1}`));
+    expect(data.accounts.map((a) => a.key)).toEqual(data.accounts.map((_, i) => `CTA-${i + 1}`));
     expect(data.categories.map((a) => a.key)).toEqual(data.categories.map((_, i) => `CAT-${i + 1}`));
-    expect(data.accounts.find((a) => a.name === "Opening Balances")).toMatchObject({ systemKey: "OPENING_BALANCES" });
+    expect(data.accounts.find((a) => a.name === "Saldos iniciales")).toMatchObject({ systemKey: "OPENING_BALANCES" });
     expect(data.accounts.find((a) => a.name === "Savings ARS")).toMatchObject({ status: "CLOSED", currency: "ARS", openedAt: "2026-01-01" });
 
     const food = data.categories.findIndex((a) => a.name === "Food");
@@ -139,7 +138,7 @@ describe("exportLedger", () => {
   it("makes the table rate an operation used explicit, saying where it came from", async () => {
     const { doExport } = await setup();
     const { operations } = (await doExport()).data;
-    const explicit = [{ base: "USDC", quote: "ARS", rate: "1200", reason: "Exported rate from MANUAL, effective 2026-03-09T00:00:00.000Z" }];
+    const explicit = [{ base: "USDC", quote: "ARS", rate: "1200", reason: "Tipo de cambio exportado de MANUAL, vigente desde 2026-03-09T00:00:00.000Z" }];
     expect(commandOf(operations[1]!).rateOverrides).toEqual(explicit);
     expect(commandOf(operations[3]!).rateOverrides).toEqual(explicit);
     expect("rateOverrides" in operations[0]!.payload).toBe(false);

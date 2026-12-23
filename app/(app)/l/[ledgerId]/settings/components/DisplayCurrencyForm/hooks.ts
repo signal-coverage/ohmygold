@@ -15,7 +15,7 @@ export function useDisplayCurrencyForm() {
     initial: { currency: displayCurrency },
     onSubmit: async ({ currency }) => {
       await save.mutateAsync({ ledgerId, currency });
-      toast.success("Display currency saved.");
+      toast.success("Moneda de visualización guardada.");
     },
   });
   return { form, options: currencies.map(({ code }) => ({ value: code, label: code })) };

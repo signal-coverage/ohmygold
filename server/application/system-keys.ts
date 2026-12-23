@@ -8,7 +8,7 @@ export const SYSTEM_KEYS = {
   realizedFxLoss: "REALIZED_FX_LOSS",
   rounding: "ROUNDING",
   unreconciledDifference: "UNRECONCILED_DIFFERENCE",
-  /** The key predates the split into Fees and Taxes and is stored, so it stays; the account is named "Fees". */
+  /** The key predates the split into Fees and Taxes and is stored, so it stays; the account is named "Comisiones". */
   fees: "FEES_AND_TAXES",
   taxes: "TAXES",
   interestIncome: "INTEREST_INCOME",
@@ -52,16 +52,16 @@ export interface SystemAccountSpec {
 
 /** The accounts `CreateLedger` seeds. FX clearing accounts are created lazily, one per currency. */
 export const SYSTEM_ACCOUNT_SPECS: readonly SystemAccountSpec[] = [
-  { key: SYSTEM_KEYS.openingBalances, name: "Opening Balances", kind: "EQUITY", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.realizedFxGain, name: "Realized FX Gain", kind: "INCOME", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.realizedFxLoss, name: "Realized FX Loss", kind: "EXPENSE", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.rounding, name: "Rounding", kind: "EXPENSE", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.unreconciledDifference, name: "Unreconciled Difference", kind: "EXPENSE", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.fees, name: "Fees", kind: "EXPENSE", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.taxes, name: "Taxes", kind: "EXPENSE", subtype: "TAXES" },
-  { key: SYSTEM_KEYS.interestIncome, name: "Interest Income", kind: "INCOME", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.openingBalances, name: "Saldos iniciales", kind: "EQUITY", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.realizedFxGain, name: "Ganancia por diferencia de cambio", kind: "INCOME", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.realizedFxLoss, name: "Pérdida por diferencia de cambio", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.rounding, name: "Redondeo", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.unreconciledDifference, name: "Diferencia sin conciliar", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.fees, name: "Comisiones", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.taxes, name: "Impuestos", kind: "EXPENSE", subtype: "TAXES" },
+  { key: SYSTEM_KEYS.interestIncome, name: "Intereses ganados", kind: "INCOME", subtype: "SYSTEM" },
 ];
 
 export function fxClearingSpec(currencyCode: string): SystemAccountSpec {
-  return { key: fxClearingKey(currencyCode), name: `FX Clearing ${currencyCode}`, kind: "ASSET", subtype: "SYSTEM", currency: currencyCode };
+  return { key: fxClearingKey(currencyCode), name: `Cambio de moneda ${currencyCode}`, kind: "ASSET", subtype: "SYSTEM", currency: currencyCode };
 }

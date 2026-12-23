@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getDeps, getImportSlots, getWorkbookFiles } from "@/server/api/composition";
 import { toTrpcError } from "@/server/api/errors";
 import { RETRY_AFTER_SECONDS, type ImportSlots } from "@/server/api/import-slots";
+import { WALL_CLOCK_HEADER, withWallClock } from "@/server/api/wall-clock";
 import { ApplicationError, ValidationError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { buildTemplate } from "@/server/application/use-cases/build-template";
@@ -69,14 +70,17 @@ export function createWorkbookHandlers(options: WorkbookHandlerOptions): Record<
   const files = options.files ?? getWorkbookFiles();
   const slots = options.slots ?? getImportSlots();
   // Resolved on demand: the template, a 401 and a 413 never need the database's configuration.
-  const deps = () => options.deps ?? getDeps();
+  const deps = (req: Request) => {
+    const base = options.deps ?? getDeps();
+    return { ...base, clock: withWallClock(base.clock, req.headers.get(WALL_CLOCK_HEADER)) };
+  };
 
   const route =
     (answer: (req: Request, actor: Actor) => Promise<Response>): Handler =>
     async (req) => {
       try {
         const userId = await options.resolveUserId(req);
-        if (userId === null) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in to continue." });
+        if (userId === null) throw new TRPCError({ code: "UNAUTHORIZED", message: "Inicie sesión para continuar." });
         return await answer(req, { userId });
       } catch (error) {
         return failure(error);
@@ -88,7 +92,7 @@ export function createWorkbookHandlers(options: WorkbookHandlerOptions): Record<
 
     exportLedger: route(async (req, actor) => {
       const { ledgerId } = parseInput(z.object({ ledgerId: z.uuid() }), { ledgerId: new URL(req.url).searchParams.get("ledgerId") });
-      const { data, filename } = await exportLedger(deps(), { ledgerId, actor });
+      const { data, filename } = await exportLedger(deps(req), { ledgerId, actor });
       return attachment(await files.write(data), filename);
     }),
 
@@ -98,7 +102,7 @@ export function createWorkbookHandlers(options: WorkbookHandlerOptions): Record<
       // The slot is taken once the body has arrived: a slow upload must not keep others out.
       return slots.run(actor.userId, async () => {
         const { data, fileHash } = await readUpload(form, files);
-        const preview = await previewImport(deps(), { actor, data, fileHash, name, ...(replaceLedgerId !== undefined && { replaceLedgerId }) });
+        const preview = await previewImport(deps(req), { actor, data, fileHash, name, ...(replaceLedgerId !== undefined && { replaceLedgerId }) });
         return json(withNames(preview, data));
       });
     }),
@@ -111,8 +115,8 @@ export function createWorkbookHandlers(options: WorkbookHandlerOptions): Record<
         const input = { actor, data, fileHash, name, ledgerId };
         const result: WorkbookImportResult =
           replaceLedgerId === undefined
-            ? await importWorkbook(deps(), { ...input, mode: "new" })
-            : await importAndReplace(deps(), { ...input, replace: { ledgerId: replaceLedgerId, expectedLastSeq: expectedLastSeq ?? "" }, confirm: confirm === "true" });
+            ? await importWorkbook(deps(req), { ...input, mode: "new" })
+            : await importAndReplace(deps(req), { ...input, replace: { ledgerId: replaceLedgerId, expectedLastSeq: expectedLastSeq ?? "" }, confirm: confirm === "true" });
         return json(result);
       });
     }),
@@ -122,7 +126,7 @@ export function createWorkbookHandlers(options: WorkbookHandlerOptions): Record<
 const importFields = z
   .object({ name: z.string(), ledgerId: z.uuid(), replaceLedgerId: z.uuid().optional(), expectedLastSeq: z.string().optional(), confirm: z.string().optional() })
   // Somebody who sends these means to replace; importing next to the old ledger instead would be a surprise.
-  .refine((f) => f.replaceLedgerId !== undefined || (f.expectedLastSeq === undefined && f.confirm === undefined), { message: "say which ledger to replace", path: ["replaceLedgerId"] });
+  .refine((f) => f.replaceLedgerId !== undefined || (f.expectedLastSeq === undefined && f.confirm === undefined), { message: "indique qué libro reemplazar", path: ["replaceLedgerId"] });
 
 /** The text fields of the form; the file is read apart. */
 function fieldsOf(form: FormData): Record<string, string> {
@@ -133,15 +137,15 @@ function fieldsOf(form: FormData): Record<string, string> {
 async function readForm(req: Request, maxFileBytes: number): Promise<FormData> {
   // Session cookies are SameSite=Lax already; a browser that says the request comes from elsewhere is refused anyway.
   const site = req.headers.get("sec-fetch-site");
-  if (site !== null && site !== "same-origin") throw new TRPCError({ code: "FORBIDDEN", message: "Files can only be uploaded from the app itself." });
+  if (site !== null && site !== "same-origin") throw new TRPCError({ code: "FORBIDDEN", message: "Solo se pueden subir archivos desde la propia aplicación." });
 
   const type = req.headers.get("content-type") ?? "";
-  if (!type.toLowerCase().startsWith("multipart/form-data")) throw new ValidationError(["the request must be a form with a file"]);
+  if (!type.toLowerCase().startsWith("multipart/form-data")) throw new ValidationError(["la solicitud debe ser un formulario con un archivo"]);
   const body = await readBody(req, maxFileBytes);
   try {
     return await new Response(body, { headers: { "content-type": type } }).formData();
   } catch {
-    throw new ValidationError(["the form could not be read; send it again"]);
+    throw new ValidationError(["no se pudo leer el formulario; envíelo de nuevo"]);
   }
 }
 
@@ -172,12 +176,12 @@ async function readBody(req: Request, maxFileBytes: number): Promise<Uint8Array<
 }
 
 function tooLarge(maxFileBytes: number): TRPCError {
-  return new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: `The file is larger than ${maxFileBytes / 1024 / 1024} MiB, the most that can be imported.` });
+  return new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: `El archivo supera los ${maxFileBytes / 1024 / 1024} MiB, el máximo que se puede importar.` });
 }
 
 async function readUpload(form: FormData, files: WorkbookFiles): Promise<{ data: WorkbookData; fileHash: string }> {
   const file = form.get("file");
-  if (!(file instanceof File)) throw new ValidationError(["choose a file to import"]);
+  if (!(file instanceof File)) throw new ValidationError(["elija un archivo para importar"]);
   if (file.size > files.maxFileBytes) throw tooLarge(files.maxFileBytes);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const data = await files.read(bytes, file.name, { maxOperations: MAX_OPERATIONS });

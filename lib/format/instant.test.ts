@@ -1,25 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { addDays, endOfDay, formatInstant, formatLocalDate, formatMonth, isLocalDate, toInstant, toLocalDateTime } from "@/lib/format/instant";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addDays, endOfDay, endOfRecordedDay, formatInstant, formatLocalDate, formatMonth, formatTimestamp, isLocalDate, nowLocal, toInstant, toLocalDateTime, wallClock } from "@/lib/format/instant";
 
-const NEW_YORK = "America/New_York";
+afterEach(() => vi.useRealTimers());
+
+/** An instant built from the machine's own clock face, so the test passes wherever it runs. */
+const onTheWall = (hour: number, minute: number) => new Date(2026, 11, 23, hour, minute);
 
 describe("toInstant", () => {
-  it("reads the date and time in the ledger's timezone, not the browser's", () => {
-    expect(toInstant("2026-12-23", "14:30", "America/Argentina/Buenos_Aires")).toBe("2026-12-23T17:30:00Z");
-    expect(toInstant("2026-12-23", "14:30", "Asia/Tokyo")).toBe("2026-12-23T05:30:00Z");
-  });
-
-  it("uses the offset in force on each side of a daylight saving change", () => {
-    expect(toInstant("2026-03-08", "01:59", NEW_YORK)).toBe("2026-03-08T06:59:00Z");
-    expect(toInstant("2026-03-08", "03:00", NEW_YORK)).toBe("2026-03-08T07:00:00Z");
-  });
-
-  it("moves a time the clocks skipped forward, on the same day", () => {
-    expect(toInstant("2026-03-08", "02:30", NEW_YORK)).toBe("2026-03-08T07:30:00Z");
-  });
-
-  it("takes the first of a time the clocks repeated", () => {
-    expect(toInstant("2026-11-01", "01:30", NEW_YORK)).toBe("2026-11-01T05:30:00Z");
+  it("sends exactly what was typed: an operation at 22:00 keeps that day", () => {
+    expect(toInstant("2026-12-23", "22:00")).toBe("2026-12-23T22:00:00Z");
+    expect(toInstant("2026-12-23", "00:00:30")).toBe("2026-12-23T00:00:30Z");
   });
 
   it.each([
@@ -30,22 +20,32 @@ describe("toInstant", () => {
     ["2026-12-23", "25:00"],
     ["2026-12-23", "10"],
   ])("refuses %j %j", (date, time) => {
-    expect(() => toInstant(date, time, NEW_YORK)).toThrow(RangeError);
+    expect(() => toInstant(date, time)).toThrow(RangeError);
   });
 });
 
 describe("toLocalDateTime", () => {
-  it("is the inverse of toInstant, to the minute", () => {
-    expect(toLocalDateTime("2026-12-23T02:15:42.123Z", "America/Argentina/Buenos_Aires")).toEqual({ date: "2026-12-22", time: "23:15" });
-    expect(toInstant("2026-12-22", "23:15", "America/Argentina/Buenos_Aires")).toBe("2026-12-23T02:15:00Z");
+  it("reads back what was typed, to the minute", () => {
+    expect(toLocalDateTime("2026-12-23T22:00:42.123Z")).toEqual({ date: "2026-12-23", time: "22:00" });
+  });
+});
+
+describe("now", () => {
+  it("is what the wall clock of this computer shows", () => {
+    vi.useFakeTimers({ now: onTheWall(22, 0) });
+    expect(nowLocal()).toEqual({ date: "2026-12-23", time: "22:00" });
+    expect(wallClock()).toBe("2026-12-23T22:00:00.000Z");
   });
 });
 
 describe("display", () => {
-  it("shows an instant in the ledger's timezone and a local date as it is", () => {
-    expect(formatInstant("2026-12-23T02:15:42Z", "America/Argentina/Buenos_Aires")).toBe("Dec 22, 2026, 23:15");
-    expect(formatInstant("2026-12-23T03:05:00Z", "America/Argentina/Buenos_Aires")).toBe("Dec 23, 2026, 00:05");
-    expect(formatLocalDate("2026-01-05")).toBe("Jan 5, 2026");
+  it("shows what was typed, and a day as it is", () => {
+    expect(formatInstant("2026-12-23T22:00:00Z")).toBe("23 dic 2026, 22:00");
+    expect(formatLocalDate("2026-01-05")).toBe("5 ene 2026");
+  });
+
+  it("shows a system timestamp on this computer's clock", () => {
+    expect(formatTimestamp(onTheWall(22, 5).toISOString())).toBe("23 dic 2026, 22:05");
   });
 });
 
@@ -62,12 +62,15 @@ describe("days and months", () => {
     for (const text of ["2026-02-29", "0202-01-01", "2026-1-1", ""]) expect(isLocalDate(text)).toBe(false);
   });
 
-  it("ends a day at its last millisecond, however long the day is", () => {
-    expect(endOfDay("2026-12-23", "America/Argentina/Buenos_Aires")).toBe("2026-12-24T02:59:59.999Z");
-    expect(endOfDay("2026-03-08", NEW_YORK)).toBe("2026-03-09T03:59:59.999Z");
+  it("ends a day of the books at its last millisecond", () => {
+    expect(endOfDay("2026-12-23")).toBe("2026-12-23T23:59:59.999Z");
+  });
+
+  it("ends a day of recording when this computer's day ends", () => {
+    expect(endOfRecordedDay("2026-12-23")).toBe(new Date(2026, 11, 23, 23, 59, 59, 999).toISOString());
   });
 
   it("names a month", () => {
-    expect(formatMonth("2026-01")).toBe("Jan 2026");
+    expect(formatMonth("2026-01")).toBe("ene 2026");
   });
 });

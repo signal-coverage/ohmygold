@@ -21,12 +21,12 @@ const valuesOf = (options: readonly SelectOption[]) => options.map((option) => o
 export function accountSchema(accounts: readonly Account[], currencies: readonly SelectOption[]) {
   return formSchema<AccountValues, NewAccount>((values, check) => ({
     kind: values.kind,
-    name: check.text("name", values.name, "Enter a name.", 120),
-    subtype: holdsMoney(values.kind) ? check.choice("subtype", values.subtype, valuesOf(SUBTYPE_OPTIONS), "Choose a type.") : CATEGORY_SUBTYPE,
-    ...(holdsMoney(values.kind) && { currency: check.choice("currency", values.currency, valuesOf(currencies), "Choose a currency.") }),
+    name: check.text("name", values.name, "Ingrese un nombre.", 120),
+    subtype: holdsMoney(values.kind) ? check.choice("subtype", values.subtype, valuesOf(SUBTYPE_OPTIONS), "Elija un tipo.") : CATEGORY_SUBTYPE,
+    ...(holdsMoney(values.kind) && { currency: check.choice("currency", values.currency, valuesOf(currencies), "Elija una moneda.") }),
     ...(values.parentId !== NO_PARENT.value && {
-      parentId: check.choice("parentId", values.parentId, valuesOf(parentOptions(accounts, values.kind)), "Choose an account from the list."),
+      parentId: check.choice("parentId", values.parentId, valuesOf(parentOptions(accounts, values.kind)), "Elija una cuenta de la lista."),
     }),
-    openedAt: check.text("openedAt", values.openedAt, "Enter a date."),
+    openedAt: check.text("openedAt", values.openedAt, "Ingrese una fecha."),
   }));
 }

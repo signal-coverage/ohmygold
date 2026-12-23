@@ -25,5 +25,4 @@ export interface RateBook {
   /** The rates not superseded, the only ones that can be corrected. */
   inForce: readonly Rate[];
   currencies: readonly { code: string }[];
-  timezone: string;
 }

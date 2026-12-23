@@ -51,6 +51,11 @@ describe("declareBalanceAssertion", () => {
     expect(await assertions()).toHaveLength(1);
   });
 
+  it("quotes a refused figure with a decimal comma", async () => {
+    const { declare } = await setup();
+    await expect(declare({ nativeAmount: "1500.125" })).rejects.toThrow("ARS admite 2 decimales y se recibió 1.500,125");
+  });
+
   it("accepts a zero or negative balance (a liability, an overdraft)", async () => {
     const { declare } = await setup();
     await expect(declare({ nativeAmount: "0" })).resolves.toBeUndefined();

@@ -12,11 +12,11 @@ export function FeeFields({ form, book }: OperationFieldsProps) {
   const { values, setField } = form;
   return (
     <>
-      <Checkbox label="There was a fee" isSelected={values.hasFee} onChange={(hasFee) => setField("hasFee", hasFee)} />
+      <Checkbox label="Hubo una comisión" isSelected={values.hasFee} onChange={(hasFee) => setField("hasFee", hasFee)} />
       {values.hasFee && (
         <>
-          <AmountPicker form={form} field="feeAmount" label="Fee" currency={currencyOf(values.accountId, book)} description="Taken from the account the money leaves, besides the amount above." />
-          <AccountPicker form={form} book={book} field="feeCategoryId" label="Fee category" offered={categoriesOf(book.accounts, "EXPENSE")} />
+          <AmountPicker form={form} field="feeAmount" label="Comisión" currency={currencyOf(values.accountId, book)} description="Se descuenta de la cuenta de la que sale el dinero, además del importe de arriba." />
+          <AccountPicker form={form} book={book} field="feeCategoryId" label="Categoría de la comisión" offered={categoriesOf(book.accounts, "EXPENSE")} />
         </>
       )}
     </>

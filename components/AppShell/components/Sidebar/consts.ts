@@ -15,30 +15,30 @@ import type { NavGroup } from "./types";
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
     items: [
-      { label: "Dashboard", section: "", icon: DashboardIcon },
-      { label: "Accounts", section: "/accounts", icon: AccountsIcon },
-      { label: "New operation", section: "/operations/new", icon: OperationIcon },
-      { label: "Journal", section: "/journal", icon: JournalIcon },
-      { label: "Rates", section: "/rates", icon: RatesIcon },
-      { label: "Assertions", section: "/assertions", icon: AssertionsIcon },
+      { label: "Panel", section: "", icon: DashboardIcon },
+      { label: "Cuentas", section: "/accounts", icon: AccountsIcon },
+      { label: "Nueva operación", section: "/operations/new", icon: OperationIcon },
+      { label: "Diario", section: "/journal", icon: JournalIcon },
+      { label: "Tipos de cambio", section: "/rates", icon: RatesIcon },
+      { label: "Saldos declarados", section: "/assertions", icon: AssertionsIcon },
     ],
   },
   {
-    heading: "Reports",
+    heading: "Informes",
     items: [
-      { label: "Net worth", section: "/reports/net-worth", icon: ReportsIcon },
-      { label: "Income and expense", section: "/reports/income-expense", icon: ReportsIcon },
-      { label: "Cash flow", section: "/reports/cash-flow", icon: ReportsIcon },
-      { label: "Statement", section: "/reports/statement", icon: ReportsIcon },
-      { label: "Net worth bridge", section: "/reports/bridge", icon: ReportsIcon },
+      { label: "Patrimonio neto", section: "/reports/net-worth", icon: ReportsIcon },
+      { label: "Ingresos y gastos", section: "/reports/income-expense", icon: ReportsIcon },
+      { label: "Flujo de fondos", section: "/reports/cash-flow", icon: ReportsIcon },
+      { label: "Extracto", section: "/reports/statement", icon: ReportsIcon },
+      { label: "Variación del patrimonio", section: "/reports/bridge", icon: ReportsIcon },
     ],
   },
   {
-    heading: "Administration",
+    heading: "Administración",
     items: [
-      { label: "Import and export", section: "/import-export", icon: TransferIcon },
-      { label: "Settings", section: "/settings", icon: SettingsIcon },
-      { label: "Audit", section: "/audit", icon: AuditIcon },
+      { label: "Importar y exportar", section: "/import-export", icon: TransferIcon },
+      { label: "Configuración", section: "/settings", icon: SettingsIcon },
+      { label: "Auditoría", section: "/audit", icon: AuditIcon },
     ],
   },
 ];

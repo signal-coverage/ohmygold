@@ -19,10 +19,10 @@ export function BridgeReport({ bridge }: BridgeReportProps) {
     return (
       <>
         <ErrorState
-          title="The bridge does not reconcile"
-          message={`The parts do not add up to the change in net worth in ${functionalCurrency}, so no figure is shown. Something is wrong in the books.`}
+          title="La conciliación no cierra"
+          message={`Las partes no suman la variación del patrimonio neto en ${functionalCurrency}, así que no se muestra ninguna cifra. Algo está mal en la contabilidad.`}
         />
-        <TextLink href={ledgerPath(ledgerId, "/audit")}>Check the books</TextLink>
+        <TextLink href={ledgerPath(ledgerId, "/audit")}>Verificar la contabilidad</TextLink>
       </>
     );
   }
@@ -30,19 +30,19 @@ export function BridgeReport({ bridge }: BridgeReportProps) {
     <>
       <IncompleteBanner unvalued={bridge.unvalued} into={[functionalCurrency, bridge.currency]} />
       {reconciliation === "HOLDS" && (
-        <Alert tone="success" title="Books reconcile (functional currency)">
-          {`In ${functionalCurrency}, the parts add up exactly to the change in net worth.`}
-          {bridge.currency !== functionalCurrency && ` In ${bridge.currency}, the translation difference is what remains after converting each part at its own date.`}
+        <Alert tone="success" title="La contabilidad cierra (moneda funcional)">
+          {`En ${functionalCurrency}, las partes suman exactamente la variación del patrimonio neto.`}
+          {bridge.currency !== functionalCurrency && ` En ${bridge.currency}, la diferencia de conversión es lo que queda después de convertir cada parte a su propia fecha.`}
         </Alert>
       )}
       {reconciliation === "PARTIAL" && (
-        <Alert tone="info" title="Reconciliation shown for the valued part only">
-          The figures marked Incomplete leave out what could not be valued, so they may not add up to the change in net worth.
+        <Alert tone="info" title="Se muestra la conciliación solo de la parte valuada">
+          Las cifras marcadas como Incompleto dejan fuera lo que no se pudo valuar, así que pueden no sumar la variación del patrimonio neto.
         </Alert>
       )}
       {reconciliation === "UNKNOWN" && (
-        <Alert tone="warning" title="Whether the books reconcile could not be checked">
-          It needs the value of every holding.
+        <Alert tone="warning" title="No se pudo comprobar si la contabilidad cierra">
+          Hace falta el valor de todas las tenencias.
         </Alert>
       )}
       <BridgeTable bridge={bridge} />

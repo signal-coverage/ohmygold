@@ -12,19 +12,19 @@ export function FirstSteps() {
   const { steps, canWrite } = useFirstSteps();
   if (!canWrite) {
     return (
-      <Alert tone="info" title="Nothing has been recorded yet">
-        Balances and net worth appear here with the first operation.
+      <Alert tone="info" title="Todavía no se registró nada">
+        Los saldos y el patrimonio neto aparecen aquí con la primera operación.
       </Alert>
     );
   }
   return (
-    <Card title="First steps" description="Nothing has been recorded yet. This is the way to start.">
-      <ol aria-label="First steps" className={LIST}>
+    <Card title="Primeros pasos" description="Todavía no se registró nada. Así se empieza.">
+      <ol aria-label="Primeros pasos" className={LIST}>
         {steps.map((step) => (
           <li key={step.label}>
             <span className={STEP}>
               <TextLink href={step.href}>{step.label}</TextLink>
-              {step.isDone && <Badge tone="success">Done</Badge>}
+              {step.isDone && <Badge tone="success">Hecho</Badge>}
             </span>
             <span className={HINT}>{step.hint}</span>
           </li>

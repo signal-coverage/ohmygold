@@ -1,3 +1,4 @@
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { CopyNotice } from "@/components/CopyNotice";
 import { PageHeader } from "@/components/PageHeader";
@@ -5,15 +6,16 @@ import { TemplateCard } from "@/components/TemplateCard";
 import { TextLink } from "@/components/TextLink";
 import { PAGE } from "./styles";
 
-export const metadata: Metadata = { title: "Templates" };
+export const metadata: Metadata = { title: "Plantillas" };
 
-export default function TemplatesPage() {
+export default async function TemplatesPage() {
+  await auth.protect();
   return (
     <div className={PAGE}>
       <PageHeader
-        title="Templates"
-        description="Files to fill in. To import one, open any ledger and go to Import and export."
-        actions={<TextLink href="/">Open a ledger</TextLink>}
+        title="Plantillas"
+        description="Archivos para completar. Para importar uno, abra cualquier libro y vaya a Importar y exportar."
+        actions={<TextLink href="/">Abrir un libro</TextLink>}
       />
       <CopyNotice />
       <TemplateCard />

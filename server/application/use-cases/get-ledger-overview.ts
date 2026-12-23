@@ -10,7 +10,6 @@ export interface LedgerOverview {
     id: string;
     name: string;
     functionalCurrency: string;
-    timezone: string;
     status: LedgerStatus;
     /** Local date `YYYY-MM-DD`. */
     lockedThrough?: string;
@@ -38,7 +37,6 @@ export async function getLedgerOverview(deps: UseCaseDeps, input: { ledgerId: st
         id: ledger.id,
         name: ledger.name,
         functionalCurrency: ledger.functional.code,
-        timezone: ledger.timezone,
         status: ledger.status,
         ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
         defaultRateSource: ledger.defaultRateSource,

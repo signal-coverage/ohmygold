@@ -9,7 +9,7 @@ const schema = z.object({ ...reportBase, ...dateRange, displayCurrency: currency
 export interface PeriodReportInput {
   ledgerId: string;
   actor: Actor;
-  /** Local dates `YYYY-MM-DD` in the ledger timezone, inclusive; `from <= to`. */
+  /** Local dates `YYYY-MM-DD` inclusive; `from <= to`. */
   from: string;
   to: string;
   displayCurrency?: string;
@@ -24,7 +24,6 @@ export async function getIncomeExpense(deps: UseCaseDeps, input: PeriodReportInp
     incomeExpense({
       entries: ctx.entries,
       accounts: ctx.accounts,
-      timezone: ctx.ledger.timezone,
       from: parsed.from,
       to: parsed.to,
       display: ctx.display,

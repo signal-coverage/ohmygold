@@ -18,7 +18,7 @@ describe("QueryState", () => {
   });
 
   it("keeps cached data when a background refresh fails for another reason", () => {
-    show(apiError("Something went wrong.", { code: "INTERNAL_SERVER_ERROR" }));
+    show(apiError("Algo salió mal.", { code: "INTERNAL_SERVER_ERROR" }));
     expect(screen.getByText("Balance 100")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

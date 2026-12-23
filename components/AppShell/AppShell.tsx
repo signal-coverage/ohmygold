@@ -14,7 +14,7 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className={SHELL}>
       <a href={`#${CONTENT_ID}`} className={SKIP_LINK}>
-        Skip to content
+        Saltar al contenido
       </a>
       <TopBar navigation={ledgerId === undefined ? undefined : navigation} />
       <div className={BODY}>

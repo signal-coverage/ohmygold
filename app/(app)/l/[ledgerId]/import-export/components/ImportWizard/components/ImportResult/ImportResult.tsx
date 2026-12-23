@@ -16,9 +16,9 @@ export function ImportResult({ outcome, ledgerId, onRestart }: ImportResultProps
       <StageTitle>{title}</StageTitle>
       <p>{text}</p>
       <div className={ACTIONS}>
-        <TextLink href={ledgerPath(ledgerId)}>Open the new ledger</TextLink>
+        <TextLink href={ledgerPath(ledgerId)}>Abrir el libro nuevo</TextLink>
         <Button variant="ghost" onPress={onRestart}>
-          Import another file
+          Importar otro archivo
         </Button>
       </div>
     </>

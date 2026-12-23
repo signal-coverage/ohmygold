@@ -18,7 +18,7 @@ export interface GetBalancesInput {
 export async function getBalances(deps: UseCaseDeps, input: GetBalancesInput): Promise<{ asOf: string; lines: BalanceLine[] }> {
   const parsed = parseInput(schema, input);
   return readReport(deps, parsed, (ctx) => {
-    const asOf = parsed.asOf ?? parsed.recordedUpTo ?? ctx.now;
+    const asOf = parsed.asOf ?? (parsed.recordedUpTo ? ctx.toWall(parsed.recordedUpTo) : ctx.now);
     return { asOf: asOf.toISOString(), lines: nativeBalances(entriesAsOf(ctx.entries, asOf), ctx.accounts) };
   });
 }

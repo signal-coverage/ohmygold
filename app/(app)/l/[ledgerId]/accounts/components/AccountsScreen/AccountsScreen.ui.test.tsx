@@ -15,18 +15,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/;
 const setup = (accounts: TestAccount[], handlers: ApiHandlers = {}, ledger = {}) =>
   renderInLedger(<AccountsScreen />, { "account.list": () => accounts, ...handlers }, ledger);
 const openForm = async () => {
-  await userEvent.click(await screen.findByRole("button", { name: "New account" }));
-  return within(await screen.findByRole("dialog", { name: "New account" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Nueva cuenta" }));
+  return within(await screen.findByRole("dialog", { name: "Nueva cuenta" }));
 };
 
 describe("AccountsScreen", () => {
   it("groups accounts by kind and nests children under their parent", async () => {
     await setup([BANK_ARS, SAVINGS, SALARY, FOOD]);
-    const assets = await screen.findByRole("list", { name: "Assets" });
-    expect(screen.getByRole("list", { name: "Income categories" })).toHaveTextContent("Salary");
-    expect(screen.getByRole("list", { name: "Expense categories" })).toHaveTextContent("Food");
-    expect(screen.queryByRole("list", { name: "Liabilities" })).not.toBeInTheDocument();
-    const nested = within(assets).getByRole("list", { name: "Inside Bank" });
+    const assets = await screen.findByRole("list", { name: "Activos" });
+    expect(screen.getByRole("list", { name: "Categorías de ingreso" })).toHaveTextContent("Salary");
+    expect(screen.getByRole("list", { name: "Categorías de gasto" })).toHaveTextContent("Food");
+    expect(screen.queryByRole("list", { name: "Pasivos" })).not.toBeInTheDocument();
+    const nested = within(assets).getByRole("list", { name: "Dentro de Bank" });
     expect(nested).toHaveTextContent("Savings");
     expect(nested).not.toHaveTextContent("Bank");
   });
@@ -34,9 +34,9 @@ describe("AccountsScreen", () => {
   it("labels system accounts and gives them no close button", async () => {
     await setup([FEES, FOOD]);
     const fees = (await screen.findByText("Fees")).closest("li")!;
-    expect(within(fees).getByText("System")).toBeInTheDocument();
+    expect(within(fees).getByText("Sistema")).toBeInTheDocument();
     expect(within(fees).queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Close Food" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cerrar Food" })).toBeInTheDocument();
   });
 
   it("creates an asset account under an id made here and refreshes the list", async () => {
@@ -49,11 +49,11 @@ describe("AccountsScreen", () => {
       },
     });
     const form = await openForm();
-    await userEvent.type(form.getByLabelText("Name"), "Cash");
-    await choose("Type", "Cash");
-    await choose("Currency", "ARS");
-    await choose("Inside", "Bank (ARS)");
-    await userEvent.click(form.getByRole("button", { name: "Create account" }));
+    await userEvent.type(form.getByLabelText("Nombre"), "Cash");
+    await choose("Tipo", "Efectivo");
+    await choose("Moneda", "ARS");
+    await choose("Dentro de", "Bank (ARS)");
+    await userEvent.click(form.getByRole("button", { name: "Crear cuenta" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(inputsOf("account.create")).toEqual([
       {
@@ -67,29 +67,29 @@ describe("AccountsScreen", () => {
         openedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       },
     ]);
-    expect(await screen.findByRole("button", { name: "Close Cash" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Cerrar Cash" })).toBeInTheDocument();
   });
 
-  it.each(["Asset", "Liability"])("requires a currency for: %s", async (kind) => {
+  it.each(["Activo", "Pasivo"])("requires a currency for: %s", async (kind) => {
     const { inputsOf } = await setup([]);
     const form = await openForm();
-    await choose("Kind", kind);
-    await userEvent.type(form.getByLabelText("Name"), "Thing");
-    await userEvent.click(form.getByRole("button", { name: "Create account" }));
-    expect(await form.findByText("Choose a currency.")).toBeInTheDocument();
+    await choose("Clase", kind);
+    await userEvent.type(form.getByLabelText("Nombre"), "Thing");
+    await userEvent.click(form.getByRole("button", { name: "Crear cuenta" }));
+    expect(await form.findByText("Elija una moneda.")).toBeInTheDocument();
     expect(inputsOf("account.create")).toEqual([]);
   });
 
   it.each([
-    ["Income category", "INCOME"],
-    ["Expense category", "EXPENSE"],
+    ["Categoría de ingreso", "INCOME"],
+    ["Categoría de gasto", "EXPENSE"],
   ])("asks no currency for: %s", async (label, kind) => {
     const { inputsOf } = await setup([BANK_ARS, SALARY, FOOD], { "account.create": () => ({ accountId: "x", replayed: false }) });
     const form = await openForm();
-    await choose("Kind", label);
+    await choose("Clase", label);
     expect(form.queryByRole("button", { name: /Currency$/ })).not.toBeInTheDocument();
-    await userEvent.type(form.getByLabelText("Name"), "Thing");
-    await userEvent.click(form.getByRole("button", { name: "Create account" }));
+    await userEvent.type(form.getByLabelText("Nombre"), "Thing");
+    await userEvent.click(form.getByRole("button", { name: "Crear cuenta" }));
     await waitFor(() => expect(inputsOf("account.create")).toHaveLength(1));
     expect(inputsOf("account.create")[0]).toMatchObject({ kind, name: "Thing", subtype: "CUSTOM" });
     expect(inputsOf("account.create")[0]).not.toHaveProperty("currency");
@@ -98,8 +98,8 @@ describe("AccountsScreen", () => {
   it("offers as parents only open accounts of the same kind that are not system accounts", async () => {
     await setup([...ACCOUNTS, OLD]);
     await openForm();
-    await choose("Kind", "Expense category");
-    expect(await optionsOf("Inside")).toEqual(["None", "Food"]);
+    await choose("Clase", "Categoría de gasto");
+    expect(await optionsOf("Dentro de")).toEqual(["Ninguna", "Food"]);
   });
 
   it("shows why the server refuses to close an account", async () => {
@@ -108,7 +108,7 @@ describe("AccountsScreen", () => {
         throw apiError("accountId: the account still holds 10 ARS (10 functional); empty it before closing", { code: "BAD_REQUEST", appCode: "VALIDATION" });
       },
     });
-    await userEvent.click(await screen.findByRole("button", { name: "Close Bank" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cerrar Bank" }));
     expect(await screen.findByText("Bank: The account still holds 10 ARS (10 functional); empty it before closing")).toBeInTheDocument();
   });
 
@@ -116,9 +116,9 @@ describe("AccountsScreen", () => {
     const { inputsOf } = await setup([BANK_ARS, OLD], { "account.reopen": () => undefined });
     await screen.findByText("Bank");
     expect(screen.queryByText("Old bank")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Show closed accounts" }));
-    expect(within(screen.getByText("Old bank").closest("li")!).getByText("Closed")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Reopen Old bank" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Mostrar cuentas cerradas" }));
+    expect(within(screen.getByText("Old bank").closest("li")!).getByText("Cerrada")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reabrir Old bank" }));
     await waitFor(() => expect(inputsOf("account.reopen")).toEqual([{ ledgerId: LEDGER_A, accountId: OLD.id }]));
   });
 
@@ -127,8 +127,8 @@ describe("AccountsScreen", () => {
     ["an archived ledger", { ledger: { status: "ARCHIVED" as const } }],
   ])("writes nothing for %s, by mouse or keyboard", async (_who, ledger) => {
     const { calls } = await setup([BANK_ARS], {}, ledger);
-    const create = await screen.findByRole("button", { name: "New account" });
-    const close = screen.getByRole("button", { name: "Close Bank" });
+    const create = await screen.findByRole("button", { name: "Nueva cuenta" });
+    const close = screen.getByRole("button", { name: "Cerrar Bank" });
     expect(create).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(create);
     await userEvent.click(close);
@@ -141,10 +141,10 @@ describe("AccountsScreen", () => {
   it("explains a list that could not be loaded", async () => {
     await setup([], {
       "account.list": () => {
-        throw apiError("Something went wrong.", { code: "INTERNAL_SERVER_ERROR" });
+        throw apiError("Algo salió mal.", { code: "INTERNAL_SERVER_ERROR" });
       },
     });
-    expect(await screen.findByText("The accounts could not be loaded")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(await screen.findByText("No se pudieron cargar las cuentas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
   });
 });
