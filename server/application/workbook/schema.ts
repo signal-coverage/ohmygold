@@ -66,3 +66,20 @@ export function escapeCell(text: string): string {
 export function unescapeCell(text: string): string {
   return /^'+[=+\-@\t\r]/.test(text) ? text.slice(1) : text;
 }
+
+/** Columns that only take one of a few values: the writer offers them as dropdowns and the reader checks them. */
+export const CHOICES = {
+  Currencies: { Kind: ["FIAT", "CRYPTO"] },
+  Accounts: { Kind: ["ASSET", "LIABILITY", "EQUITY"], Status: ["OPEN", "CLOSED"] },
+  Categories: { Kind: ["INCOME", "EXPENSE"], Status: ["OPEN", "CLOSED"] },
+  Rates: { SourceType: ["MANUAL", "IMPORTED", "API"] },
+  Operations: { Type: ["OPENING_BALANCE", "INCOME", "EXPENSE", "TRANSFER", "CONVERSION", "ADJUSTMENT", "REVERSAL"] },
+} as const;
+
+/** Columns that hold a code from the `Currencies` sheet. */
+export const CURRENCY_COLUMNS: Readonly<Partial<Record<SheetName, readonly string[]>>> = {
+  Accounts: ["Currency"],
+  Categories: ["Currency"],
+  Rates: ["Base", "Quote"],
+  Journal: ["Currency"],
+};
