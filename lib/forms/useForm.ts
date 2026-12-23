@@ -26,6 +26,10 @@ export interface FormState<Values extends object> {
   formError: string | undefined;
   /** The application's code of the server's rejection, for a form that can offer a way out of it. */
   errorCode: string | undefined;
+  /** Forgets the last rejection. */
+  clearError: () => void;
+  /** Makes the next submit a new write instead of a retry of the last one. Only on the person's word: it can duplicate. */
+  renewKey: () => void;
 }
 
 export function useForm<Values extends object, Output = Values>({ schema, initial, onSubmit, resetOnSuccess = false }: UseFormOptions<Values, Output>): FormState<Values> {
@@ -41,6 +45,11 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
   function setField<Field extends keyof Values>(field: Field, value: Values[Field]) {
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
+  }
+
+  function clearError() {
+    setFormError(undefined);
+    setErrorCode(undefined);
   }
 
   async function submit() {
@@ -62,8 +71,7 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
     inFlight.current = true;
     setSubmitting(true);
     setErrors({});
-    setFormError(undefined);
-    setErrorCode(undefined);
+    clearError();
     try {
       await onSubmit(parsed.data, { idempotencyKey: key });
       reset();
@@ -77,5 +85,5 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
     }
   }
 
-  return { values, errors, setField, submit, isSubmitting, formError, errorCode };
+  return { values, errors, setField, submit, isSubmitting, formError, errorCode, clearError, renewKey: reset };
 }

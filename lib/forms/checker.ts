@@ -1,5 +1,5 @@
 import { z, type ZodType } from "zod";
-import { amountErrorMessage, parseAmountInput, toInstant, type LocalDateTime } from "@/lib/format";
+import { amountErrorMessage, parseAmountInput, toInstant, toLocalDateTime, type LocalDateTime } from "@/lib/format";
 
 /** A currency as the forms need it. */
 export interface Scaled {
@@ -7,6 +7,7 @@ export interface Scaled {
   scale: number;
 }
 
+const RATE_SCALE = 18;
 const NOT_ZERO = "Enter an amount greater than zero.";
 
 /**
@@ -19,7 +20,10 @@ export interface Checker<Values> {
   choice: (field: keyof Values & string, value: string | null, allowed: readonly string[], missing: string) => string;
   /** R7: more than zero, within the currency's decimals. */
   positiveAmount: (field: keyof Values & string, value: string, currency: Scaled) => string;
-  instant: (field: keyof Values & string, value: LocalDateTime, timezone: string) => string;
+  /** `original` is the instant the field started from: fields show minutes, so it is kept exactly while they are untouched. */
+  instant: (field: keyof Values & string, value: LocalDateTime, timezone: string, original?: string) => string;
+  /** A rate: more than zero, up to the 18 decimals the database keeps. */
+  rate: (field: keyof Values & string, value: string) => string;
 }
 
 export function formSchema<Values extends object, Output>(build: (values: Values, check: Checker<Values>) => Output): ZodType<Output> {
@@ -43,8 +47,16 @@ export function formSchema<Values extends object, Output>(build: (values: Values
         if (!parsed.ok) return fail(field, amountErrorMessage(parsed.reason, { currency: code, scale }));
         return /[1-9]/.test(parsed.value) ? parsed.value : fail(field, NOT_ZERO);
       },
-      instant(field, { date, time }, timezone) {
+      rate(field, value) {
+        const parsed = parseAmountInput(value, RATE_SCALE);
+        return parsed.ok && /[1-9]/.test(parsed.value) ? parsed.value : fail(field, "Enter a rate greater than zero, like 1250.50.");
+      },
+      instant(field, { date, time }, timezone, original) {
         try {
+          if (original !== undefined) {
+            const start = toLocalDateTime(original, timezone);
+            if (start.date === date && start.time === time) return original;
+          }
           return toInstant(date, time, timezone);
         } catch {
           return fail(field, "Enter a date and a time that exist.");
