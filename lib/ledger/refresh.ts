@@ -9,3 +9,15 @@ export function useRefreshBooks(): () => void {
     for (const books of [utils.account, utils.operation, utils.report, utils.audit]) void books.invalidate();
   };
 }
+
+/**
+ * Reads the ledger itself again, after a write to its settings, along with the reports, which open in its display
+ * currency. Resolves once the page on screen has the new settings.
+ */
+export function useRefreshLedger(): () => Promise<void> {
+  const utils = trpc.useUtils();
+  return async () => {
+    void utils.report.invalidate();
+    await utils.ledger.invalidate();
+  };
+}

@@ -1,7 +1,5 @@
 import type { Scaled } from "@/lib/forms/checker";
-import type { RouterOutputs } from "@/lib/trpc/client";
-
-export type IntegrityCheck = RouterOutputs["audit"]["integrityCheck"];
+import type { IntegrityCheck } from "@/lib/integrity/findings";
 
 export interface IntegrityResultProps {
   /** The last check of the whole ledger. */

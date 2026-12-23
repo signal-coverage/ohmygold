@@ -18,3 +18,8 @@ export function toCurrentLedger(overview: LedgerOverview): CurrentLedger {
     ...(readOnlyReason !== undefined && { readOnlyReason }),
   };
 }
+
+/** Why something only an owner may do is off, or undefined when it is not. `action` completes "Only an owner can". */
+export function ownerOnlyReason({ readOnlyReason, role }: Pick<CurrentLedger, "readOnlyReason" | "role">, action: string): string | undefined {
+  return readOnlyReason ?? (role === "OWNER" ? undefined : `Only an owner can ${action}.`);
+}

@@ -5,10 +5,11 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { formatInstant } from "@/lib/format";
 import { submitErrorMessage } from "@/lib/forms/errors";
+import { findingText } from "@/lib/integrity/findings";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { NOTE, RESULT } from "./styles";
 import type { IntegrityResultProps } from "./types";
-import { elsewhereText, findingText } from "./utils";
+import { elsewhereText } from "./utils";
 
 /** What the last integrity check says about one account. */
 export function IntegrityResult({ check, account, currency }: IntegrityResultProps) {
