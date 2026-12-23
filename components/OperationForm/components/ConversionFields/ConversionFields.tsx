@@ -3,16 +3,18 @@ import { currencyOf, destinations, mainAccounts, needsExecutedValue } from "../.
 import { AccountPicker } from "../AccountPicker";
 import { AmountPicker } from "../AmountPicker";
 import { FeeFields } from "../FeeFields";
+import { OriginalValue } from "../OriginalValue";
 
 export function ConversionFields({ form, book }: OperationFieldsProps) {
   const { accountId, toAccountId } = form.values;
+  const isValueNeeded = needsExecutedValue(form.values, book);
   return (
     <>
       <AccountPicker form={form} book={book} field="accountId" label="From" offered={mainAccounts("CONVERSION", book)} />
       <AmountPicker form={form} field="amount" label="You give" currency={currencyOf(accountId, book)} />
       <AccountPicker form={form} book={book} field="toAccountId" label="To" offered={destinations("CONVERSION", accountId, book)} />
       <AmountPicker form={form} field="toAmount" label="You get" currency={currencyOf(toAccountId, book)} />
-      {needsExecutedValue(form.values, book) && (
+      {isValueNeeded && (
         <AmountPicker
           form={form}
           field="executed"
@@ -22,6 +24,7 @@ export function ConversionFields({ form, book }: OperationFieldsProps) {
           isOptional
         />
       )}
+      {isValueNeeded && book.originalValue !== undefined && <OriginalValue form={form} book={book} value={book.originalValue} />}
       <FeeFields form={form} book={book} />
     </>
   );

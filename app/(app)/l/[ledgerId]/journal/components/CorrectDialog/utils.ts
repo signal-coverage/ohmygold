@@ -60,7 +60,9 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
       const isBetweenForeign = from.currency !== functional && to.currency !== functional;
       return {
         type: "CONVERSION",
-        values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: cleared.amount, toAmount: to.amount, ...(isBetweenForeign && { executed: cleared.functionalAmount }), ...fee() },
+        values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: cleared.amount, toAmount: to.amount, ...fee() },
+        // The journal marks a stated value and one from the rate table alike, and the latter must not be sent for other amounts.
+        ...(isBetweenForeign && { bookedValue: cleared.functionalAmount }),
       };
     }
     case "OPENING_BALANCE": {

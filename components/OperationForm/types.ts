@@ -48,13 +48,15 @@ export interface Book {
   timezone: string;
   /** The instant of the operation being corrected. */
   originalAt?: string;
+  /** What the books valued it at, when that cannot be told from a value stated by hand. */
+  originalValue?: string;
 }
 
 export interface OperationFormProps {
   type: OperationType;
   accounts: readonly Account[];
   /** The operation being corrected; without it the form starts empty. */
-  original?: { values: Partial<OperationValues>; effectiveAt: string };
+  original?: { values: Partial<OperationValues>; effectiveAt: string; bookedValue?: string };
   submitLabel: string;
   /** Reject to keep the form open with the reason. */
   onSubmit: (command: OperationCommand) => Promise<unknown>;

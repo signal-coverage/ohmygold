@@ -37,6 +37,12 @@ async function roundTrip(prepare: (world: World) => Promise<Record<string, unkno
 const fund = async (world: World) => void (await world.post(world.commands.income({ effectiveAt: "2026-03-10T11:00:00.000Z" })));
 const usdc = (amount: string) => ({ currency: "USDC", amount });
 const ars = (amount: string) => ({ currency: "ARS", amount });
+/** 4 USDC for 3.9 USD in a ledger kept in ARS. */
+async function swap(w: World, over: Record<string, unknown> = {}) {
+  await fund(w);
+  const dollars = await w.run("write", (tx) => tx.accounts.create({ id: crypto.randomUUID(), kind: "ASSET", name: "Dollars", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" }));
+  return w.commands.conversion({ fromAccountId: w.ids.bank, toAccountId: dollars.id, from: usdc("4"), to: { currency: "USD", amount: "3.9" }, ...over });
+}
 
 describe("originalValues", () => {
   it.each<[string, (world: World) => Promise<Record<string, unknown>>]>([
@@ -66,14 +72,7 @@ describe("originalValues", () => {
         return w.commands.conversion({ fromAccountId: w.ids.bank, toAccountId: w.ids.cash, from: usdc("4"), to: ars("5200"), fee: { amount: usdc("1"), expenseAccountId: w.ids.food } });
       },
     ],
-    [
-      "conversion between two foreign currencies with a stated value",
-      async (w) => {
-        await fund(w);
-        const dollars = await w.run("write", (tx) => tx.accounts.create({ id: crypto.randomUUID(), kind: "ASSET", name: "Dollars", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" }));
-        return w.commands.conversion({ fromAccountId: w.ids.bank, toAccountId: dollars.id, from: usdc("4"), to: { currency: "USD", amount: "3.9" }, executedFunctional: ars("5000") });
-      },
-    ],
+    ["conversion between two foreign currencies valued from the table", (w) => swap(w)],
     ["opening balance", async (w) => w.commands.opening()],
     ["foreign opening balance with its cost", async (w) => w.commands.opening({ accountId: w.ids.bank, amount: usdc("7"), cost: { kind: "EXPLICIT", functional: ars("8000") } })],
     ["foreign opening balance at market", async (w) => w.commands.opening({ accountId: w.ids.bank, amount: usdc("7"), cost: { kind: "ASSUMED_AT_MARKET" } })],
@@ -82,6 +81,15 @@ describe("originalValues", () => {
   ])("gives back the command of: %s", async (_name, prepare) => {
     const { command, rebuilt } = await roundTrip(prepare);
     expect(rebuilt).toEqual(command);
+  });
+
+  it("never states the value of a conversion between two foreign currencies by itself, but tells what the books say", async () => {
+    const stated = await roundTrip((w) => swap(w, { executedFunctional: ars("5000") }));
+    expect(stated.rebuilt).not.toHaveProperty("executedFunctional");
+    expect(stated.original).toMatchObject({ bookedValue: "5000" });
+    // 4 USDC at 1200: the journal shows both cases alike.
+    const fromTable = await roundTrip((w) => swap(w));
+    expect(fromTable.original).toMatchObject({ bookedValue: "4800" });
   });
 
   it("refuses an operation with several lines, which the form cannot hold", async () => {

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNTS, BANK_ARS, CASH_ARS, FEES, FOOD, UNRECONCILED } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FEES, FOOD, UNRECONCILED } from "@/lib/testing/accounts";
 import { entry, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
@@ -237,6 +237,48 @@ describe("correcting", () => {
     expect(selectTrigger("The balance should go")).toHaveTextContent("Down");
     expect(dialog.getByLabelText("Reason")).toHaveValue("");
     expect(dialog.getByText(/does not show the original reason/)).toBeInTheDocument();
+  });
+
+  describe("a conversion between two foreign currencies", () => {
+    const swap = entry(1, {
+      type: "CONVERSION",
+      postings: [
+        posting(BANK_USD, "-4", { functionalAmount: "-5000" }),
+        posting(CLEARING_USD, "4", { functionalAmount: "5000" }),
+        posting(CLEARING_EUR, "-3.9", { functionalAmount: "-5000" }),
+        posting(BANK_EUR, "3.9", { functionalAmount: "5000" }),
+      ],
+    });
+    const currencies = (["ARS", "USD", "EUR"] as const).map((code) => ({ code, kind: "FIAT" as const, scale: 2 }));
+    async function correctAmounts() {
+      const { inputsOf } = await setup([swap], { "operation.correct": () => ({}) }, { currencies });
+      const dialog = await openDialog("Correct", "Lunch 1");
+      fireEvent.change(dialog.getByLabelText("You give (USD)"), { target: { value: "40" } });
+      fireEvent.change(dialog.getByLabelText("You get (EUR)"), { target: { value: "39" } });
+      await userEvent.type(dialog.getByLabelText("Why is it corrected?"), "Typo");
+      return { dialog, sent: () => inputsOf("operation.correct")[0]!.replacement };
+    }
+
+    it("leaves its value empty and sends none, so new amounts are not given the old value", async () => {
+      const { dialog, sent } = await correctAmounts();
+      expect(dialog.getByLabelText("What it was worth (ARS)")).toHaveValue("");
+      expect(dialog.getByText(/^Originally valued at/)).toHaveTextContent(
+        "Originally valued at 5,000.00 ARS (taken from the books). Enter a value only if you want to state it; otherwise the table rate is used.",
+      );
+      await userEvent.click(dialog.getByRole("button", { name: "Save correction" }));
+      await waitFor(() => expect(sent).not.toThrow());
+      expect(sent()).toMatchObject({ from: { currency: "USD", amount: "40" }, to: { currency: "EUR", amount: "39" } });
+      expect(sent()).not.toHaveProperty("executedFunctional");
+    });
+
+    it("states the original value when asked to", async () => {
+      const { dialog, sent } = await correctAmounts();
+      await userEvent.click(dialog.getByRole("button", { name: "Use the original value" }));
+      expect(dialog.getByLabelText("What it was worth (ARS)")).toHaveValue("5000");
+      await userEvent.click(dialog.getByRole("button", { name: "Save correction" }));
+      await waitFor(() => expect(sent).not.toThrow());
+      expect(sent()).toMatchObject({ executedFunctional: { currency: "ARS", amount: "5000" } });
+    });
   });
 
   it("says when an operation has more lines than the form can hold", async () => {

@@ -9,6 +9,7 @@ import { commandSchema, emptyValues, rateNeeded } from "./utils";
 export function useOperationForm({ type, accounts, original, onSubmit }: Pick<OperationFormProps, "type" | "accounts" | "original" | "onSubmit">) {
   const { ledgerId, ledger, currencies, readOnlyReason } = useCurrentLedger();
   const originalAt = original?.effectiveAt;
+  const originalValue = original?.bookedValue;
   const book = useMemo<Book>(
     () => ({
       accounts,
@@ -16,8 +17,9 @@ export function useOperationForm({ type, accounts, original, onSubmit }: Pick<Op
       functional: currencies.find((c) => c.code === ledger.functionalCurrency)!,
       timezone: ledger.timezone,
       ...(originalAt !== undefined && { originalAt }),
+      ...(originalValue !== undefined && { originalValue }),
     }),
-    [accounts, currencies, ledger.functionalCurrency, ledger.timezone, originalAt],
+    [accounts, currencies, ledger.functionalCurrency, ledger.timezone, originalAt, originalValue],
   );
   const form = useForm({
     schema: commandSchema(type, book),

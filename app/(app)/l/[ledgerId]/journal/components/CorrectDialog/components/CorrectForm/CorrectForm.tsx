@@ -23,7 +23,7 @@ export function CorrectForm({ item, accounts, onDone }: CorrectFormProps) {
     <OperationForm
       type={original.type}
       accounts={accounts}
-      original={{ values: original.values, effectiveAt: item.effectiveAt }}
+      original={{ values: original.values, effectiveAt: item.effectiveAt, bookedValue: original.bookedValue }}
       submitLabel="Save correction"
       onSubmit={save}
       validateHeader={hasReason}

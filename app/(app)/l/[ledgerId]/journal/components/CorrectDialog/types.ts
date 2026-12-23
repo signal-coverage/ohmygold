@@ -13,4 +13,6 @@ export interface CorrectDialogProps {
 export interface OriginalOperation {
   type: OperationType;
   values: Partial<OperationValues>;
+  /** What a conversion between two foreign currencies was worth in the books. Not among the values: it may come from the rate table. */
+  bookedValue?: string;
 }
