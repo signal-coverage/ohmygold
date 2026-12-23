@@ -37,6 +37,13 @@ describe("openZip", () => {
     expect(thrownBy(() => zip.read("a"))).toEqual(refusal(/damaged/));
   });
 
+  it("counts every reading of an entry against the cap", () => {
+    const zip = openZip(rawZip([{ name: "a", data: Buffer.alloc(MAX_INFLATED_BYTES / 2) }, { name: "b", data: "b" }]));
+    zip.read("a");
+    zip.read("a");
+    expect(thrownBy(() => zip.read("b"))).toEqual(refusal(/too large once decompressed/));
+  });
+
   it("refuses too many entries", () => {
     const parts = Array.from({ length: MAX_ZIP_ENTRIES + 1 }, (_, i) => ({ name: `f${i}`, data: "" }));
     expect(thrownBy(() => openZip(rawZip(parts)))).toEqual(refusal(/too many files/));

@@ -202,6 +202,23 @@ describe("files refused before any sheet is read", () => {
     expect(await issuesOf(parts(1000))).toEqual(wholeFile(/damaged/));
   });
 
+  it("refuses a part that stands for more than one sheet, or for a sheet and the shared strings", async () => {
+    const REPEATED = [{ sheet: "File", message: expect.stringMatching(/damaged/) }];
+    const padded = editZip(sample, (parts) => {
+      parts.set(partOf("Tags"), parts.get(partOf("Tags"))!.replace("</worksheet>", `${" ".repeat(30 * 1024 * 1024)}</worksheet>`));
+      const id = /<sheet [^>]*name="Tags"[^>]*r:id="([^"]+)"/.exec(parts.get("xl/workbook.xml")!)![1]!;
+      const copies = ["One", "Two"].map((name, i) => `<sheet name="${name}" sheetId="${90 + i}" r:id="${id}"/>`).join("");
+      parts.set("xl/workbook.xml", parts.get("xl/workbook.xml")!.replace(/<sheet [^>]*name="Instructions"[^>]*\/>/, copies));
+    });
+    expect(padded.byteLength).toBeLessThan(100_000);
+    const { result, ms } = await timed(() => issuesOf(padded));
+    expect(result).toEqual(REPEATED);
+    expect(ms).toBeLessThan(1_000);
+
+    const both = editPart("xl/_rels/workbook.xml.rels", (xml) => xml.replace(/Target="sharedStrings.xml"/, 'Target="worksheets/sheet1.xml"'));
+    expect(await issuesOf(both)).toEqual(REPEATED);
+  });
+
   it("refuses macros hidden in an .xlsx", async () => {
     const macro = editZip(sample, (parts) => parts.set("xl/vbaProject.bin", "x"));
     expect(await issuesOf(macro)).toEqual(wholeFile(/macros/));

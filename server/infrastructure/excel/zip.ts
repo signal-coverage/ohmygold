@@ -14,6 +14,8 @@ const CENTRAL_SIZE = 46;
 const LOCAL_SIZE = 30;
 const MAX_COMMENT = 0xffff;
 
+const TOO_LARGE = `the file is too large once decompressed (at most ${MAX_INFLATED_BYTES / 1024 / 1024} MiB)`;
+
 interface Entry {
   method: number;
   crc: number;
@@ -66,14 +68,18 @@ export function openZip(input: Uint8Array): OpenedZip {
     total += entry.size;
     position = nameEnd + bytes.readUInt16LE(position + 30) + bytes.readUInt16LE(position + 32);
   }
-  if (total > MAX_INFLATED_BYTES) refuse(`the file is too large once decompressed (at most ${MAX_INFLATED_BYTES / 1024 / 1024} MiB)`);
+  if (total > MAX_INFLATED_BYTES) refuse(TOO_LARGE);
 
+  let inflated = 0;
   return {
     names: [...entries.keys()],
     has: (name) => entries.has(name),
     read(name) {
-      const entry = entries.get(name);
-      return entry ? utf8(contentOf(bytes, entry)) : refuse(DAMAGED);
+      const entry = entries.get(name) ?? refuse(DAMAGED);
+      // The declared total only bounds reading each entry once.
+      inflated += entry.size;
+      if (inflated > MAX_INFLATED_BYTES) refuse(TOO_LARGE);
+      return utf8(contentOf(bytes, entry));
     },
   };
 }

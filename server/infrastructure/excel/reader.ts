@@ -74,6 +74,9 @@ function listSheets(zip: OpenedZip): { sheets: { name: string; part: string }[];
 
   const sharedStrings = [...targets.values()].find((t) => t.type === "sharedStrings")?.part;
   if (sharedStrings !== undefined && !zip.has(sharedStrings)) refuse(DAMAGED);
+  // Each use of a part is read, scanned and copied again: ten sheets on one part would cost ten times its size.
+  const parts = [...sheets.map((sheet) => sheet.part), ...(sharedStrings === undefined ? [] : [sharedStrings])];
+  if (new Set(parts).size !== parts.length) refuse(DAMAGED);
   return { sheets, sharedStrings };
 }
 
