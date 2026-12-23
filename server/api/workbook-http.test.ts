@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { getWorkbookFiles } from "@/server/api/composition";
+import { ImportSlots, MAX_RUNNING_IMPORTS } from "@/server/api/import-slots";
 import { createWorkbookHandlers, MAX_OPERATIONS } from "@/server/api/workbook-http";
 import { StoreInvariantError } from "@/server/application/errors";
 import { OWNER } from "@/server/application/testing/fixtures";
@@ -219,6 +220,70 @@ describe("a request that makes no sense", () => {
       expect((await res.json()).error.issues).toEqual([{ sheet: "Operations", message: "the file has 5001 operations; at most 5000 can be imported at once" }]);
     }
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("requests at the same time", () => {
+  /** Handlers that share one set of slots, for any user, whose file reading waits until the test lets it go on. */
+  async function slow() {
+    const { deps, good } = await setup();
+    const waiting: { resolve: () => void; reject: (error: Error) => void }[] = [];
+    const read: typeof files.read = async (...args) => {
+      await new Promise<void>((resolve, reject) => waiting.push({ resolve, reject }));
+      return files.read(...args);
+    };
+    const slots = new ImportSlots();
+    const as = (userId: string, reader = read) => createWorkbookHandlers({ resolveUserId: async () => userId, deps, files: { ...files, read: reader }, slots });
+    const running = (count: number) => vi.waitFor(() => expect(waiting).toHaveLength(count));
+    return { as, good, waiting, running };
+  }
+  async function expectBusy(res: Response, message: RegExp) {
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await res.json()).error).toEqual({ code: "TOO_MANY_REQUESTS", message: expect.stringMatching(message) });
+  }
+
+  it("runs one preview or import per user, and the next once it has ended", async () => {
+    const { as, good, waiting, running } = await slow();
+    const first = as("ana").preview(post(good()));
+    await running(1);
+    await expectBusy(await as("ana").preview(post(good())), /of yours is still running/);
+    await expectBusy(await as("ana").importWorkbook(post(good())), /of yours is still running/);
+    expect(waiting).toHaveLength(1);
+    waiting[0]!.resolve();
+    expect((await first).status).toBe(200);
+    expect((await as("ana", files.read).importWorkbook(post(good()))).status).toBe(200);
+  });
+
+  it("lets the user try again after a failure", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { as, good, waiting, running } = await slow();
+    const first = as("ana").importWorkbook(post(good()));
+    await running(1);
+    waiting[0]!.reject(new Error("broken"));
+    expect((await first).status).toBe(500);
+    expect((await as("ana", files.read).preview(post(good()))).status).toBe(200);
+    log.mockRestore();
+  });
+
+  it("runs a few at a time for everybody", async () => {
+    const { as, good, waiting, running } = await slow();
+    const busy = Array.from({ length: MAX_RUNNING_IMPORTS }, (_, i) => as(`user${i}`).preview(post(good())));
+    await running(MAX_RUNNING_IMPORTS);
+    await expectBusy(await as("ana").preview(post(good())), /busy/);
+    expect((await as("ana").template(get())).status).toBe(200);
+    waiting[0]!.resolve();
+    await busy[0];
+    expect((await as("ana", files.read).preview(post(good()))).status).toBe(200);
+    for (const { resolve } of waiting) resolve();
+    expect((await Promise.all(busy)).map((res) => res.status)).toEqual(busy.map(() => 200));
+  });
+
+  it("does not count an upload that is still arriving", async () => {
+    const { as, good } = await slow();
+    const stalled = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => {}) });
+    void as("ana").preview(new Request("http://localhost/x", { method: "POST", body: stalled, duplex: "half", headers: { "content-type": "multipart/form-data; boundary=x" } } as RequestInit));
+    expect((await as("ana", files.read).preview(post(good()))).status).toBe(200);
   });
 });
 

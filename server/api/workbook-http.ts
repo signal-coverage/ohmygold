@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import { z } from "zod";
-import { getDeps, getWorkbookFiles } from "@/server/api/composition";
+import { getDeps, getImportSlots, getWorkbookFiles } from "@/server/api/composition";
 import { toTrpcError } from "@/server/api/errors";
+import { RETRY_AFTER_SECONDS, type ImportSlots } from "@/server/api/import-slots";
 import { ApplicationError, ValidationError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { buildTemplate } from "@/server/application/use-cases/build-template";
@@ -41,9 +42,10 @@ export interface WorkbookFiles {
 export interface WorkbookHandlerOptions {
   /** Who is calling. The transport (Clerk, in the app) answers; this layer never inspects credentials. */
   readonly resolveUserId: (req: Request) => Promise<string | null>;
-  /** Tests inject in-memory dependencies; the app leaves both out and gets the composition root. */
+  /** Tests inject in-memory dependencies; the app leaves them out and gets the composition root. */
   readonly deps?: UseCaseDeps;
   readonly files?: WorkbookFiles;
+  readonly slots?: ImportSlots;
 }
 
 /** The body of a preview: what the use case reports, with what a person needs to read the balances. */
@@ -65,6 +67,7 @@ type Handler = (req: Request) => Promise<Response>;
 
 export function createWorkbookHandlers(options: WorkbookHandlerOptions): Record<"template" | "exportLedger" | "preview" | "importWorkbook", Handler> {
   const files = options.files ?? getWorkbookFiles();
+  const slots = options.slots ?? getImportSlots();
   // Resolved on demand: the template, a 401 and a 413 never need the database's configuration.
   const deps = () => options.deps ?? getDeps();
 
@@ -92,21 +95,26 @@ export function createWorkbookHandlers(options: WorkbookHandlerOptions): Record<
     preview: route(async (req, actor) => {
       const form = await readForm(req, files.maxFileBytes);
       const { name, replaceLedgerId } = parseInput(z.object({ name: z.string(), replaceLedgerId: z.uuid().optional() }), fieldsOf(form));
-      const { data, fileHash } = await readUpload(form, files);
-      const preview = await previewImport(deps(), { actor, data, fileHash, name, ...(replaceLedgerId !== undefined && { replaceLedgerId }) });
-      return json(withNames(preview, data));
+      // The slot is taken once the body has arrived: a slow upload must not keep others out.
+      return slots.run(actor.userId, async () => {
+        const { data, fileHash } = await readUpload(form, files);
+        const preview = await previewImport(deps(), { actor, data, fileHash, name, ...(replaceLedgerId !== undefined && { replaceLedgerId }) });
+        return json(withNames(preview, data));
+      });
     }),
 
     importWorkbook: route(async (req, actor) => {
       const form = await readForm(req, files.maxFileBytes);
       const { name, ledgerId, replaceLedgerId, expectedLastSeq, confirm } = parseInput(importFields, fieldsOf(form));
-      const { data, fileHash } = await readUpload(form, files);
-      const input = { actor, data, fileHash, name, ledgerId };
-      const result: WorkbookImportResult =
-        replaceLedgerId === undefined
-          ? await importWorkbook(deps(), { ...input, mode: "new" })
-          : await importAndReplace(deps(), { ...input, replace: { ledgerId: replaceLedgerId, expectedLastSeq: expectedLastSeq ?? "" }, confirm: confirm === "true" });
-      return json(result);
+      return slots.run(actor.userId, async () => {
+        const { data, fileHash } = await readUpload(form, files);
+        const input = { actor, data, fileHash, name, ledgerId };
+        const result: WorkbookImportResult =
+          replaceLedgerId === undefined
+            ? await importWorkbook(deps(), { ...input, mode: "new" })
+            : await importAndReplace(deps(), { ...input, replace: { ledgerId: replaceLedgerId, expectedLastSeq: expectedLastSeq ?? "" }, confirm: confirm === "true" });
+        return json(result);
+      });
     }),
   };
 }
@@ -187,7 +195,7 @@ function withNames(preview: ImportPreview, data: WorkbookData): WorkbookPreview 
 
 const COMMON_HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
-const json = (body: WorkbookPreview | WorkbookImportResult | WorkbookFailure, status = 200): Response => Response.json(body, { status, headers: COMMON_HEADERS });
+const json = (body: WorkbookPreview | WorkbookImportResult | WorkbookFailure, status = 200, headers: Record<string, string> = {}): Response => Response.json(body, { status, headers: { ...COMMON_HEADERS, ...headers } });
 
 /** `filename` must be plain ASCII without quotes, as the use cases make it. */
 function attachment(bytes: Uint8Array, filename: string): Response {
@@ -202,5 +210,6 @@ function failure(error: unknown): Response {
   return json(
     { error: { code: mapped.code, ...(appCode !== undefined && { appCode }), message: mapped.message, ...(cause instanceof WorkbookError && { issues: cause.issues }) } },
     getHTTPStatusCodeFromError(mapped),
+    mapped.code === "TOO_MANY_REQUESTS" ? { "retry-after": String(RETRY_AFTER_SECONDS) } : {},
   );
 }

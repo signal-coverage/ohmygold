@@ -56,6 +56,8 @@ For a production build, run `npm run build` and then `npm start`.
 
 On a hosting platform, check two limits. Importing needs requests of up to 300 seconds (`maxDuration` in `app/api/workbook`) and bodies of a little over 5 MiB. A platform with lower limits works, but refuses the larger files.
 
+Previews and imports hold a database connection while they run, so each user may run one at a time and the server three; more get a 429. The count lives in the memory of one process. With several instances (serverless functions included) each one counts on its own: put a shared limiter in front, or make the connection pool large enough for all of them.
+
 Roles, migrations and database hardening are explained in [server/db/README.md](server/db/README.md).
 
 ## Import and export

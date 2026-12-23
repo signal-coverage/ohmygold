@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ImportSlots } from "@/server/api/import-slots";
 import type { WorkbookFiles } from "@/server/api/workbook-http";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { createDb } from "@/server/db/client";
@@ -8,6 +9,8 @@ import { createUnitOfWork } from "@/server/infrastructure/prisma/unit-of-work";
 declare global {
   // Survives hot reloads in development, so one process opens one connection pool.
   var __ohmygoldDeps: UseCaseDeps | undefined;
+  // Next may load this module once per route: the preview and the import must still count together.
+  var __ohmygoldImportSlots: ImportSlots | undefined;
 }
 
 /**
@@ -25,6 +28,10 @@ export function getDeps(): UseCaseDeps {
     ids: { newId: randomUUID },
   };
   return globalThis.__ohmygoldDeps;
+}
+
+export function getImportSlots(): ImportSlots {
+  return (globalThis.__ohmygoldImportSlots ??= new ImportSlots());
 }
 
 /** The `.xlsx` adapter, loaded on first use: the tRPC route shares this module and never opens a workbook. */
