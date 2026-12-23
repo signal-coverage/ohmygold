@@ -1,6 +1,6 @@
 import { accountGroups } from "@/lib/accounts/tree";
 import { AccountRow } from "../AccountRow";
-import { KIND_HEADINGS } from "./consts";
+import { KIND_HEADINGS } from "@/lib/accounts/labels";
 import { GROUP, GROUPS, HEADING, LIST } from "./styles";
 import type { AccountTreeProps } from "./types";
 

@@ -1,4 +1,4 @@
-import type { AccountKind } from "@/lib/accounts/types";
+import type { AccountKind } from "./types";
 
 export const KIND_HEADINGS: Readonly<Record<AccountKind, string>> = {
   ASSET: "Assets",
