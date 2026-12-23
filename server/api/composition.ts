@@ -1,0 +1,26 @@
+import { randomUUID } from "node:crypto";
+import type { UseCaseDeps } from "@/server/application/use-cases/deps";
+import { createDb } from "@/server/db/client";
+import { createUnitOfWork } from "@/server/infrastructure/prisma/unit-of-work";
+
+declare global {
+  // Survives hot reloads in development, so one process opens one connection pool.
+  var __ohmygoldDeps: UseCaseDeps | undefined;
+}
+
+/**
+ * The composition root: the one place that knows which database, clock and id source the use cases run on.
+ * Reads `DATABASE_URL` from the environment on first use (never at import) and connects as `ohmygold_app` so row level security applies.
+ */
+export function getDeps(): UseCaseDeps {
+  if (globalThis.__ohmygoldDeps) return globalThis.__ohmygoldDeps;
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is not set: the API cannot reach the database. Set it in the server environment (see README).");
+  const db = createDb(url);
+  globalThis.__ohmygoldDeps = {
+    uow: createUnitOfWork(db, { assumeRole: "ohmygold_app" }),
+    clock: { now: () => new Date() },
+    ids: { newId: randomUUID },
+  };
+  return globalThis.__ohmygoldDeps;
+}
