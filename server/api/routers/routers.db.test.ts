@@ -223,6 +223,6 @@ describe("access control", () => {
 
 describe("the router", () => {
   it("exposes the expected top-level namespaces", () => {
-    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "ledger", "operation", "rate", "report", "settings"]);
+    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "ledger", "operation", "rate", "report", "settings", "workbook"]);
   });
 });
