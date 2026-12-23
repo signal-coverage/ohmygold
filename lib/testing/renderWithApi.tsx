@@ -15,9 +15,7 @@ export interface ApiCall {
   input: unknown;
 }
 
-export function apiError(message: string, data: { code: string; appCode?: string }): TRPCClientError<AppRouter> {
-  return new TRPCClientError(message, { result: { error: { message, code: -32000, data } } } as never);
-}
+export { apiError } from "./apiError";
 
 function fakeLink(handlers: ApiHandlers, calls: ApiCall[]): TRPCLink<AppRouter> {
   return () =>

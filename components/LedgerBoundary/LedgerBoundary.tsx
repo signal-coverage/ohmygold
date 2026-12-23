@@ -16,7 +16,7 @@ export function LedgerBoundary({ ledgerId, children }: LedgerBoundaryProps) {
     return <ErrorState title="The ledger could not be opened" message={state.message} onRetry={state.retry} isRetrying={state.isRetrying} />;
   }
   return (
-    <CurrentLedgerContext value={state.current}>
+    <CurrentLedgerContext key={state.current.ledgerId} value={state.current}>
       <div className={STACK}>
         {state.current.isArchived && (
           <Alert tone="info" title="This ledger is archived">

@@ -86,6 +86,23 @@ describe("LedgerBoundary", () => {
     expect(screen.getByRole("status", { name: "Loading ledger" })).toBeInTheDocument();
   });
 
+  it("starts its pages afresh for another ledger, so a draft never crosses over", async () => {
+    const handlers = { "ledger.overview": ({ ledgerId }: { ledgerId: string }) => overview({ ledger: { id: ledgerId } }) };
+    const boundary = (ledgerId: string) => (
+      <LedgerBoundary ledgerId={ledgerId}>
+        <input aria-label="Draft" />
+      </LedgerBoundary>
+    );
+    const { rerender, queryClient } = renderWithApi(boundary(LEDGER_A), handlers);
+    await userEvent.type(await screen.findByLabelText("Draft"), "100");
+    // Already in the cache, so the switch shows no loading state that would unmount the page by itself.
+    const [cached] = queryClient.getQueryCache().getAll();
+    const [path, options] = cached!.queryKey as [string[], object];
+    queryClient.setQueryData([path, { ...options, input: { ledgerId: LEDGER_B } }], overview({ ledger: { id: LEDGER_B } }));
+    rerender(boundary(LEDGER_B));
+    expect(screen.getByLabelText("Draft")).toHaveValue("");
+  });
+
   it("refuses useCurrentLedger outside of it", () => {
     expect(() => render(<Probe />)).toThrow("useCurrentLedger needs a LedgerBoundary");
   });

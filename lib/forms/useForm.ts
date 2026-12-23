@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { ZodType } from "zod";
-import { submitErrorMessage } from "./errors";
+import { appCodeOf, submitErrorMessage } from "./errors";
 import { useIdempotencyKey } from "./idempotency";
 
 export interface UseFormOptions<Values extends object, Output> {
@@ -11,6 +11,8 @@ export interface UseFormOptions<Values extends object, Output> {
   initial: Values;
   /** Reject to keep the form open with the reason. The key stays the same until a submit succeeds. */
   onSubmit: (output: Output, context: { idempotencyKey: string }) => Promise<unknown> | unknown;
+  /** Go back to `initial` once a submit succeeds, for a form whose page stays mounted after it. */
+  resetOnSuccess?: boolean;
 }
 
 export interface FormState<Values extends object> {
@@ -22,12 +24,15 @@ export interface FormState<Values extends object> {
   isSubmitting: boolean;
   /** A problem that belongs to no single field, or the server's rejection. */
   formError: string | undefined;
+  /** The application's code of the server's rejection, for a form that can offer a way out of it. */
+  errorCode: string | undefined;
 }
 
-export function useForm<Values extends object, Output = Values>({ schema, initial, onSubmit }: UseFormOptions<Values, Output>): FormState<Values> {
+export function useForm<Values extends object, Output = Values>({ schema, initial, onSubmit, resetOnSuccess = false }: UseFormOptions<Values, Output>): FormState<Values> {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FormState<Values>["errors"]>({});
   const [formError, setFormError] = useState<string>();
+  const [errorCode, setErrorCode] = useState<string>();
   const [isSubmitting, setSubmitting] = useState(false);
   // State only changes on the next render; a double click arrives before it.
   const inFlight = useRef(false);
@@ -51,22 +56,26 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
       }
       setErrors(fieldErrors);
       setFormError(general);
+      setErrorCode(undefined);
       return;
     }
     inFlight.current = true;
     setSubmitting(true);
     setErrors({});
     setFormError(undefined);
+    setErrorCode(undefined);
     try {
       await onSubmit(parsed.data, { idempotencyKey: key });
       reset();
+      if (resetOnSuccess) setValues(initial);
     } catch (error) {
       setFormError(submitErrorMessage(error));
+      setErrorCode(appCodeOf(error));
     } finally {
       inFlight.current = false;
       setSubmitting(false);
     }
   }
 
-  return { values, errors, setField, submit, isSubmitting, formError };
+  return { values, errors, setField, submit, isSubmitting, formError, errorCode };
 }
