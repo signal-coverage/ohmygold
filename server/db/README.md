@@ -152,7 +152,9 @@ Every cell is text. Money never passes through an Excel number: a numeric cell i
 | --- | --- | --- |
 | File | 5 MiB, `.xlsx` without macros or external links | `excel/limits.ts` |
 | Content | 10 sheets, 20,000 rows per sheet, 500,000 cells, 64 MiB decompressed | `excel/limits.ts` |
-| Operations per HTTP import or preview | 5,000 | `server/api/workbook-http.ts` |
+| Text | 64 Mi characters in all cells together, a shared string counted once per cell that uses it | `excel/limits.ts` |
+| Payloads | 16 Mi characters in all operations together | `workbook/parse-rows.ts` |
+| Operations per HTTP import or preview | 5,000, counted before any is parsed | `server/api/workbook-http.ts` |
 | Duration of those requests | 300 s | `maxDuration` in `app/api/workbook/{preview,import}/route.ts` |
 
 The upload is refused by `Content-Length` and again while it is read, so an oversized body is never held in memory. An import took about 24 ms per operation on the embedded database (2,000 in 47 to 50 s): 5,000 should take about two minutes, and the 20,000 a file can hold would not fit in a request. Measure it on the real server before raising the limit. Next.js itself buffers up to 10 MB of a body before the route runs.

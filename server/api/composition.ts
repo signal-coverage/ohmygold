@@ -31,7 +31,7 @@ export function getDeps(): UseCaseDeps {
 export function getWorkbookFiles(): WorkbookFiles {
   return {
     maxFileBytes: MAX_FILE_BYTES,
-    read: async (bytes, filename) => (await import("@/server/infrastructure/excel/reader")).readWorkbook(bytes, filename),
+    read: async (bytes, filename, limits) => (await import("@/server/infrastructure/excel/reader")).readWorkbook(bytes, filename, limits),
     write: async (data, opts) => (await import("@/server/infrastructure/excel/writer")).writeWorkbook(data, opts),
   };
 }

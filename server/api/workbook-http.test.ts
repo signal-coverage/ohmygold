@@ -210,13 +210,13 @@ describe("a request that makes no sense", () => {
 
   it("answers 422 to more operations than one request has time for, before replaying any", async () => {
     const { deps, data, good } = await setup();
-    const many = (count: number) => ({ ...files, read: async () => ({ ...data, operations: Array.from({ length: count }, () => data.operations[0]!) }) });
+    const many = await files.write({ ...data, operations: Array.from({ length: MAX_OPERATIONS + 1 }, () => data.operations[0]!) });
     const run = vi.spyOn(deps.uow, "run");
-    const handlers = createWorkbookHandlers({ resolveUserId: async () => OWNER.userId, deps, files: many(MAX_OPERATIONS + 1) });
+    const handlers = createWorkbookHandlers({ resolveUserId: async () => OWNER.userId, deps });
     for (const handler of [handlers.preview, handlers.importWorkbook]) {
-      const res = await handler(post(good()));
+      const res = await handler(post({ ...good(), file: new File([many as BlobPart], NAME) }));
       expect(res.status).toBe(422);
-      expect((await res.json()).error.issues).toEqual([{ sheet: "Operations", message: "the file has 5001 operations; at most 5000 can be imported from the browser" }]);
+      expect((await res.json()).error.issues).toEqual([{ sheet: "Operations", message: "the file has 5001 operations; at most 5000 can be imported at once" }]);
     }
     expect(run).not.toHaveBeenCalled();
   });

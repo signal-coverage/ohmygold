@@ -53,6 +53,28 @@ function editPart(part: string, edit: (xml: string) => string): Buffer {
 /** Replaces the whole `<c>` element at an address. */
 const rawCell = (sheet: SheetName, address: string, cell: string) => editPart(partOf(sheet), (xml) => xml.replace(new RegExp(`<c r="${address}"[^>]*>.*?</c>`), cell));
 
+/** The sample with one more shared string, and an Operations sheet of `rows` valid-looking rows that all use it in one column. */
+function withRepeatedString(si: string, rows: number, column: "D" | "J" = "J"): Buffer {
+  return editZip(sample, (parts) => {
+    const strings = parts.get("xl/sharedStrings.xml")!;
+    const index = strings.match(/<si>/g)!.length;
+    parts.set("xl/sharedStrings.xml", strings.replace("</sst>", `<si>${si}</si></sst>`));
+    const cells = { B: "INCOME", C: "2026-03-10T11:00:00.000Z", D: "x", I: "1", J: "{}" };
+    const body = Array.from({ length: rows }, (_, i) => {
+      const row = i + 2;
+      const rest = Object.entries(cells).map(([c, text]) => (c === column ? `<c r="${c}${row}" t="s"><v>${index}</v></c>` : `<c r="${c}${row}" t="str"><v>${text}</v></c>`));
+      return `<row r="${row}"><c r="A${row}" t="str"><v>K${row}</v></c>${rest.join("")}</row>`;
+    }).join("");
+    const part = partOf("Operations");
+    parts.set(part, parts.get(part)!.replace(/(<row r="1"[^]*?<\/row>)[^]*<\/sheetData>/, (_, header: string) => `${header}${body}</sheetData>`));
+  });
+}
+
+async function timed<T>(work: () => Promise<T>): Promise<{ result: T; ms: number }> {
+  const start = performance.now();
+  return { result: await work(), ms: performance.now() - start };
+}
+
 describe("a good file", () => {
   it("comes back exactly as it was written", async () => {
     expect(await readWorkbook(sample, "Ledger.XLSX")).toEqual(sampleWorkbook());
@@ -274,4 +296,23 @@ describe("hostile XML", () => {
   it("refuses text longer than a cell can hold", async () => {
     expect(await issuesOf(await withCell("Accounts", 3, "Name", "x".repeat(32_768)))).toMatchObject([{ sheet: "Accounts", row: 3, column: "Name", message: expect.stringMatching(/32,?767/) }]);
   });
+});
+
+describe("small files that expand once they are read", () => {
+  /** 32,710 characters that parse into 10,900 arrays. */
+  const PAYLOAD = `<t>{"a":[${Array.from({ length: 10_900 }, () => "[]").join(",")}]}</t>`;
+
+  it("refuses one long text repeated by thousands of cells, quickly and without holding it parsed", async () => {
+    const bytes = withRepeatedString(PAYLOAD, 12_000);
+    expect(bytes.byteLength).toBeLessThan(500_000);
+    const before = process.memoryUsage().heapUsed;
+    const { result, ms } = await timed(() => issuesOf(bytes));
+    expect(result).toEqual(wholeFile(/too much text/));
+    expect(ms).toBeLessThan(5_000);
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(300 * 1024 * 1024);
+  }, 60_000);
+
+  it("refuses payloads that are too much to parse even when the text itself fits", async () => {
+    expect(await issuesOf(withRepeatedString(PAYLOAD, 1_000))).toEqual([{ sheet: "Operations", column: "Payload", message: expect.stringMatching(/16 MiB/) }]);
+  }, 60_000);
 });

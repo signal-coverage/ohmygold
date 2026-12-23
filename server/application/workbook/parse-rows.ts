@@ -14,6 +14,18 @@ export interface RawSheet {
   rows: readonly { row: number; cells: ReadonlyMap<number, RawCell> }[];
 }
 
+export interface ParseLimits {
+  /** Operations the caller has time for; the file is refused beyond them before any is interpreted. */
+  maxOperations?: number;
+}
+
+/**
+ * Total length of the cells that turn into objects (`Payload` and `LotOrder`), which take about 20 times their text in
+ * memory at worst. A file can repeat one text in every row at no cost to itself, so its size says nothing about this.
+ */
+export const MAX_PARSED_CHARS = 16 * 1024 * 1024;
+export const TOO_MUCH_PAYLOAD = `the payloads of all the operations add up to more than ${MAX_PARSED_CHARS / 1024 / 1024} MiB`;
+
 const MAX_KEY_LENGTH = 64;
 const DECIMAL = /^-?\d{1,38}(\.\d{1,18})?$/;
 const instantText = z.iso.datetime();
@@ -24,13 +36,13 @@ const instantText = z.iso.datetime();
  * column. It checks what one row or one sheet can tell: layout, types, required cells, duplicate keys. Whether keys
  * exist and operations can be posted is for the import to find out.
  */
-export function parseRows(sheets: readonly RawSheet[]): WorkbookData {
-  const { value, issues } = collectIssues((found) => parseAll(sheets, found));
+export function parseRows(sheets: readonly RawSheet[], limits: ParseLimits = {}): WorkbookData {
+  const { value, issues } = collectIssues((found) => parseAll(sheets, found, limits));
   if (value === undefined || issues.length > 0) throw new WorkbookError(issues);
   return value;
 }
 
-function parseAll(sheets: readonly RawSheet[], issues: Issues): WorkbookData | undefined {
+function parseAll(sheets: readonly RawSheet[], issues: Issues, limits: ParseLimits): WorkbookData | undefined {
   const byName = new Map(sheets.map((s) => [s.name, s]));
   const isKnown = (name: string): name is SheetName => (SHEET_NAMES as readonly string[]).includes(name);
 
@@ -64,12 +76,21 @@ function parseAll(sheets: readonly RawSheet[], issues: Issues): WorkbookData | u
   const accounts = table("Accounts").flatMap((r) => accountRow(r, CHOICES.Accounts.Kind, accountKeys));
   const categories = table("Categories").flatMap((r) => accountRow(r, CHOICES.Categories.Kind, accountKeys));
   const rates = table("Rates").flatMap((r) => rateRow(r, rateKeys));
-  const operations = table("Operations").flatMap((r) => operationRow(r, operationKeys));
+  const operationRows = table("Operations");
+  refuseTooMuchWork(operationRows, limits);
+  const operations = operationRows.flatMap((r) => operationRow(r, operationKeys));
   table("Tags");
   const journal = table("Journal").flatMap((r) => journalRow(r, balances));
   if (byName.has("Instructions")) reportProblems(byName.get("Instructions")!, issues);
 
   return { meta, currencies, accounts, categories, rates, operations, journal };
+}
+
+/** Refuses the file outright, whatever else is wrong with it: going on to find out is what must not happen. */
+function refuseTooMuchWork(rows: readonly Row[], { maxOperations = Infinity }: ParseLimits): void {
+  if (rows.length > maxOperations) throw new WorkbookError([{ sheet: "Operations", message: `the file has ${rows.length} operations; at most ${maxOperations} can be imported at once` }]);
+  const parsed = rows.reduce((sum, r) => sum + r.lengthOf("Payload") + r.lengthOf("LotOrder"), 0);
+  if (parsed > MAX_PARSED_CHARS) throw new WorkbookError([{ sheet: "Operations", column: "Payload", message: TOO_MUCH_PAYLOAD }]);
 }
 
 const columnLetter = (n: number): string => (n > 26 ? columnLetter(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(65 + ((n - 1) % 26));
@@ -158,6 +179,11 @@ class Row {
 
   isBlank(column: string): boolean {
     return !this.cells.has(column);
+  }
+
+  lengthOf(column: string): number {
+    const cell = this.cells.get(column);
+    return cell && "text" in cell ? cell.text.length : 0;
   }
 
   /** The cell's text as the user wrote it, or undefined when it is blank. */

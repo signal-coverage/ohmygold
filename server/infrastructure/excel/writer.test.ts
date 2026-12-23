@@ -88,6 +88,11 @@ describe("writeWorkbook", () => {
 
     const many = { ...data, journal: Array.from({ length: MAX_ROWS_PER_SHEET + 1 }, () => data.journal[0]!) };
     await expect(writeWorkbook(many)).rejects.toBeInstanceOf(WorkbookError);
+
+    const heavy = { ...data, operations: Array.from({ length: 600 }, () => ({ ...data.operations[0]!, payload: { note: "x".repeat(30_000) } })) };
+    await expect(writeWorkbook(heavy)).rejects.toMatchObject({ issues: [{ sheet: "Operations", column: "Payload", message: expect.stringMatching(/16 MiB/) }] });
+    const wordy = { ...data, rates: Array.from({ length: 2_200 }, () => ({ ...data.rates[0]!, source: "x".repeat(32_000) })) };
+    await expect(writeWorkbook(wordy)).rejects.toMatchObject({ issues: [{ sheet: "File", message: expect.stringMatching(/too much text/) }] });
   });
 });
 

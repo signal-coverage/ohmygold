@@ -2,9 +2,11 @@ import ExcelJS from "exceljs";
 import { WorkbookError, type WorkbookIssue } from "@/server/application/workbook/errors";
 import { INSTRUCTIONS } from "@/server/application/workbook/instructions";
 import type { WorkbookData } from "@/server/application/workbook/model";
+import { MAX_PARSED_CHARS, TOO_MUCH_PAYLOAD } from "@/server/application/workbook/parse-rows";
 import { toRows } from "@/server/application/workbook/rows";
 import { CHOICES, CURRENCY_COLUMNS, SHEETS, SHEET_NAMES, escapeCell, type SheetName } from "@/server/application/workbook/schema";
-import { MAX_CELL_CHARS, MAX_FILE_BYTES, MAX_ROWS_PER_SHEET } from "@/server/infrastructure/excel/limits";
+import { MAX_CELL_CHARS, MAX_FILE_BYTES, MAX_ROWS_PER_SHEET, MAX_TEXT_CHARS } from "@/server/infrastructure/excel/limits";
+import { TOO_MUCH_TEXT, WHOLE_FILE } from "@/server/infrastructure/excel/refuse";
 
 const LAST_ROW = MAX_ROWS_PER_SHEET + 1;
 const TEXT_FORMAT = "@";
@@ -23,7 +25,7 @@ interface WithValidations {
 export async function writeWorkbook(data: WorkbookData, opts: { template?: boolean } = {}): Promise<Uint8Array> {
   const rows: Record<SheetName, string[][]> = { ...toRows(data), Tags: [], Instructions: INSTRUCTIONS.map((line) => [line]) };
   const escaped = Object.fromEntries(SHEET_NAMES.map((name) => [name, rows[name].map((row) => row.map(escapeCell))])) as Record<SheetName, string[][]>;
-  const issues = SHEET_NAMES.flatMap((name) => limitIssues(name, escaped[name]));
+  const issues = [...SHEET_NAMES.flatMap((name) => limitIssues(name, escaped[name])), ...totalIssues(escaped)];
   if (issues.length > 0) throw new WorkbookError(issues);
 
   const workbook = new ExcelJS.Workbook();
@@ -50,6 +52,13 @@ function limitIssues(sheet: SheetName, rows: readonly string[][]): WorkbookIssue
   return rows.flatMap((row, r) =>
     row.flatMap((text, c) => (text.length > MAX_CELL_CHARS ? [{ sheet, row: r + 2, column: SHEETS[sheet].columns[c]!, message: `is longer than the ${MAX_CELL_CHARS} characters a cell can hold` }] : [])),
   );
+}
+
+function totalIssues(rows: Record<SheetName, string[][]>): WorkbookIssue[] {
+  const chars = (sheet: SheetName, counts: (column: string) => boolean = () => true) =>
+    rows[sheet].reduce((sum, row) => row.reduce((total, text, c) => (counts(SHEETS[sheet].columns[c]!) ? total + text.length : total), sum), 0);
+  if (chars("Operations", (column) => column === "Payload" || column === "LotOrder") > MAX_PARSED_CHARS) return [{ sheet: "Operations", column: "Payload", message: TOO_MUCH_PAYLOAD }];
+  return SHEET_NAMES.reduce((sum, name) => sum + chars(name), 0) > MAX_TEXT_CHARS ? [{ sheet: WHOLE_FILE, message: TOO_MUCH_TEXT }] : [];
 }
 
 function addDropdowns(sheet: ExcelJS.Worksheet, name: SheetName, currencies: string): void {

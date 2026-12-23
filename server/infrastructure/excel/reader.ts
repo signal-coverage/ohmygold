@@ -1,10 +1,10 @@
 import ExcelJS from "exceljs";
 import { WorkbookError } from "@/server/application/workbook/errors";
 import type { WorkbookData } from "@/server/application/workbook/model";
-import { parseRows, type RawCell, type RawSheet } from "@/server/application/workbook/parse-rows";
+import { parseRows, type ParseLimits, type RawCell, type RawSheet } from "@/server/application/workbook/parse-rows";
 import { WORKBOOK_EXTENSION } from "@/server/application/workbook/schema";
-import { MAX_CELLS, MAX_CELL_CHARS, MAX_COLUMNS, MAX_FILE_BYTES, MAX_ROWS_PER_SHEET, MAX_ROW_NUMBER, MAX_SHEETS } from "@/server/infrastructure/excel/limits";
-import { DAMAGED, refuse } from "@/server/infrastructure/excel/refuse";
+import { MAX_CELLS, MAX_CELL_CHARS, MAX_COLUMNS, MAX_FILE_BYTES, MAX_ROWS_PER_SHEET, MAX_ROW_NUMBER, MAX_SHEETS, MAX_TEXT_CHARS } from "@/server/infrastructure/excel/limits";
+import { DAMAGED, TOO_MUCH_TEXT, refuse } from "@/server/infrastructure/excel/refuse";
 import { TagBudget, plainXml, scanTags } from "@/server/infrastructure/excel/xml";
 import { openZip, storeZip, type OpenedZip } from "@/server/infrastructure/excel/zip";
 
@@ -21,7 +21,7 @@ const CONTENT_TYPES_PART = "[Content_Types].xml";
  * counts are checked, in that order, before a single cell is interpreted, and exceljs never sees the upload itself but a
  * clean package holding only the cells (see `loadCells`). Throws a `WorkbookError` naming sheet, row and column.
  */
-export async function readWorkbook(bytes: Uint8Array, filename: string): Promise<WorkbookData> {
+export async function readWorkbook(bytes: Uint8Array, filename: string, limits: ParseLimits = {}): Promise<WorkbookData> {
   checkFile(bytes, filename);
   const zip = openZip(bytes);
   refuseActiveContent(zip);
@@ -31,7 +31,7 @@ export async function readWorkbook(bytes: Uint8Array, filename: string): Promise
   const counter = { cells: 0 };
   const scanned = sheets.map(({ name, part }) => scanSheet(name, zip.read(part), budget, counter));
   const strings = sharedStrings === undefined ? undefined : checkedStrings(zip.read(sharedStrings), budget);
-  return parseRows(await loadCells(scanned, strings));
+  return parseRows(await loadCells(scanned, strings), limits);
 }
 
 function checkFile(bytes: Uint8Array, filename: string): void {
@@ -186,11 +186,16 @@ async function loadCells(sheets: readonly ScannedSheet[], sharedStrings: string 
     refuse(DAMAGED); // exceljs reports broken XML and dangling references with messages of its own internals.
   }
 
+  let chars = 0;
   return sheets.map((sheet, i) => {
     const rows: { row: number; cells: Map<number, RawCell> }[] = [];
     workbook.getWorksheet(`s${i + 1}`)?.eachRow((row, number) => {
       const cells = new Map<number, RawCell>();
-      row.eachCell((cell, column) => cells.set(column, rawCell(cell, sheet)));
+      row.eachCell((cell, column) => {
+        const raw = rawCell(cell, sheet);
+        if ("text" in raw && (chars += raw.text.length) > MAX_TEXT_CHARS) refuse(TOO_MUCH_TEXT);
+        cells.set(column, raw);
+      });
       rows.push({ row: number, cells });
     });
     return { name: sheet.name, rows };

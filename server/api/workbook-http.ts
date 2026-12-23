@@ -33,7 +33,8 @@ export const MAX_OPERATIONS = 5_000;
 /** Turns a workbook into `.xlsx` bytes and back. The composition root provides it. */
 export interface WorkbookFiles {
   readonly maxFileBytes: number;
-  read(bytes: Uint8Array, filename: string): Promise<WorkbookData>;
+  /** Refuses a file with more than `maxOperations` before interpreting any of them. */
+  read(bytes: Uint8Array, filename: string, limits?: { maxOperations?: number }): Promise<WorkbookData>;
   write(data: WorkbookData, opts?: { template?: boolean }): Promise<Uint8Array>;
 }
 
@@ -171,9 +172,7 @@ async function readUpload(form: FormData, files: WorkbookFiles): Promise<{ data:
   if (!(file instanceof File)) throw new ValidationError(["choose a file to import"]);
   if (file.size > files.maxFileBytes) throw tooLarge(files.maxFileBytes);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const data = await files.read(bytes, file.name);
-  const count = data.operations.length;
-  if (count > MAX_OPERATIONS) throw new WorkbookError([{ sheet: "Operations", message: `the file has ${count} operations; at most ${MAX_OPERATIONS} can be imported from the browser` }]);
+  const data = await files.read(bytes, file.name, { maxOperations: MAX_OPERATIONS });
   return { data, fileHash: createHash("sha256").update(bytes).digest("hex") };
 }
 

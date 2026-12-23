@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WorkbookError, type WorkbookIssue } from "@/server/application/workbook/errors";
 import { MAX_ISSUES } from "@/server/application/workbook/issues";
-import { parseRows, type RawSheet } from "@/server/application/workbook/parse-rows";
+import { MAX_PARSED_CHARS, parseRows, type ParseLimits, type RawSheet } from "@/server/application/workbook/parse-rows";
 import { toRows } from "@/server/application/workbook/rows";
 import { SHEETS, escapeCell, type SheetName } from "@/server/application/workbook/schema";
 import { sampleWorkbook } from "@/server/application/testing/workbook";
@@ -18,9 +18,9 @@ const toSheets = (all: Grids): RawSheet[] =>
     rows: rows!.map((cells, r) => ({ row: r + 1, cells: new Map(cells.flatMap((text, c) => (text === "" ? [] : [[c + 1, { text }] as const]))) })),
   }));
 
-function issuesOf(sheets: RawSheet[]): readonly WorkbookIssue[] {
+function issuesOf(sheets: RawSheet[], limits?: ParseLimits): readonly WorkbookIssue[] {
   try {
-    parseRows(sheets);
+    parseRows(sheets, limits);
   } catch (error) {
     if (error instanceof WorkbookError) return error.issues;
     throw error;
@@ -165,5 +165,23 @@ describe("parseRows", () => {
     const many = issuesOf(toSheets(all));
     expect(many).toHaveLength(MAX_ISSUES + 1);
     expect(many.at(-1)!.message).toMatch(/more problems/);
+  });
+
+  it("counts the operations and the size of their payloads before parsing any", () => {
+    const operations = (count: number, column: string, text: string) => {
+      const all = grids();
+      const row = all.Operations![1]!.map((cell, i) => (SHEETS.Operations.columns[i] === column ? text : cell));
+      all.Operations = [all.Operations![0]!, ...Array.from({ length: count }, (_, i) => [`K${i}`, ...row.slice(1)])];
+      return toSheets(all);
+    };
+    const parse = vi.spyOn(JSON, "parse");
+    expect(issuesOf(operations(6, "Payload", "{oops"), { maxOperations: 5 })).toEqual([{ sheet: "Operations", message: "the file has 6 operations; at most 5 can be imported at once" }]);
+    const tooMany = MAX_PARSED_CHARS / 1024 + 1;
+    for (const column of ["Payload", "LotOrder"]) {
+      expect(issuesOf(operations(tooMany, column, "1 ".repeat(512)))).toEqual([{ sheet: "Operations", column: "Payload", message: expect.stringMatching(/16 MiB/) }]);
+    }
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
+    expect(issuesOf(operations(5, "Description", "fine"), { maxOperations: 5 }).filter((i) => i.column === undefined)).toEqual([]);
   });
 });
