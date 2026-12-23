@@ -9,7 +9,7 @@ const schema = z.object({
   ...reportBase,
   from: localDate.optional(),
   to: localDate.optional(),
-  accountId: z.string().min(1).optional(),
+  accountId: z.uuid().optional(),
   cursor: z.string().optional(),
   limit: z.number().int().min(1).max(200).default(50),
 });

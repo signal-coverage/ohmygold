@@ -6,7 +6,7 @@ import { findReplay, resultOfReplay } from "@/server/application/use-cases/post-
 import { reversalPayload, reverseInTx } from "@/server/application/use-cases/reverse-in-tx";
 
 const schema = z.object({
-  operationId: z.string().min(1),
+  operationId: z.uuid(),
   idempotencyKey: z.string().min(1).max(200),
   reason: z.string().trim().min(1, "a reversal needs a reason").max(500),
 });

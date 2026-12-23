@@ -12,7 +12,7 @@ const schema = z
     name: z.string().trim().min(1, "must not be blank").max(120),
     subtype: z.string().trim().min(1, "must not be blank").max(60),
     currency: z.string().trim().min(1).optional(),
-    parentId: z.string().min(1).optional(),
+    parentId: z.uuid().optional(),
     openedAt: z.iso.date(),
   })
   .refine((a) => (a.kind !== "ASSET" && a.kind !== "LIABILITY") || a.currency !== undefined, {

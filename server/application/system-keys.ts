@@ -8,7 +8,9 @@ export const SYSTEM_KEYS = {
   realizedFxLoss: "REALIZED_FX_LOSS",
   rounding: "ROUNDING",
   unreconciledDifference: "UNRECONCILED_DIFFERENCE",
+  /** The key predates the split into Fees and Taxes and is stored, so it stays; the account is named "Fees". */
   fees: "FEES_AND_TAXES",
+  taxes: "TAXES",
   interestIncome: "INTEREST_INCOME",
 } as const;
 
@@ -55,7 +57,8 @@ export const SYSTEM_ACCOUNT_SPECS: readonly SystemAccountSpec[] = [
   { key: SYSTEM_KEYS.realizedFxLoss, name: "Realized FX Loss", kind: "EXPENSE", subtype: "SYSTEM" },
   { key: SYSTEM_KEYS.rounding, name: "Rounding", kind: "EXPENSE", subtype: "SYSTEM" },
   { key: SYSTEM_KEYS.unreconciledDifference, name: "Unreconciled Difference", kind: "EXPENSE", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.fees, name: "Fees and Taxes", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.fees, name: "Fees", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.taxes, name: "Taxes", kind: "EXPENSE", subtype: "TAXES" },
   { key: SYSTEM_KEYS.interestIncome, name: "Interest Income", kind: "INCOME", subtype: "SYSTEM" },
 ];
 

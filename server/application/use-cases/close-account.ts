@@ -1,17 +1,21 @@
+import { z } from "zod";
 import { ValidationError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
-import type { UseCaseDeps } from "@/server/application/use-cases/deps";
+import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireAccount, requireActiveLedger } from "@/server/application/use-cases/guards";
 import { d } from "@/server/domain";
+
+const schema = z.object({ accountId: z.uuid() });
 
 /**
  * Closes an account so nothing more can be posted to it (R13). The account must be empty first (R9): zero native
  * and functional balance, whatever its kind, and no open lot. Closing a closed account does nothing and leaves no audit row.
  */
 export async function closeAccount(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; accountId: string }): Promise<void> {
+  const { accountId } = parseInput(schema, input);
   await deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     await requireActiveLedger(tx, input.ledgerId);
-    const account = await requireAccount(tx, input.accountId);
+    const account = await requireAccount(tx, accountId);
     if (account.isSystem) throw new ValidationError(["accountId: system accounts cannot be closed"]);
     if (account.status === "CLOSED") return;
 

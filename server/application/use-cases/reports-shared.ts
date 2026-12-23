@@ -23,7 +23,7 @@ export const currencyCode = z.string().min(1).max(16);
 
 /** The inputs every report shares. */
 export const reportBase = {
-  ledgerId: z.string().min(1),
+  ledgerId: z.uuid(),
   actor: z.object({ userId: z.string().min(1) }),
   /** R18: what the ledger said at that recording time. */
   recordedUpTo: instant.optional(),

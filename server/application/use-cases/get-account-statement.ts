@@ -5,7 +5,7 @@ import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/dep
 import { localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
 import { accountStatement, type AccountStatement } from "@/server/domain";
 
-const schema = z.object({ ...reportBase, accountId: z.string().min(1), from: localDate.optional(), to: localDate.optional() });
+const schema = z.object({ ...reportBase, accountId: z.uuid(), from: localDate.optional(), to: localDate.optional() });
 
 export interface GetAccountStatementInput {
   ledgerId: string;

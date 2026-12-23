@@ -6,7 +6,7 @@ import { requireAccount, requireActiveLedger } from "@/server/application/use-ca
 import { d } from "@/server/domain";
 
 const schema = z.object({
-  accountId: z.string().min(1),
+  accountId: z.uuid(),
   asOf: z.date(),
   /** Signed plain decimal text: a liability or an overdraft is negative. */
   nativeAmount: z

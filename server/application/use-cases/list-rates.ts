@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 
-const schema = z.object({ ledgerId: z.string().min(1), actor: z.object({ userId: z.string().min(1) }) });
+const schema = z.object({ ledgerId: z.uuid(), actor: z.object({ userId: z.string().min(1) }) });
 
 export interface RateDto {
   id: string;

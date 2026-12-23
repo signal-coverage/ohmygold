@@ -15,7 +15,7 @@ const schema = z
     effectiveAt: z.date(),
     source: z.string().trim().min(1, "must not be blank").max(60),
     sourceType: z.enum(["MANUAL", "IMPORTED", "API"]),
-    supersedesId: z.string().min(1).optional(),
+    supersedesId: z.uuid().optional(),
   })
   .refine((r) => r.base !== r.quote, { message: "base and quote must differ", path: ["quote"] });
 

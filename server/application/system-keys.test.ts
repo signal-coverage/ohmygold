@@ -51,6 +51,7 @@ describe("system account keys", () => {
       [SYSTEM_KEYS.rounding]: "EXPENSE",
       [SYSTEM_KEYS.unreconciledDifference]: "EXPENSE",
       [SYSTEM_KEYS.fees]: "EXPENSE",
+      [SYSTEM_KEYS.taxes]: "EXPENSE",
       [SYSTEM_KEYS.interestIncome]: "INCOME",
     });
     expect(SYSTEM_ACCOUNT_SPECS.every((spec) => spec.currency === undefined)).toBe(true);

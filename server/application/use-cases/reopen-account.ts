@@ -1,12 +1,16 @@
+import { z } from "zod";
 import type { Actor } from "@/server/application/ports";
-import type { UseCaseDeps } from "@/server/application/use-cases/deps";
+import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireAccount, requireActiveLedger } from "@/server/application/use-cases/guards";
+
+const schema = z.object({ accountId: z.uuid() });
 
 /** Lets a closed account take postings again. Reopening an open account does nothing and leaves no audit row. */
 export async function reopenAccount(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; accountId: string }): Promise<void> {
+  const { accountId } = parseInput(schema, input);
   await deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     await requireActiveLedger(tx, input.ledgerId);
-    const account = await requireAccount(tx, input.accountId);
+    const account = await requireAccount(tx, accountId);
     if (account.status === "OPEN") return;
 
     await tx.accounts.update(account.id, { status: "OPEN" });
