@@ -8,6 +8,7 @@ import {
   AlreadyReversedError,
   CannotReverseReversalError,
   LotInUseError,
+  ReversalDateError,
   planReversal,
   type ReversalInput,
 } from "@/server/domain/reversal/reverse";
@@ -68,6 +69,21 @@ describe("planReversal", () => {
     const plan = planReversal(inputFor(conversion()));
     expect(plan.effectiveDate).toBe("2026-03-15");
     expect(plan.effectiveAt).toEqual(at("2026-03-15T15:00:00Z"));
+  });
+
+  it("rejects an explicit date before the original, which would leave the mirror without its original in between", () => {
+    expect(() => planReversal(inputFor(conversion(), { requestedEffectiveAt: at("2026-03-10T11:59:59Z") }))).toThrow(ReversalDateError);
+    expect(planReversal(inputFor(conversion(), { requestedEffectiveAt: at("2026-03-10T12:00:00Z") })).effectiveAt).toEqual(at("2026-03-10T12:00:00Z"));
+  });
+
+  it("rejects an explicit date in the future, where the original would stay in effect while shown as reversed", () => {
+    expect(() => planReversal(inputFor(conversion(), { requestedEffectiveAt: at("2026-03-15T15:00:01Z") }))).toThrow(ReversalDateError);
+    expect(planReversal(inputFor(conversion(), { requestedEffectiveAt: at("2026-03-15T15:00:00Z") })).effectiveAt).toEqual(at("2026-03-15T15:00:00Z"));
+  });
+
+  it("dates the mirror at the original's own instant when the original is future-dated", () => {
+    const plan = planReversal(inputFor(conversion(), { now: at("2026-03-01T15:00:00Z") }));
+    expect(plan.effectiveAt).toEqual(at("2026-03-10T12:00:00Z"));
   });
 
   it("rejects explicit backdating into a locked period", () => {

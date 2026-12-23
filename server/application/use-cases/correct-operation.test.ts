@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+import { toChainRows } from "@/server/application/audit";
+import { IdempotencyConflictError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
+import { OWNER } from "@/server/application/testing/fixtures";
+import { setupPostingWorld } from "@/server/application/testing/posting-world";
+import { correctOperation } from "@/server/application/use-cases/correct-operation";
+import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
+import { CannotReverseReversalError, LotInUseError, PeriodLockedError, RateNotFoundError, d, verifyChain } from "@/server/domain";
+
+async function setup() {
+  const base = await setupPostingWorld();
+  const correct = (operationId: string, replacement: unknown, over: { reason?: string; reverseAt?: Date } = {}) =>
+    correctOperation(base.world.deps, { ledgerId: base.ledgerId, actor: OWNER, operationId, reason: over.reason ?? "wrong amount", replacement, ...(over.reverseAt && { reverseAt: over.reverseAt }) });
+  return { ...base, correct };
+}
+
+describe("correctOperation", () => {
+  it("reverses the original and posts the replacement, linked, in one call", async () => {
+    const { post, commands, correct, run } = await setup();
+    await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+    const original = await post(commands.expenseArs("250"));
+    const result = await correct(original.operationId, commands.expenseArs("300"));
+    expect(result.replayed).toBe(false);
+
+    const { reversal, replacement, mirror } = await run("read", async (tx) => ({
+      reversal: await tx.operations.get(result.reversalOperationId),
+      replacement: await tx.operations.get(result.operationId),
+      mirror: await tx.operations.reversalOf(original.operationId),
+    }));
+    expect(reversal).toMatchObject({ type: "REVERSAL", reversesOperationId: original.operationId });
+    expect(mirror?.id).toBe(result.reversalOperationId);
+    expect(replacement).toMatchObject({ type: "EXPENSE", supersedesOperationId: original.operationId });
+  });
+
+  it("leaves the books as if only the replacement had been entered", async () => {
+    const { post, commands, correct, run, ids } = await setup();
+    await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+    const original = await post(commands.expenseArs("250"));
+    await correct(original.operationId, commands.expenseArs("300"));
+    const cash = await run("read", async (tx) => (await tx.entries.all()).flatMap((e) => e.postings).filter((p) => p.accountId === ids.cash).reduce((sum, p) => sum.plus(p.amount), d("0")));
+    expect(cash.toFixed()).toBe("4700");
+  });
+
+  it("keeps who and when the original was first recorded, even through a second correction", async () => {
+    const { post, commands, correct, run, world } = await setup();
+    await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+    const original = await post(commands.expenseArs("250"));
+    const first = await run("read", (tx) => tx.operations.get(original.operationId));
+    world.clock.set(new Date("2026-03-12T15:00:00.000Z"));
+    const once = await correct(original.operationId, commands.expenseArs("300"));
+    world.clock.set(new Date("2026-03-13T15:00:00.000Z"));
+    const twice = await correct(once.operationId, commands.expenseArs("310"));
+    const second = await run("read", (tx) => tx.operations.get(twice.operationId));
+    expect(second).toMatchObject({ supersedesOperationId: once.operationId, originalCreatedBy: first?.createdBy });
+    expect(second?.originalRecordedAt?.toISOString()).toBe(first?.recordedAt.toISOString());
+  });
+
+  it("writes one audit row for the whole correction, with the original and the replacement", async () => {
+    const { post, commands, correct, run, ledgerId } = await setup();
+    await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+    const original = await post(commands.expenseArs("250"));
+    const before = await run("read", (tx) => tx.audit.all());
+    const result = await correct(original.operationId, commands.expenseArs("300"), { reason: "typo in the amount" });
+    const audit = await run("read", (tx) => tx.audit.all());
+    expect(audit).toHaveLength(before.length + 1);
+    const row = audit.at(-1);
+    expect(row).toMatchObject({ action: "OPERATION_CORRECTED", entityType: "operation", entityId: result.operationId, actorId: OWNER.userId });
+    expect(row?.before).toMatchObject({ operationId: original.operationId, payload: { type: "EXPENSE", lines: [{ amount: { amount: "250" } }] } });
+    expect(row?.after).toMatchObject({ reversalOperationId: result.reversalOperationId, reason: "typo in the amount", payload: { type: "EXPENSE", lines: [{ amount: { amount: "300" } }] } });
+    expect(verifyChain(toChainRows(ledgerId, audit))).toEqual({ ok: true });
+  });
+
+  it("replaces an income's lot: the old one is voided and a new one carries the corrected quantity", async () => {
+    const { post, commands, correct, run } = await setup();
+    const original = await post(commands.income());
+    await correct(original.operationId, commands.income({ incomeLines: [{ accountId: (commands.income().incomeLines as Array<{ accountId: string }>)[0]!.accountId, amount: { currency: "USDC", amount: "20" } }] }));
+    const lots = await run("read", (tx) => tx.lots.all());
+    expect(lots.map((l) => [l.qtyInitial.toFixed(), l.qtyRemaining.toFixed(), l.voided]).sort()).toEqual([["10", "0", true], ["20", "20", false]]);
+  });
+
+  it("corrects an expense that drew from a lot, the replacement keeping the original's earlier date", async () => {
+    const { post, commands, correct, run } = await setup();
+    await post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }));
+    const spent = await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));
+    await expect(correct(spent.operationId, commands.expenseUsdc("6", { effectiveAt: "2026-03-09T11:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
+    const [lot] = await run("read", (tx) => tx.lots.all());
+    expect(lot?.qtyRemaining.toFixed()).toBe("4");
+  });
+
+  describe("atomicity", () => {
+    it("does not persist the reversal when the replacement is rejected for a missing rate", async () => {
+      const { post, commands, correct, run, stats } = await setup();
+      await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await post(commands.expenseArs("250"));
+      const before = await stats();
+      await expect(correct(original.operationId, commands.income({ effectiveAt: "2026-02-01T12:00:00.000Z" }))).rejects.toBeInstanceOf(RateNotFoundError);
+      expect(await stats()).toEqual(before);
+      expect(await run("read", (tx) => tx.operations.reversalOf(original.operationId))).toBeNull();
+    });
+
+    it("does not persist anything when the replacement is invalid", async () => {
+      const { post, commands, correct, stats } = await setup();
+      const original = await post(commands.opening());
+      const before = await stats();
+      await expect(correct(original.operationId, { type: "OPENING_BALANCE" })).rejects.toBeInstanceOf(ValidationError);
+      expect(await stats()).toEqual(before);
+    });
+
+    it("does not persist anything when the original's lot was already spent", async () => {
+      const { post, commands, correct, stats } = await setup();
+      const income = await post(commands.income());
+      await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
+      const before = await stats();
+      await expect(correct(income.operationId, commands.income())).rejects.toBeInstanceOf(LotInUseError);
+      expect(await stats()).toEqual(before);
+    });
+  });
+
+  describe("idempotency", () => {
+    it("replays the same replacement without writing anything", async () => {
+      const { post, commands, correct, stats } = await setup();
+      await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await post(commands.expenseArs("250"));
+      const replacement = commands.expenseArs("300", { idempotencyKey: "fix-1" });
+      const first = await correct(original.operationId, replacement);
+      const before = await stats();
+      const replay = await correct(original.operationId, replacement);
+      expect(replay).toEqual({ ...first, replayed: true });
+      expect(await stats()).toEqual(before);
+    });
+
+    it("conflicts when the replacement key comes back with another payload", async () => {
+      const { post, commands, correct } = await setup();
+      await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await post(commands.expenseArs("250"));
+      await correct(original.operationId, commands.expenseArs("300", { idempotencyKey: "fix-1" }));
+      await expect(correct(original.operationId, commands.expenseArs("999", { idempotencyKey: "fix-1" }))).rejects.toBeInstanceOf(IdempotencyConflictError);
+    });
+
+    it("does not treat a plain post with the same key and payload as a correction", async () => {
+      const { post, commands, correct } = await setup();
+      await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await post(commands.expenseArs("250"));
+      const replacement = commands.expenseArs("300", { idempotencyKey: "shared" });
+      await post(replacement);
+      await expect(correct(original.operationId, replacement)).rejects.toBeInstanceOf(IdempotencyConflictError);
+    });
+  });
+
+  describe("dating around a locked period", () => {
+    it("puts the reversal and the replacement in the open period", async () => {
+      const { post, commands, correct, run, world } = await setup();
+      await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await post(commands.expenseArs("250"));
+      await run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-15" }));
+      world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: "2026-03-20T12:00:00.000Z" }));
+      const dates = await run("read", async (tx) => [(await tx.operations.get(result.reversalOperationId))?.effectiveDate, (await tx.operations.get(result.operationId))?.effectiveDate]);
+      expect(dates).toEqual(["2026-03-20", "2026-03-20"]);
+    });
+
+    it("refuses a replacement dated inside the locked period, and keeps the original untouched", async () => {
+      const { post, commands, correct, run, stats, world } = await setup();
+      await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await post(commands.expenseArs("250"));
+      await run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-15" }));
+      world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+      const before = await stats();
+      await expect(correct(original.operationId, commands.expenseArs("300"))).rejects.toBeInstanceOf(PeriodLockedError);
+      expect(await stats()).toEqual(before);
+    });
+  });
+
+  it("cannot correct a reversal, nor an operation that does not exist", async () => {
+    const { post, commands, correct, world, ledgerId } = await setup();
+    const original = await post(commands.opening());
+    const reversed = await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: original.operationId, idempotencyKey: "undo", reason: "oops" });
+    await expect(correct(reversed.reversalOperationId, commands.opening())).rejects.toBeInstanceOf(CannotReverseReversalError);
+    await expect(correct("00000000-0000-4000-8000-000000000000", commands.opening())).rejects.toBeInstanceOf(OperationNotFoundError);
+  });
+
+  it("requires a reason", async () => {
+    const { post, commands, correct } = await setup();
+    const original = await post(commands.opening());
+    await expect(correct(original.operationId, commands.opening(), { reason: " " })).rejects.toBeInstanceOf(ValidationError);
+  });
+});

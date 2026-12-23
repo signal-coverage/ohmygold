@@ -1,0 +1,80 @@
+import { randomUUID } from "node:crypto";
+import { ForbiddenError, NotAMemberError } from "@/server/application/errors";
+import type { Clock, Ids, LedgerScope, LedgerTx, RunOptions, UnitOfWork } from "@/server/application/ports";
+import type { Db } from "@/server/db/client";
+import { isRetryable, mapStoreError } from "@/server/infrastructure/prisma/errors";
+import { createLedgerTx } from "@/server/infrastructure/prisma/store";
+import type { LedgerTxFactory } from "@/server/infrastructure/prisma/types";
+
+export interface UnitOfWorkOptions {
+  /** Role to `SET LOCAL ROLE` to in every transaction (the application role in production-like runs and tests). */
+  assumeRole?: string;
+  clock?: Clock;
+  ids?: Ids;
+  /** Builds the repositories over a transaction. Defaults to the Prisma store; tests may substitute one. */
+  createTx?: LedgerTxFactory;
+  /** Pause before a retry, multiplied by the attempt number. */
+  retryDelayMs?: number;
+}
+
+const MAX_RETRIES = 3;
+const ROLE_NAME = /^[a-z_][a-z0-9_]*$/;
+
+const text = { v: "pg/text@1" } as const;
+
+/**
+ * The Prisma `UnitOfWork`: one database transaction per run, scoped to a ledger and an actor.
+ *
+ * 1. `REPEATABLE READ, READ ONLY` first, when asked (the integrity check).
+ * 2. Assume the application role, so row level security applies, and set `app.user_id` / `app.ledger_id`.
+ * 3. Check membership (not for `create`), refuse a VIEWER in write mode.
+ * 4. Write mode locks the ledger row with `FOR NO KEY UPDATE` (R16): runs on one ledger are serialized.
+ *    `create` takes an advisory lock on the id instead, since there is no row yet.
+ * Deadlocks and serialization failures (40P01, 40001) re-run the whole unit, up to three times.
+ */
+export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWork {
+  const clock: Clock = opts.clock ?? { now: () => new Date() };
+  const ids: Ids = opts.ids ?? { newId: () => randomUUID() };
+  const build = opts.createTx ?? createLedgerTx;
+  const delay = opts.retryDelayMs ?? 10;
+  if (opts.assumeRole !== undefined && !ROLE_NAME.test(opts.assumeRole)) throw new Error(`invalid role name ${opts.assumeRole}`);
+
+  async function once<T>(scope: LedgerScope, fn: (tx: LedgerTx) => Promise<T>, readOnlySnapshot: boolean): Promise<T> {
+    return db.transaction(async (tx) => {
+      const { ledgerId, actor, mode } = scope;
+      if (readOnlySnapshot) await tx.execute(tx.raw.sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`.affectedCount().build());
+      if (opts.assumeRole) await tx.query(tx.raw.sql`SELECT set_config('role', ${opts.assumeRole}, true) AS v`.returnsRow(text).build());
+      await tx.query(tx.raw.sql`SELECT set_config('app.user_id', ${actor.userId}, true) AS v`.returnsRow(text).build());
+      await tx.query(tx.raw.sql`SELECT set_config('app.ledger_id', ${ledgerId}, true) AS v`.returnsRow(text).build());
+
+      if (mode === "create") {
+        await tx.query(tx.raw.sql`SELECT pg_advisory_xact_lock(hashtext(${ledgerId}))::text AS v`.returnsRow(text).build());
+      } else {
+        const member = await tx.orm.public.LedgerMember.where({ ledgerId, userId: actor.userId }).first();
+        if (!member) throw new NotAMemberError(actor.userId, ledgerId);
+        if (mode === "write") {
+          if (member.role === "VIEWER") throw new ForbiddenError("viewers cannot write to a ledger");
+          await tx.orm.public.Ledger.where({ id: ledgerId }).forNoKeyUpdate().first();
+        }
+      }
+      return fn(build(tx, { ledgerId, actor, clock, ids }));
+    });
+  }
+
+  return {
+    async run<T>(scope: LedgerScope, fn: (tx: LedgerTx) => Promise<T>, runOpts?: RunOptions): Promise<T> {
+      const readOnlySnapshot = runOpts?.isolation === "REPEATABLE_READ_READ_ONLY";
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await once(scope, fn, readOnlySnapshot);
+        } catch (error) {
+          if (isRetryable(error) && attempt < MAX_RETRIES) {
+            if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay * (attempt + 1)));
+            continue;
+          }
+          throw mapStoreError(error);
+        }
+      }
+    },
+  };
+}

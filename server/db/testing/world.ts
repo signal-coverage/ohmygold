@@ -17,11 +17,8 @@ export interface OperationOptions {
   effectiveDate?: string;
 }
 
-export const POSTING_SQL = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy")
-  VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'test')`;
-
-let seqCounter = 0;
-const nextSeq = () => ++seqCounter;
+export const POSTING_SQL = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
+  VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`;
 
 /**
  * Row builders for schema tests. Worlds use a ledger whose functional currency has 18 decimals, in UTC, so that
@@ -65,7 +62,15 @@ export function worldBuilders(db: MigratedDatabase) {
     return id;
   }
 
-  async function insertEntry(ledgerId: string, operationId: string, seq: number = nextSeq()): Promise<string> {
+  /** The write-side protocol: the ledger counter moves first and the entry takes the new value as its seq. */
+  async function bumpSeq(ledgerId: string): Promise<number> {
+    const rows = (await db.query(`UPDATE ledger SET "lastSeq" = "lastSeq" + 1 WHERE id = $1 RETURNING "lastSeq"::int AS seq`, [ledgerId])).rows;
+    return rows[0].seq as number;
+  }
+
+  /** Inserts an entry with the next seq, or with an explicit `seq` (which does not move the ledger counter). */
+  async function insertEntry(ledgerId: string, operationId: string, explicitSeq?: number): Promise<string> {
+    const seq = explicitSeq ?? (await bumpSeq(ledgerId));
     const id = newId();
     await db.query(
       `INSERT INTO journal_entry (id, "ledgerId", "operationId", "effectiveAt", kind, seq, "createdBy") VALUES ($1, $2, $3, '2026-03-01T12:00:00Z', 'POSTING', $4, 'test')`,
@@ -90,7 +95,11 @@ export function worldBuilders(db: MigratedDatabase) {
    * Creates an operation, a journal entry and `body`'s postings in ONE transaction, the only way postings can be
    * added (the entry is sealed when its transaction ends). Commits on success and rolls back if `body` throws.
    */
-  async function inNewEntry<T>(w: Pick<World, "ledgerId">, body: (client: pg.Client, entryId: string) => Promise<T>): Promise<T> {
+  async function inNewEntry<T>(
+    w: Pick<World, "ledgerId">,
+    body: (client: pg.Client, entryId: string) => Promise<T>,
+    entry: { kind?: "POSTING" | "REVERSAL"; reversesEntryId?: string | null } = {},
+  ): Promise<T> {
     return db.withClient(async (c) => {
       await c.query("BEGIN");
       try {
@@ -101,9 +110,10 @@ export function worldBuilders(db: MigratedDatabase) {
           [operationId, w.ledgerId, `key-${operationId}`],
         );
         const entryId = newId();
+        const seq = (await c.query(`UPDATE ledger SET "lastSeq" = "lastSeq" + 1 WHERE id = $1 RETURNING "lastSeq"::int AS seq`, [w.ledgerId])).rows[0].seq as number;
         await c.query(
-          `INSERT INTO journal_entry (id, "ledgerId", "operationId", "effectiveAt", kind, seq, "createdBy") VALUES ($1, $2, $3, '2026-03-01T12:00:00Z', 'POSTING', $4, 'test')`,
-          [entryId, w.ledgerId, operationId, nextSeq()],
+          `INSERT INTO journal_entry (id, "ledgerId", "operationId", "effectiveAt", kind, seq, "reversesEntryId", "createdBy") VALUES ($1, $2, $3, '2026-03-01T12:00:00Z', $5, $4, $6, 'test')`,
+          [entryId, w.ledgerId, operationId, seq, entry.kind ?? "POSTING", entry.reversesEntryId ?? null],
         );
         const result = await body(c, entryId);
         await c.query("COMMIT");
@@ -116,13 +126,17 @@ export function worldBuilders(db: MigratedDatabase) {
   }
 
   /** A committed, balanced entry: +amount on account A and -amount on account B (rate 1). */
-  async function insertPostedEntry(w: World, amount = "1"): Promise<{ entryId: string; postingIds: [string, string] }> {
+  async function insertPostedEntry(
+    w: World,
+    amount = "1",
+    entry: { kind?: "POSTING" | "REVERSAL"; reversesEntryId?: string | null } = {},
+  ): Promise<{ entryId: string; postingIds: [string, string] }> {
     const postingIds: [string, string] = [newId(), newId()];
     const entryId = await inNewEntry(w, async (c, id) => {
       await c.query(POSTING_SQL, [postingIds[0], w.ledgerId, id, w.accountA, w.currencyId, amount]);
       await c.query(POSTING_SQL, [postingIds[1], w.ledgerId, id, w.accountB, w.currencyId, `-${amount}`]);
       return id;
-    });
+    }, entry);
     return { entryId, postingIds };
   }
 
@@ -136,5 +150,5 @@ export function worldBuilders(db: MigratedDatabase) {
     return id;
   }
 
-  return { newWorld, insertOperation, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot };
+  return { newWorld, insertOperation, bumpSeq, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot };
 }

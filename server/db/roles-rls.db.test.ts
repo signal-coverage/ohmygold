@@ -220,14 +220,15 @@ describe("the application role can run the real write path", () => {
        VALUES ($1::uuid, $2, 'EXPENSE', '2026-03-01T12:00:00Z', '2026-03-01', 'as app', '{}'::jsonb, 1, $1::text, 'app')`,
       [operationId, tenantA.ledgerId],
     );
+    const seq = (await c.query(`UPDATE ledger SET "lastSeq" = "lastSeq" + 1 WHERE id = $1 RETURNING "lastSeq"::int AS seq`, [tenantA.ledgerId])).rows[0].seq as number;
     await c.query(
       `INSERT INTO journal_entry (id, "ledgerId", "operationId", "effectiveAt", kind, seq, "createdBy") VALUES ($1, $2, $3, '2026-03-01T12:00:00Z', 'POSTING', $4, 'app')`,
-      [entryId, tenantA.ledgerId, operationId, 424242 + Math.floor(Math.random() * 1_000_000)],
+      [entryId, tenantA.ledgerId, operationId, seq],
     );
     for (const [index, amount] of amounts.entries()) {
       await c.query(
-        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy")
-         VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'app')`,
+        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
+         VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'app', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
         [newId(), tenantA.ledgerId, entryId, index % 2 === 0 ? tenantA.accountA : tenantA.accountB, tenantA.currencyId, amount],
       );
     }

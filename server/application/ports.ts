@@ -1,0 +1,264 @@
+import type { Account, AccountKind, Currency, Decimal, ExchangeRate, Lot, LotTake, PostedEntry } from "@/server/domain";
+
+// The write side's boundary with persistence. Use cases depend on these types only; `server/infrastructure`
+// implements them with Prisma and `testing/memory-store.ts` with plain arrays. Both must pass `runStoreContract`.
+
+export type Role = "OWNER" | "EDITOR" | "VIEWER";
+export type LedgerStatus = "ACTIVE" | "ARCHIVED";
+
+export interface Actor {
+  readonly userId: string;
+}
+export interface Clock {
+  /** Millisecond precision: that is what the database keeps. */
+  now(): Date;
+}
+export interface Ids {
+  newId(): string;
+}
+
+/**
+ * `read` sees a stable snapshot. `write` locks the ledger first (R16) and requires OWNER or EDITOR.
+ * `create` is only for a ledger that does not exist yet: nobody is a member, so there is nothing to check or lock.
+ */
+export type LedgerMode = "read" | "write" | "create";
+
+export interface LedgerScope {
+  ledgerId: string;
+  actor: Actor;
+  mode: LedgerMode;
+}
+
+export interface RunOptions {
+  /** Whole-ledger reads that must see one consistent state (the integrity check). */
+  isolation?: "REPEATABLE_READ_READ_ONLY";
+}
+
+export interface UnitOfWork {
+  /**
+   * Runs `fn` in one atomic unit: everything it writes is committed, or nothing is when `fn` or the commit throws.
+   * Throws `NotAMemberError` when the actor is not a member (read and write) and `ForbiddenError` for a VIEWER writing.
+   */
+  run<T>(scope: LedgerScope, fn: (tx: LedgerTx) => Promise<T>, opts?: RunOptions): Promise<T>;
+}
+
+export interface LedgerRecord {
+  id: string;
+  name: string;
+  functional: Currency;
+  timezone: string;
+  /** Local date `YYYY-MM-DD`; entries on or before it are closed (R12). */
+  lockedThrough?: string;
+  status: LedgerStatus;
+  lastSeq: number;
+  defaultRateSource: string;
+  rateMaxAgeDays: number;
+}
+
+export interface NewLedger {
+  id: string;
+  name: string;
+  /** Code of a system catalog currency. */
+  functionalCurrency: string;
+  timezone: string;
+}
+
+export interface LedgerPatch {
+  name?: string;
+  /** `null` clears the lock. */
+  lockedThrough?: string | null;
+  status?: LedgerStatus;
+  defaultRateSource?: string;
+  rateMaxAgeDays?: number;
+}
+
+export interface NewAccount {
+  id: string;
+  kind: AccountKind;
+  name: string;
+  subtype: string;
+  /** Currency code; required for ASSET and LIABILITY. */
+  currency?: string;
+  parentId?: string;
+  /** Set for system accounts only; unique per ledger. */
+  systemKey?: string;
+  /** Local date `YYYY-MM-DD`. */
+  openedAt: string;
+}
+
+export interface NewRate {
+  id: string;
+  base: string;
+  quote: string;
+  rate: Decimal;
+  effectiveAt: Date;
+  source: string;
+  sourceType: ExchangeRate["sourceType"];
+  supersedesId?: string;
+}
+
+export interface NewOperation {
+  id: string;
+  /** An `OperationType` or `REVERSAL`. */
+  type: string;
+  effectiveAt: Date;
+  /** Local date `YYYY-MM-DD` in the ledger timezone. */
+  effectiveDate: string;
+  description: string;
+  externalRef?: string;
+  evidenceRef?: string;
+  /** JSON-compatible; it is stored as JSON, so Dates and Decimals come back as text. */
+  payload: unknown;
+  ruleVersion: number;
+  idempotencyKey: string;
+  reversesOperationId?: string;
+  supersedesOperationId?: string;
+  originalRecordedAt?: Date;
+  originalCreatedBy?: string;
+}
+
+export interface OperationRecord extends NewOperation {
+  recordedAt: Date;
+  createdBy: string;
+}
+
+/**
+ * R11: what makes two operations look like the same thing entered twice. Reversal operations never match, and the
+ * description is compared ignoring case and surrounding whitespace.
+ */
+export interface DuplicateQuery {
+  accountId: string;
+  /** Local date `YYYY-MM-DD`. */
+  effectiveDate: string;
+  /** Signed native amount of the posting on `accountId`. */
+  amount: Decimal;
+  description: string;
+}
+
+/** The ledger-wide entry; `ledgerId` is implied by the scope. Postings keep their array order (`position`). */
+export type NewEntry = Omit<PostedEntry, "ledgerId">;
+
+export interface NewConsumption {
+  lotId: string;
+  postingId: string;
+  qty: Decimal;
+  costFunctional: Decimal;
+}
+
+export interface StoredConsumption extends LotTake {
+  postingId: string;
+}
+
+export interface AuditAppend {
+  actorId: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  /** JSON-compatible snapshots; undefined is stored as null. */
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface AuditRecord {
+  seq: number;
+  actorId: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  at: Date;
+  before: unknown;
+  after: unknown;
+  prevHash: string;
+  hash: string;
+}
+
+export interface NewAssertion {
+  id: string;
+  accountId: string;
+  asOf: Date;
+  nativeAmount: Decimal;
+  evidenceRef?: string;
+}
+
+export interface Assertion {
+  accountId: string;
+  asOf: Date;
+  nativeAmount: Decimal;
+  evidenceRef?: string;
+}
+
+export interface LedgerTx {
+  ledgers: {
+    /** The scope's ledger, or null when it does not exist. */
+    get(): Promise<LedgerRecord | null>;
+    create(ledger: NewLedger): Promise<void>;
+    /** Moves `lastSeq` by exactly one and returns the new value; an entry must be inserted with it (R16). */
+    bumpSeq(): Promise<number>;
+    update(patch: LedgerPatch): Promise<void>;
+  };
+  members: {
+    get(userId: string): Promise<{ role: Role } | null>;
+    add(userId: string, role: Role): Promise<void>;
+  };
+  currencies: {
+    /** System catalog plus the ledger's own currencies. */
+    all(): Promise<Currency[]>;
+    idOf(code: string): Promise<string>;
+  };
+  accounts: {
+    all(): Promise<Account[]>;
+    create(account: NewAccount): Promise<Account>;
+    update(id: string, patch: { status?: "OPEN" | "CLOSED"; name?: string }): Promise<void>;
+    /** `systemKey -> accountId`. */
+    systemKeys(): Promise<ReadonlyMap<string, string>>;
+  };
+  rates: {
+    /** Every rate of the pair, in either direction, effective at or before `at` (superseded ones included, R5). */
+    candidates(base: string, quote: string, at: Date): Promise<ExchangeRate[]>;
+    add(rate: NewRate): Promise<ExchangeRate>;
+  };
+  operations: {
+    byIdempotencyKey(key: string): Promise<OperationRecord | null>;
+    get(id: string): Promise<OperationRecord | null>;
+    insert(operation: NewOperation): Promise<void>;
+    reversalOf(operationId: string): Promise<OperationRecord | null>;
+    findDuplicates(query: DuplicateQuery): Promise<OperationRecord[]>;
+  };
+  entries: {
+    /** The operation must exist and `entry.seq` must equal `lastSeq`. Postings are stored in array order. */
+    insert(entry: NewEntry): Promise<void>;
+    forOperation(operationId: string): Promise<PostedEntry | null>;
+    /** In `seq` order. */
+    all(): Promise<PostedEntry[]>;
+  };
+  lots: {
+    all(): Promise<Lot[]>;
+    /** `sourcePostingId` replaces the lot's `posting#i` reference; the posting must already be stored. */
+    insert(lot: Lot, sourcePostingId: string): Promise<void>;
+    /** Updates `qtyRemaining`, `costRemainingFunctional` and `voided` only; every other field is immutable. */
+    apply(after: readonly Lot[]): Promise<void>;
+    addConsumption(consumption: NewConsumption): Promise<void>;
+    consumptionsFor(entryId: string): Promise<LotTake[]>;
+    allConsumptions(): Promise<StoredConsumption[]>;
+    /** Ids of the lots the entry created. */
+    createdBy(entryId: string): Promise<string[]>;
+    /**
+     * Latest `effectiveAt` of an entry that created or consumed a lot of this account and currency. Voided lots do not
+     * count. The draws of a reversed entry count at the date of the reversal, which is when the units came back.
+     * `ignoreReversalOf` (an entry id) leaves that entry's draws out altogether: a correction posts its replacement
+     * over the reversal it has just written, and that reversal must not make the replacement look out of order.
+     */
+    lastActivity(accountId: string, currency: string, opts?: { ignoreReversalOf?: string }): Promise<Date | null>;
+  };
+  audit: {
+    /** Chains the new row to the current head; `at` is the store's clock. */
+    append(append: AuditAppend): Promise<AuditRecord>;
+    head(): Promise<AuditRecord | null>;
+    all(): Promise<AuditRecord[]>;
+  };
+  assertions: {
+    /** One assertion per (account, asOf): a second call replaces the amount and evidence. */
+    upsert(assertion: NewAssertion): Promise<void>;
+    all(): Promise<Assertion[]>;
+  };
+}

@@ -1,0 +1,43 @@
+import { commandPayload, parsePostCommand } from "@/server/application/commands";
+import type { DuplicateWarning } from "@/server/application/context";
+import { LedgerNotFoundError } from "@/server/application/errors";
+import type { Actor } from "@/server/application/ports";
+import type { UseCaseDeps } from "@/server/application/use-cases/deps";
+import { findReplay, postInTx, resultOfReplay } from "@/server/application/use-cases/post-in-tx";
+
+export interface PostOperationResult {
+  operationId: string;
+  entryId: string;
+  seq: number;
+  /** True when the idempotency key had already produced this operation; nothing was written. */
+  replayed: boolean;
+  /** R11: possible duplicates. Never blocks the post. */
+  warnings: DuplicateWarning[];
+}
+
+/**
+ * Posts one operation (any of the six types) to a ledger, atomically. `command` is untrusted input.
+ * The unit of work enforces membership and role and holds the ledger lock for the whole run.
+ */
+export async function postOperation(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; command: unknown }): Promise<PostOperationResult> {
+  const command = parsePostCommand(input.command);
+  const payload = commandPayload(command);
+
+  return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
+    const prior = await findReplay(tx, command.idempotencyKey, payload);
+    if (prior) return { ...(await resultOfReplay(tx, prior)), replayed: true };
+
+    const ledger = await tx.ledgers.get();
+    if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
+
+    const posted = await postInTx(tx, deps, { ledger, command });
+    await tx.audit.append({
+      actorId: input.actor.userId,
+      action: "OPERATION_POSTED",
+      entityType: "operation",
+      entityId: posted.operationId,
+      after: { entryId: posted.entryId, seq: posted.seq, payload },
+    });
+    return { ...posted, replayed: false };
+  });
+}

@@ -12,6 +12,11 @@ async function insertCurrency(opts: { ledgerId?: string | null; code?: string; s
   return id;
 }
 
+/** The id of a seeded system currency. */
+async function systemCurrencyId(code: string): Promise<string> {
+  return (await db.query(`SELECT id FROM currency WHERE "ledgerId" IS NULL AND code = $1`, [code])).rows[0].id as string;
+}
+
 async function insertLedger(functionalCurrencyId: string): Promise<string> {
   const id = newId();
   await db.query(
@@ -36,8 +41,8 @@ async function insertAccount(
 
 describe("identity, catalog and chart of accounts", () => {
   it("accepts a coherent ledger with members, currencies, rates and accounts", async () => {
-    const usd = await insertCurrency({ code: "USD" });
-    const ars = await insertCurrency({ code: "ARS" });
+    const usd = await systemCurrencyId("USD");
+    const ars = await systemCurrencyId("ARS");
     const ledgerId = await insertLedger(usd);
     await db.query(`INSERT INTO ledger_member (id, "ledgerId", "userId", "displayCurrencyId", "createdBy") VALUES ($1, $2, 'user_1', $3, 'test')`, [newId(), ledgerId, ars]);
     const parent = await insertAccount(ledgerId, { kind: "ASSET", currencyId: usd });

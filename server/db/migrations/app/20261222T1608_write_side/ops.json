@@ -1,0 +1,984 @@
+[
+  {
+    "id": "column.public.account.systemKey",
+    "label": "Add column \"systemKey\" to \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "systemKey",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"systemKey\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "account",
+          "systemKey"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"systemKey\" on \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"systemKey\"",
+        "sql": "ALTER TABLE \"public\".\"account\" ADD COLUMN \"systemKey\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"systemKey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "account",
+          "systemKey"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"systemKey\" on \"account\""
+        }
+      },
+      {
+        "description": "verify column \"systemKey\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "account",
+          "systemKey",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ledger.defaultRateSource",
+    "label": "Add column \"defaultRateSource\" to \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "defaultRateSource",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"defaultRateSource\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "defaultRateSource"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"defaultRateSource\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"defaultRateSource\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" ADD COLUMN \"defaultRateSource\" text DEFAULT 'MANUAL' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"defaultRateSource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "defaultRateSource"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"defaultRateSource\" on \"ledger\""
+        }
+      },
+      {
+        "description": "verify column \"defaultRateSource\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "defaultRateSource",
+          "text"
+        ]
+      },
+      {
+        "description": "verify column \"defaultRateSource\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "defaultRateSource",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ledger.rateMaxAgeDays",
+    "label": "Add column \"rateMaxAgeDays\" to \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "rateMaxAgeDays",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"rateMaxAgeDays\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "rateMaxAgeDays"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"rateMaxAgeDays\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"rateMaxAgeDays\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" ADD COLUMN \"rateMaxAgeDays\" int4 DEFAULT 7 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"rateMaxAgeDays\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "rateMaxAgeDays"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"rateMaxAgeDays\" on \"ledger\""
+        }
+      },
+      {
+        "description": "verify column \"rateMaxAgeDays\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "rateMaxAgeDays",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"rateMaxAgeDays\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "rateMaxAgeDays",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.posting.position",
+    "label": "Add column position to posting",
+    "summary": "Adds column position to table posting",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "position",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"position\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "position"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"position\" on \"posting\""
+        }
+      },
+      {
+        "description": "ensure table \"posting\" is empty before adding NOT NULL column without default",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"posting\" LIMIT 1) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "posting",
+            "column": "position",
+            "reason": "newField"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"position\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" ADD COLUMN \"position\" int4 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"position\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "position"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"position\" on \"posting\""
+        }
+      },
+      {
+        "description": "verify column \"position\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "position",
+          "NO"
+        ]
+      },
+      {
+        "description": "verify column \"position\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "position",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.account.account_system_key_matches_flag_4cd80fd8",
+    "label": "Add check constraint \"account_system_key_matches_flag_4cd80fd8\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "account_system_key_matches_flag_4cd80fd8",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"account_system_key_matches_flag_4cd80fd8\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "account_system_key_matches_flag_4cd80fd8",
+          "public",
+          "\"public\".\"account\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"account_system_key_matches_flag_4cd80fd8\" on \"account\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"account_system_key_matches_flag_4cd80fd8\"",
+        "sql": "ALTER TABLE \"public\".\"account\" ADD CONSTRAINT \"account_system_key_matches_flag_4cd80fd8\" CHECK (\"isSystem\" = (\"systemKey\" IS NOT NULL))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"account_system_key_matches_flag_4cd80fd8\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "account_system_key_matches_flag_4cd80fd8",
+          "public",
+          "\"public\".\"account\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.journal_entry.journal_entry_reversal_shape_8d3f30cd",
+    "label": "Add check constraint \"journal_entry_reversal_shape_8d3f30cd\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "journal_entry_reversal_shape_8d3f30cd",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"journal_entry_reversal_shape_8d3f30cd\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "journal_entry_reversal_shape_8d3f30cd",
+          "public",
+          "\"public\".\"journal_entry\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"journal_entry_reversal_shape_8d3f30cd\" on \"journal_entry\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"journal_entry_reversal_shape_8d3f30cd\"",
+        "sql": "ALTER TABLE \"public\".\"journal_entry\" ADD CONSTRAINT \"journal_entry_reversal_shape_8d3f30cd\" CHECK ((\"kind\" = 'REVERSAL') = (\"reversesEntryId\" IS NOT NULL))"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"journal_entry_reversal_shape_8d3f30cd\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "journal_entry_reversal_shape_8d3f30cd",
+          "public",
+          "\"public\".\"journal_entry\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.ledger.ledger_default_rate_source_present_c10ce0d7",
+    "label": "Add check constraint \"ledger_default_rate_source_present_c10ce0d7\" on \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "ledger_default_rate_source_present_c10ce0d7",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ledger_default_rate_source_present_c10ce0d7\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_default_rate_source_present_c10ce0d7",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ledger_default_rate_source_present_c10ce0d7\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"ledger_default_rate_source_present_c10ce0d7\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" ADD CONSTRAINT \"ledger_default_rate_source_present_c10ce0d7\" CHECK (btrim(\"defaultRateSource\") <> '')"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"ledger_default_rate_source_present_c10ce0d7\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "ledger_default_rate_source_present_c10ce0d7",
+          "public",
+          "\"public\".\"ledger\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.ledger.ledger_rate_max_age_positive_1bf3bed8",
+    "label": "Add check constraint \"ledger_rate_max_age_positive_1bf3bed8\" on \"ledger\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "ledger_rate_max_age_positive_1bf3bed8",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ledger_rate_max_age_positive_1bf3bed8\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_rate_max_age_positive_1bf3bed8",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ledger_rate_max_age_positive_1bf3bed8\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"ledger_rate_max_age_positive_1bf3bed8\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" ADD CONSTRAINT \"ledger_rate_max_age_positive_1bf3bed8\" CHECK (\"rateMaxAgeDays\" > 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"ledger_rate_max_age_positive_1bf3bed8\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "ledger_rate_max_age_positive_1bf3bed8",
+          "public",
+          "\"public\".\"ledger\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.operation.operation_not_self_referencing_84ecd6b5",
+    "label": "Add check constraint \"operation_not_self_referencing_84ecd6b5\" on \"operation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "operation_not_self_referencing_84ecd6b5",
+        "table": "operation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"operation_not_self_referencing_84ecd6b5\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "operation_not_self_referencing_84ecd6b5",
+          "public",
+          "\"public\".\"operation\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"operation_not_self_referencing_84ecd6b5\" on \"operation\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"operation_not_self_referencing_84ecd6b5\"",
+        "sql": "ALTER TABLE \"public\".\"operation\" ADD CONSTRAINT \"operation_not_self_referencing_84ecd6b5\" CHECK (\"reversesOperationId\" IS DISTINCT FROM \"id\" AND \"supersedesOperationId\" IS DISTINCT FROM \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"operation_not_self_referencing_84ecd6b5\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "operation_not_self_referencing_84ecd6b5",
+          "public",
+          "\"public\".\"operation\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.posting.posting_amount_non_zero_58721313",
+    "label": "Add check constraint \"posting_amount_non_zero_58721313\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "posting_amount_non_zero_58721313",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"posting_amount_non_zero_58721313\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_amount_non_zero_58721313",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"posting_amount_non_zero_58721313\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"posting_amount_non_zero_58721313\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" ADD CONSTRAINT \"posting_amount_non_zero_58721313\" CHECK (\"amount\" <> 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"posting_amount_non_zero_58721313\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "posting_amount_non_zero_58721313",
+          "public",
+          "\"public\".\"posting\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.posting.posting_position_non_negative_f43e8efc",
+    "label": "Add check constraint \"posting_position_non_negative_f43e8efc\" on \"posting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "posting_position_non_negative_f43e8efc",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"posting_position_non_negative_f43e8efc\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_position_non_negative_f43e8efc",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"posting_position_non_negative_f43e8efc\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"posting_position_non_negative_f43e8efc\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" ADD CONSTRAINT \"posting_position_non_negative_f43e8efc\" CHECK (\"position\" >= 0)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"posting_position_non_negative_f43e8efc\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "posting_position_non_negative_f43e8efc",
+          "public",
+          "\"public\".\"posting\"",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.posting.posting_entryId_position_key",
+    "label": "Add unique constraint on \"posting\" (entryId, position)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "posting_entryId_position_key",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"posting_entryId_position_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_entryId_position_key",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"posting_entryId_position_key\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"posting_entryId_position_key\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" ADD CONSTRAINT \"posting_entryId_position_key\" UNIQUE (\"entryId\", \"position\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"posting_entryId_position_key\" exists on (entryId, position)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "posting_entryId_position_key",
+          "public",
+          "\"public\".\"posting\"",
+          "u",
+          "[\"entryId\",\"position\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.account.account_system_key_key_9b3ffa36",
+    "label": "Create index \"account_system_key_key_9b3ffa36\" on \"account\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "account_system_key_key_9b3ffa36",
+        "table": "account"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"account_system_key_key_9b3ffa36\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"account_system_key_key_9b3ffa36\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"account_system_key_key_9b3ffa36\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"account_system_key_key_9b3ffa36\"",
+        "sql": "CREATE UNIQUE INDEX \"account_system_key_key_9b3ffa36\" ON \"public\".\"account\" (\"ledgerId\", \"systemKey\") WHERE (\"systemKey\" IS NOT NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"account_system_key_key_9b3ffa36\" exists on \"account\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"account_system_key_key_9b3ffa36\"",
+          "i",
+          "I",
+          "\"public\".\"account\"",
+          "btree",
+          "[\"ledgerId\",\"systemKey\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.journal_entry.journal_entry_reverses_key_b0a87a85",
+    "label": "Create index \"journal_entry_reverses_key_b0a87a85\" on \"journal_entry\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "journal_entry_reverses_key_b0a87a85",
+        "table": "journal_entry"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"journal_entry_reverses_key_b0a87a85\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry_reverses_key_b0a87a85\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"journal_entry_reverses_key_b0a87a85\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"journal_entry_reverses_key_b0a87a85\"",
+        "sql": "CREATE UNIQUE INDEX \"journal_entry_reverses_key_b0a87a85\" ON \"public\".\"journal_entry\" (\"reversesEntryId\") WHERE (\"reversesEntryId\" IS NOT NULL)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"journal_entry_reverses_key_b0a87a85\" exists on \"journal_entry\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NOT NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"journal_entry_reverses_key_b0a87a85\"",
+          "i",
+          "I",
+          "\"public\".\"journal_entry\"",
+          "btree",
+          "[\"reversesEntryId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.seed-system-currencies",
+    "label": "Data transform: seed-system-currencies",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Run seed-system-currencies",
+        "sql": "INSERT INTO \"public\".\"currency\" (\"id\", \"code\", \"name\", \"kind\", \"scale\", \"createdBy\") VALUES ($1::uuid, $2, $3, $4, $5, $6), ($7::uuid, $8, $9, $10, $11, $12), ($13::uuid, $14, $15, $16, $17, $18), ($19::uuid, $20, $21, $22, $23, $24), ($25::uuid, $26, $27, $28, $29, $30), ($31::uuid, $32, $33, $34, $35, $36), ($37::uuid, $38, $39, $40, $41, $42), ($43::uuid, $44, $45, $46, $47, $48)",
+        "params": [
+          "541fc762-355c-4101-8d2b-4700e930ee2f",
+          "ARS",
+          "Argentine Peso",
+          "FIAT",
+          2,
+          "system",
+          "ec2d4c26-3134-42ba-9ef2-12fb6e892a99",
+          "USD",
+          "US Dollar",
+          "FIAT",
+          2,
+          "system",
+          "b9942892-8bb9-4870-a696-59f0a049fcc6",
+          "EUR",
+          "Euro",
+          "FIAT",
+          2,
+          "system",
+          "3d82090e-9cdb-4c82-be0c-5cbefee00657",
+          "BRL",
+          "Brazilian Real",
+          "FIAT",
+          2,
+          "system",
+          "ad9cbadb-7bde-423d-8db0-0b7c812fde23",
+          "USDC",
+          "USD Coin",
+          "CRYPTO",
+          6,
+          "system",
+          "9f97d580-f22a-45e8-a34e-9982e2840a2f",
+          "USDT",
+          "Tether",
+          "CRYPTO",
+          6,
+          "system",
+          "80e68b5e-80bd-4d80-873b-600d7bd7caf6",
+          "BTC",
+          "Bitcoin",
+          "CRYPTO",
+          8,
+          "system",
+          "e9c6e1ef-0e7f-493e-bfac-96fbb4a0d360",
+          "ETH",
+          "Ether",
+          "CRYPTO",
+          18,
+          "system"
+        ]
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "grant.ledger.rate_settings",
+    "label": "Let the application role change the rate settings",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "grant",
+        "sql": "GRANT UPDATE (\"defaultRateSource\", \"rateMaxAgeDays\") ON public.ledger TO ohmygold_app"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.journal_entry.journal_entry_seq",
+    "label": "Tie journal_entry.seq to the ledger counter",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "journal_entry"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the validator",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_validate_entry_seq() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nDECLARE\n  current_seq numeric;\nBEGIN\n  SELECT \"lastSeq\" INTO current_seq FROM public.ledger WHERE id = NEW.\"ledgerId\";\n  IF FOUND AND NEW.seq <> current_seq THEN\n    RAISE EXCEPTION 'journal_entry.seq must equal the ledger counter (%), got %', current_seq, NEW.seq USING ERRCODE = 'check_violation', TABLE = 'journal_entry';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS journal_entry_seq ON public.journal_entry"
+      },
+      {
+        "description": "create the trigger",
+        "sql": "CREATE TRIGGER journal_entry_seq BEFORE INSERT ON public.journal_entry FOR EACH ROW EXECUTE FUNCTION public.ledger_validate_entry_seq()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_guard_ledger.write_side",
+    "label": "Guard the ledger counter and timezone",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "replace the ledger guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_ledger() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF TG_OP = 'INSERT' AND NEW.\"lastSeq\" <> 0 THEN\n    RAISE EXCEPTION 'a new ledger starts with lastSeq 0' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.\"functionalCurrencyId\" IS DISTINCT FROM OLD.\"functionalCurrencyId\" THEN\n    RAISE EXCEPTION 'ledger functional currency is immutable' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'INSERT' OR NEW.timezone IS DISTINCT FROM OLD.timezone THEN\n    PERFORM now() AT TIME ZONE NEW.timezone; -- raises invalid_parameter_value for an unknown zone\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.timezone IS DISTINCT FROM OLD.timezone\n     AND EXISTS (SELECT 1 FROM public.operation o WHERE o.\"ledgerId\" = OLD.id) THEN\n    RAISE EXCEPTION 'ledger timezone cannot change once the ledger has operations' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.\"lastSeq\" NOT IN (OLD.\"lastSeq\", OLD.\"lastSeq\" + 1) THEN\n    RAISE EXCEPTION 'ledger.lastSeq moves forward by one at a time (% -> %)', OLD.\"lastSeq\", NEW.\"lastSeq\" USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.journal_entry.journal_entry_not_empty",
+    "label": "Reject entries without postings",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "journal_entry"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the check",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_check_entry_not_empty() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF (SELECT count(*) FROM public.posting p WHERE p.\"entryId\" = NEW.id) < 2 THEN\n    RAISE EXCEPTION 'a journal entry needs at least two postings' USING ERRCODE = 'check_violation', TABLE = 'journal_entry';\n  END IF;\n  RETURN NULL;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS journal_entry_not_empty ON public.journal_entry"
+      },
+      {
+        "description": "create the trigger",
+        "sql": "CREATE CONSTRAINT TRIGGER journal_entry_not_empty AFTER INSERT ON public.journal_entry DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ledger_check_entry_not_empty()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.account.account_parent",
+    "label": "Reject account parent cycles",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "account"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_account_parent() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF NEW.\"parentId\" IS NULL THEN\n    RETURN NEW;\n  END IF;\n  IF EXISTS (\n    WITH RECURSIVE ancestors(id, \"parentId\") AS (\n      SELECT a.id, a.\"parentId\" FROM public.account a WHERE a.id = NEW.\"parentId\" AND a.\"ledgerId\" = NEW.\"ledgerId\"\n      UNION\n      SELECT p.id, p.\"parentId\" FROM public.account p JOIN ancestors s ON p.id = s.\"parentId\" AND p.\"ledgerId\" = NEW.\"ledgerId\"\n    )\n    SELECT 1 FROM ancestors WHERE id = NEW.id\n  ) THEN\n    RAISE EXCEPTION 'account parent cycle' USING ERRCODE = 'check_violation', TABLE = 'account';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS account_parent ON public.account"
+      },
+      {
+        "description": "create the trigger",
+        "sql": "CREATE TRIGGER account_parent BEFORE INSERT OR UPDATE OF \"parentId\" ON public.account FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_account_parent()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.currency.currency_code_scope",
+    "label": "Keep ledger currency codes off the system catalog",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "currency"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create the guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_currency_code() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF NEW.\"ledgerId\" IS NOT NULL AND EXISTS (SELECT 1 FROM public.currency c WHERE c.\"ledgerId\" IS NULL AND c.code = NEW.code) THEN\n    RAISE EXCEPTION 'currency code % belongs to the system catalog', NEW.code USING ERRCODE = 'unique_violation', TABLE = 'currency';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      },
+      {
+        "description": "drop any previous trigger",
+        "sql": "DROP TRIGGER IF EXISTS currency_code_scope ON public.currency"
+      },
+      {
+        "description": "create the trigger",
+        "sql": "CREATE TRIGGER currency_code_scope BEFORE INSERT ON public.currency FOR EACH ROW EXECUTE FUNCTION public.ledger_guard_currency_code()"
+      }
+    ],
+    "postcheck": []
+  }
+]

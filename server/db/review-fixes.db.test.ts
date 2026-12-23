@@ -30,10 +30,11 @@ async function writeOperationAndEntry(c: pg.Client, ledgerId: string, extraEntry
      VALUES ($1::uuid, $2, 'EXPENSE', '2026-03-01T12:00:00Z', '2026-03-01', 'as app', '{}'::jsonb, 1, $1::text, 'app')`,
     [operationId, ledgerId],
   );
+  const seq = (await c.query(`UPDATE ledger SET "lastSeq" = "lastSeq" + 1 WHERE id = $1 RETURNING "lastSeq"::int AS seq`, [ledgerId])).rows[0].seq as number;
   await c.query(
     `INSERT INTO journal_entry (id, "ledgerId", "operationId", "effectiveAt", kind, seq, "createdBy"${extraEntryColumns})
      VALUES ($1, $2, $3, '2026-03-01T12:00:00Z', 'POSTING', $4, 'app'${extraEntryValues})`,
-    [entryId, ledgerId, operationId, 900000 + Math.floor(Math.random() * 1_000_000)],
+    [entryId, ledgerId, operationId, seq],
   );
   return entryId;
 }

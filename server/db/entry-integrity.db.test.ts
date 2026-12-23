@@ -58,8 +58,8 @@ interface PostingValues {
 
 const insertPosting = (c: pg.Client, ledgerId: string, entryId: string, v: PostingValues) =>
   c.query(
-    `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'test', '2026-03-01T12:00:00Z', 'USER_OVERRIDE', 'test')`,
+    `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'test', '2026-03-01T12:00:00Z', 'USER_OVERRIDE', 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
     [newId(), ledgerId, entryId, v.accountId, v.currencyId, v.amount, v.functionalAmount, v.rate],
   );
 

@@ -62,6 +62,7 @@ function cleanSnapshot(): IntegritySnapshot {
     assertions: [{ accountId: "bank-usdc", asOf: at("2026-03-10T12:30:00Z"), nativeAmount: d("1000") }],
     audit: auditRows(),
     lots: reversal.lotsAfter,
+    consumptions: conv.consumptions.map((c) => ({ lotId: c.lotId, entryId: "E2", qty: c.qty, costFunctional: c.costFunctional })),
   };
 }
 
@@ -92,6 +93,10 @@ function transferSnapshot(moveQty = "400"): IntegritySnapshot {
     ],
     assertions: [],
     lots: spent.lotsAfter,
+    consumptions: [
+      ...moved.consumptions.map((c) => ({ lotId: c.lotId, entryId: "E2", qty: c.qty, costFunctional: c.costFunctional })),
+      ...spent.consumptions.map((c) => ({ lotId: c.lotId, entryId: "E3", qty: c.qty, costFunctional: c.costFunctional })),
+    ],
   };
 }
 
@@ -228,5 +233,49 @@ describe("checkIntegrity", () => {
     const tampered = withPosting(base, "E2", 1, { functionalAmount: source.functionalAmount.plus("1") });
     const found = checkIntegrity(tampered).filter((f) => f.code === "CURRENCY_INVARIANT");
     expect(found.map((f) => f.accountId)).toEqual(["bank-usdc"]);
+  });
+
+  describe("lot consumptions", () => {
+    const consumed = (s: IntegritySnapshot) => checkIntegrity(s).filter((f) => f.code === "LOT_CONSUMPTION_MISMATCH");
+
+    it("finds nothing wrong when every lot's drawdown equals what was consumed from it", () => {
+      expect((transferSnapshot().consumptions ?? []).length).toBeGreaterThan(0);
+      expect(consumed(transferSnapshot())).toEqual([]);
+    });
+
+    it("ignores consumptions of a reversed entry, whose lots were restored in place", () => {
+      const s = cleanSnapshot();
+      expect((s.consumptions ?? []).length).toBeGreaterThan(0);
+      expect(checkIntegrity(s)).toEqual([]);
+    });
+
+    it("flags a lot drawn down without any consumption recorded", () => {
+      const base = transferSnapshot();
+      const lots = (base.lots ?? []).map((l) => (l.accountId === "wallet-usdc-2" && !l.voided ? { ...l, qtyRemaining: l.qtyRemaining.minus(1) } : l));
+      expect(consumed({ ...base, lots }).map((f) => f.message)).toHaveLength(1);
+    });
+
+    it("flags a recorded consumption the lot never reflected", () => {
+      const base = transferSnapshot();
+      const [first, ...rest] = base.consumptions ?? [];
+      const bigger = { ...first, qty: first.qty.plus(1) };
+      expect(consumed({ ...base, consumptions: [bigger, ...rest] })).toHaveLength(1);
+    });
+
+    it("flags a consumption that points at a lot that does not exist", () => {
+      const base = transferSnapshot();
+      const ghost = { lotId: "ghost", entryId: "E3", qty: d("1"), costFunctional: d("1200") };
+      expect(consumed({ ...base, consumptions: [...(base.consumptions ?? []), ghost] })).toHaveLength(1);
+    });
+
+    it("skips voided lots", () => {
+      const base = transferSnapshot();
+      const lots = (base.lots ?? []).map((l) => (l.accountId === "wallet-usdc-2" ? { ...l, voided: true } : l));
+      expect(consumed({ ...base, lots })).toEqual([]);
+    });
+
+    it("does not check consumptions when the snapshot carries none", () => {
+      expect(consumed({ ...transferSnapshot(), consumptions: undefined })).toEqual([]);
+    });
   });
 });
