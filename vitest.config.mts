@@ -11,7 +11,7 @@ export default defineConfig({
   root,
   test: {
     environment: "node",
-    include: ["server/**/*.test.ts"],
+    include: ["{server,lib,components,app}/**/*.test.ts"],
     exclude: ["**/node_modules/**", "**/*.db.test.ts"],
   },
   resolve: {
