@@ -344,16 +344,19 @@ function createTx(holder: { data: LedgerData | undefined }, env: { ledgerId: str
           .lots.filter((l) => ids.has(l.sourcePostingRef))
           .map((l) => l.id);
       },
-      async lastActivity(accountId, currency) {
+      async lastActivity(accountId, currency, opts) {
         const { lots, entries, consumptions } = data();
         // A voided lot and the draws of an entry that was reversed no longer affect FIFO, so they are not activity.
+        // The reversal that gave those units back is: until its date they were gone.
         const effectiveAtOfPosting = new Map(entries.flatMap((e) => e.postings.map((p) => [p.id, e.effectiveAt] as const)));
         const entryOfPosting = new Map(entries.flatMap((e) => e.postings.map((p) => [p.id, e.id] as const)));
-        const reversed = new Set(entries.filter((e) => e.kind === "REVERSAL").map((e) => e.reversesEntryId));
+        const reversedAt = new Map(entries.filter((e) => e.kind === "REVERSAL").map((e) => [e.reversesEntryId, e.effectiveAt] as const));
         const mine = new Set(lots.filter((l) => l.accountId === accountId && l.currency === currency && !l.voided).map((l) => l.id));
         const times = [
           ...lots.filter((l) => mine.has(l.id)).map((l) => effectiveAtOfPosting.get(l.sourcePostingRef)),
-          ...consumptions.filter((c) => mine.has(c.lotId) && !reversed.has(entryOfPosting.get(c.postingId))).map((c) => effectiveAtOfPosting.get(c.postingId)),
+          ...consumptions
+            .filter((c) => mine.has(c.lotId) && entryOfPosting.get(c.postingId) !== opts?.ignoreReversalOf)
+            .map((c) => reversedAt.get(entryOfPosting.get(c.postingId)) ?? effectiveAtOfPosting.get(c.postingId)),
         ].filter((t): t is Date => t !== undefined);
         return times.length === 0 ? null : new Date(Math.max(...times.map((t) => t.getTime())));
       },

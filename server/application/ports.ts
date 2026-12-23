@@ -242,8 +242,13 @@ export interface LedgerTx {
     allConsumptions(): Promise<StoredConsumption[]>;
     /** Ids of the lots the entry created. */
     createdBy(entryId: string): Promise<string[]>;
-    /** Latest `effectiveAt` of an entry that created or consumed a lot of this account and currency. */
-    lastActivity(accountId: string, currency: string): Promise<Date | null>;
+    /**
+     * Latest `effectiveAt` of an entry that created or consumed a lot of this account and currency. Voided lots do not
+     * count. The draws of a reversed entry count at the date of the reversal, which is when the units came back.
+     * `ignoreReversalOf` (an entry id) leaves that entry's draws out altogether: a correction posts its replacement
+     * over the reversal it has just written, and that reversal must not make the replacement look out of order.
+     */
+    lastActivity(accountId: string, currency: string, opts?: { ignoreReversalOf?: string }): Promise<Date | null>;
   };
   audit: {
     /** Chains the new row to the current head; `at` is the store's clock. */

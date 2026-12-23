@@ -132,6 +132,24 @@ describe("reverseOperation", () => {
       await expect(reverse(spent.operationId)).resolves.toMatchObject({ replayed: false }); // today's date stays consistent
     });
 
+    it("refuses a draw dated before the reversal that restored its lot, and writes nothing", async () => {
+      const { post, commands, reverse, stats } = await setup();
+      await post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }));
+      const spent = await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));
+      await reverse(spent.operationId); // dated today, 2026-03-10: until then the lot was empty
+      const before = await stats();
+      await expect(post(commands.expenseUsdc("4", { effectiveAt: "2026-03-09T12:00:00.000Z" }))).rejects.toBeInstanceOf(OutOfOrderLotActivityError);
+      expect(await stats()).toEqual(before);
+    });
+
+    it("accepts a draw dated after the reversal that restored its lot", async () => {
+      const { post, commands, reverse } = await setup();
+      await post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }));
+      const spent = await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));
+      await reverse(spent.operationId);
+      await expect(post(commands.expenseUsdc("4", { effectiveAt: "2026-03-10T16:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
+    });
+
     it("lets a mistaken income that was reversed be entered again at the right, earlier date", async () => {
       const { post, commands, reverse } = await setup();
       const mistaken = await post(commands.income({ effectiveAt: "2026-03-10T10:00:00.000Z" }));

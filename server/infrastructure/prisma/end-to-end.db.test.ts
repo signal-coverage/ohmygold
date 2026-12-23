@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { toChainRows } from "@/server/application/audit";
+import { OutOfOrderLotActivityError } from "@/server/application/errors";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 import { runIntegrityCheck } from "@/server/application/use-cases/run-integrity-check";
@@ -83,6 +84,17 @@ describe("write side, end to end on the real database", () => {
     const mistaken = await post(commands.income("25", { effectiveAt: "2026-03-10T10:00:00.000Z" }));
     await reverseOperation(deps, { ledgerId, actor, operationId: mistaken.operationId, idempotencyKey: "undo-mistake", reason: "wrong date" });
     await expect(post(commands.income("25", { effectiveAt: "2026-03-09T10:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
+    expect((await runIntegrityCheck(deps, { ledgerId, actor })).findings).toEqual([]);
+  });
+
+  it("refuses a draw dated before the reversal that restored its lot", async () => {
+    const { deps } = realDeps(db);
+    const { ledgerId, actor, commands, post } = await bootstrapLedger(deps);
+    await post(commands.income("10", { effectiveAt: "2026-03-09T10:00:00.000Z" }));
+    const spent = await post(commands.expense("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));
+    await reverseOperation(deps, { ledgerId, actor, operationId: spent.operationId, idempotencyKey: "undo-expense", reason: "entered twice" }); // dated by the clock, 2026-03-10
+    await expect(post(commands.expense("4", { effectiveAt: "2026-03-09T12:00:00.000Z" }))).rejects.toBeInstanceOf(OutOfOrderLotActivityError);
+    await expect(post(commands.expense("4", { effectiveAt: "2026-03-10T16:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
     expect((await runIntegrityCheck(deps, { ledgerId, actor })).findings).toEqual([]);
   });
 

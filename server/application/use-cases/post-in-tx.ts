@@ -91,9 +91,11 @@ export async function postInTx(
   });
   const { effectiveDate } = postable(touched);
 
+  // A correction posts over the reversal it has just written: that reversal is not later activity for its replacement.
+  const superseded = input.supersedes ? await tx.entries.forOperation(input.supersedes.operationId) : null;
   const activity = new Map<string, Date>();
   for (const { accountId, currency } of touchedLotKeys(planned, ctx)) {
-    const latest = await tx.lots.lastActivity(accountId, currency);
+    const latest = await tx.lots.lastActivity(accountId, currency, superseded ? { ignoreReversalOf: superseded.id } : undefined);
     if (latest) activity.set(lotKey(accountId, currency), latest);
   }
   assertLotChronology(planned, ctx, activity);

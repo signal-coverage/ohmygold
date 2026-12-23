@@ -129,7 +129,8 @@ export function createLots(tx: DbTx, env: StoreEnv, currencies: CurrencyCatalog)
       return rows.map((r) => r.v);
     },
 
-    async lastActivity(accountId, currency) {
+    async lastActivity(accountId, currency, opts) {
+      const ignored = opts?.ignoreReversalOf ?? "";
       const currencyId = (await currencies.idsByCode()).get(currency);
       if (currencyId === undefined) return null;
       const rows = await tx.query(
@@ -142,13 +143,14 @@ export function createLots(tx: DbTx, env: StoreEnv, currencies: CurrencyCatalog)
             JOIN journal_entry e ON e.id = p."entryId" AND e."ledgerId" = p."ledgerId"
             WHERE l."ledgerId" = ${ledgerId} AND l."accountId" = ${accountId} AND l."currencyId" = ${currencyId} AND NOT l.voided
             UNION ALL
-            SELECT e."effectiveAt" AS at
+            SELECT coalesce(r."effectiveAt", e."effectiveAt") AS at
             FROM lot_consumption c
             JOIN lot l ON l.id = c."lotId" AND l."ledgerId" = c."ledgerId"
             JOIN posting p ON p.id = c."postingId" AND p."ledgerId" = c."ledgerId"
             JOIN journal_entry e ON e.id = p."entryId" AND e."ledgerId" = p."ledgerId"
+            LEFT JOIN journal_entry r ON r."ledgerId" = e."ledgerId" AND r."reversesEntryId" = e.id
             WHERE c."ledgerId" = ${ledgerId} AND l."accountId" = ${accountId} AND l."currencyId" = ${currencyId} AND NOT l.voided
-              AND NOT EXISTS (SELECT 1 FROM journal_entry r WHERE r."ledgerId" = e."ledgerId" AND r."reversesEntryId" = e.id)
+              AND e.id::text <> ${ignored}
           ) x`
           .returnsRow({ v: text })
           .build(),

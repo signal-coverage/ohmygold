@@ -78,6 +78,15 @@ describe("correctOperation", () => {
     expect(lots.map((l) => [l.qtyInitial.toFixed(), l.qtyRemaining.toFixed(), l.voided]).sort()).toEqual([["10", "0", true], ["20", "20", false]]);
   });
 
+  it("corrects an expense that drew from a lot, the replacement keeping the original's earlier date", async () => {
+    const { post, commands, correct, run } = await setup();
+    await post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }));
+    const spent = await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));
+    await expect(correct(spent.operationId, commands.expenseUsdc("6", { effectiveAt: "2026-03-09T11:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
+    const [lot] = await run("read", (tx) => tx.lots.all());
+    expect(lot?.qtyRemaining.toFixed()).toBe("4");
+  });
+
   describe("atomicity", () => {
     it("does not persist the reversal when the replacement is rejected for a missing rate", async () => {
       const { post, commands, correct, run, stats } = await setup();
