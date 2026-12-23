@@ -1,0 +1,277 @@
+import ExcelJS from "exceljs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { OWNER } from "@/server/application/testing/fixtures";
+import { setupPostingWorld } from "@/server/application/testing/posting-world";
+import { sampleWorkbook } from "@/server/application/testing/workbook";
+import { buildTemplate } from "@/server/application/use-cases/build-template";
+import { exportLedger } from "@/server/application/use-cases/export-ledger";
+import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
+import { WorkbookError, type WorkbookIssue } from "@/server/application/workbook/errors";
+import { SHEETS, type SheetName } from "@/server/application/workbook/schema";
+import { MAX_FILE_BYTES, MAX_INFLATED_BYTES, MAX_ROWS_PER_SHEET, MAX_SHEETS } from "@/server/infrastructure/excel/limits";
+import { readWorkbook } from "@/server/infrastructure/excel/reader";
+import { editZip, rawZip } from "@/server/infrastructure/excel/testing/zip";
+import { writeWorkbook } from "@/server/infrastructure/excel/writer";
+
+let sample: Uint8Array;
+beforeAll(async () => {
+  sample = await writeWorkbook(sampleWorkbook());
+});
+
+async function issuesOf(bytes: Uint8Array, filename = "ledger.xlsx"): Promise<readonly WorkbookIssue[]> {
+  try {
+    await readWorkbook(bytes, filename);
+  } catch (error) {
+    if (error instanceof WorkbookError) return error.issues;
+    throw error;
+  }
+  throw new Error("the file was accepted");
+}
+const wholeFile = (message: RegExp) => [{ sheet: "File", message: expect.stringMatching(message) }];
+
+/** The sample after a change made the way a person's spreadsheet program would save it. */
+async function resaved(change: (workbook: ExcelJS.Workbook) => void): Promise<Uint8Array> {
+  const workbook = new ExcelJS.Workbook();
+  // exceljs would expand every dropdown range into 20,000 cells: slow, and the reader ignores them anyway.
+  await workbook.xlsx.load(Buffer.from(sample) as never, { ignoreNodes: ["dataValidations"] } as never);
+  change(workbook);
+  return new Uint8Array(await workbook.xlsx.writeBuffer());
+}
+const withCell = (sheet: SheetName, row: number, column: string, value: ExcelJS.CellValue) =>
+  resaved((workbook) => (workbook.getWorksheet(sheet)!.getRow(row).getCell(SHEETS[sheet].columns.indexOf(column) + 1).value = value));
+
+/** Path of a sheet's XML inside the archives this suite produces, in `SHEETS` order. */
+const partOf = (sheet: SheetName) => `xl/worksheets/sheet${Object.keys(SHEETS).indexOf(sheet) + 1}.xml`;
+function editPart(part: string, edit: (xml: string) => string): Buffer {
+  return editZip(sample, (parts) => {
+    const before = parts.get(part)!;
+    const after = edit(before);
+    expect(after).not.toBe(before);
+    parts.set(part, after);
+  });
+}
+/** Replaces the whole `<c>` element at an address. */
+const rawCell = (sheet: SheetName, address: string, cell: string) => editPart(partOf(sheet), (xml) => xml.replace(new RegExp(`<c r="${address}"[^>]*>.*?</c>`), cell));
+
+describe("a good file", () => {
+  it("comes back exactly as it was written", async () => {
+    expect(await readWorkbook(sample, "Ledger.XLSX")).toEqual(sampleWorkbook());
+  });
+
+  it("round-trips an exported ledger", async () => {
+    const { world, ledgerId, post, commands } = await setupPostingWorld();
+    await post(commands.opening({ amount: { currency: "ARS", amount: "50000" } }));
+    await post(commands.conversion({ effectiveAt: "2026-03-10T11:00:00.000Z" }));
+    const expense = await post(commands.expenseUsdc("0.333333", { description: "=1+1" }));
+    await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: expense.operationId, idempotencyKey: "undo", reason: "-oops" });
+    const { data, filename } = await exportLedger(world.deps, { ledgerId, actor: OWNER });
+    expect(await readWorkbook(await writeWorkbook(data), filename)).toEqual(data);
+  });
+
+  it("survives being opened and saved by another program", async () => {
+    // The other program here is plain exceljs, which mangles control characters when it saves; everything else must hold.
+    const expected = sampleWorkbook();
+    const { operations, ...rest } = await readWorkbook(await resaved(() => {}), "x.xlsx");
+    expect(rest).toEqual({ ...expected, operations: undefined });
+    expect(operations.map((o) => ({ ...o, evidenceRef: undefined }))).toEqual(expected.operations.map((o) => ({ ...o, evidenceRef: undefined })));
+  });
+
+  it("reads formatted text and styled rows as their text", async () => {
+    const bytes = await resaved((workbook) => {
+      const sheet = workbook.getWorksheet("Rates")!;
+      sheet.getRow(2).getCell(4).value = { richText: [{ text: "3000000.", font: { bold: true } }, { text: "5" }] };
+      sheet.getRow(2).getCell(6).value = { text: "MANUAL", hyperlink: "https://example.com" };
+      sheet.getRow(3).font = { italic: true };
+    });
+    expect((await readWorkbook(bytes, "x.xlsx")).rates[0]).toMatchObject({ rate: "3000000.5", source: "MANUAL" });
+  });
+
+  it("accepts numeric cells that hold exactly the number they show", async () => {
+    const bytes = await resaved((workbook) => {
+      workbook.getWorksheet("Rates")!.getRow(2).getCell(4).value = 1200;
+      workbook.getWorksheet("Rates")!.getRow(3).getCell(4).value = 0.5;
+      workbook.getWorksheet("Journal")!.getRow(2).getCell(3).value = -3;
+    });
+    const data = await readWorkbook(bytes, "x.xlsx");
+    expect(data.rates.map((r) => r.rate)).toEqual(["1200", "0.5"]);
+    expect(data.journal[0]!.native).toBe("-3");
+  });
+
+  it("refuses the template until its examples are gone and its Meta is filled in", async () => {
+    const template = buildTemplate();
+    const issues = await issuesOf(await writeWorkbook(template, { template: true }));
+    expect(issues.filter((i) => /example row/.test(i.message))).toHaveLength(10);
+    expect(issues.map((i) => i.message)).toEqual(expect.arrayContaining(["FunctionalCurrency is required", "Timezone is required"]));
+
+    const real = <T extends { key?: string; accountKey?: string }>(rows: T[]) => rows.filter((r) => !(r.key ?? r.accountKey)!.startsWith("EXAMPLE"));
+    const filled = {
+      ...template,
+      meta: { ...template.meta, functionalCurrency: "ARS", timezone: "UTC" },
+      accounts: real(template.accounts),
+      categories: real(template.categories),
+      rates: real(template.rates),
+      operations: real(template.operations),
+      journal: real(template.journal),
+    };
+    expect(await readWorkbook(await writeWorkbook(filled, { template: true }), "x.xlsx")).toEqual(filled);
+  }, 30_000);
+});
+
+describe("numeric cells", () => {
+  it.each([0.1, 1e21, 12345678901234567890, 1200.55, -0.3, 1e-7])("rejects %d stored as a double, naming the cell", async (value) => {
+    expect(await issuesOf(await withCell("Rates", 2, "Rate", value))).toEqual([{ sheet: "Rates", row: 2, column: "Rate", message: expect.stringMatching(/number.*text/) }]);
+    expect(await issuesOf(await withCell("Journal", 3, "Functional", value))).toEqual([{ sheet: "Journal", row: 3, column: "Functional", message: expect.stringMatching(/number.*text/) }]);
+  });
+
+  it.each(["100.00000000000000001", "9007199254740993", "1234567890123456", "1E3", "0x10", "1200 "])("rejects %j in the file even when the double looks round", async (raw) => {
+    expect(await issuesOf(rawCell("Rates", "D2", `<c r="D2"><v>${raw}</v></c>`))).toMatchObject([{ sheet: "Rates", row: 2, column: "Rate" }]);
+  });
+
+  it("rejects dates, booleans and error values", async () => {
+    expect(await issuesOf(await withCell("Accounts", 3, "OpenedAt", new Date("2026-01-01T00:00:00.000Z")))).toMatchObject([{ sheet: "Accounts", row: 3, column: "OpenedAt", message: expect.stringMatching(/2026-03-31/) }]);
+    expect(await issuesOf(await withCell("Accounts", 3, "Name", true))).toMatchObject([{ sheet: "Accounts", row: 3, column: "Name", message: expect.stringMatching(/text/) }]);
+    expect(await issuesOf(await withCell("Accounts", 3, "Name", { error: "#N/A" }))).toMatchObject([{ sheet: "Accounts", row: 3, column: "Name", message: expect.stringMatching(/error/) }]);
+  });
+});
+
+describe("formulas", () => {
+  it("are rejected wherever they are, whatever value they last had", async () => {
+    expect(await issuesOf(await withCell("Rates", 2, "Rate", { formula: "600*2", result: 1200 }))).toEqual([{ sheet: "Rates", row: 2, column: "Rate", message: expect.stringMatching(/formula/) }]);
+    expect(await issuesOf(await withCell("Operations", 2, "Description", { formula: '"a"&"b"', result: "ab" }))).toMatchObject([{ sheet: "Operations", row: 2, column: "Description" }]);
+    expect(await issuesOf(await withCell("Instructions", 4, "Instructions", { formula: "NOW()", result: 1 }))).toMatchObject([{ sheet: "Instructions", row: 4, column: "A", message: expect.stringMatching(/formula/) }]);
+  });
+
+  it("are recognised when they are empty or shared", async () => {
+    for (const f of ["<f/>", '<f t="shared" si="0"/>', '<f t="array" ref="D2">1</f>']) {
+      expect(await issuesOf(rawCell("Rates", "D2", `<c r="D2">${f}<v>1200</v></c>`))).toMatchObject([{ sheet: "Rates", row: 2, column: "Rate", message: expect.stringMatching(/formula/) }]);
+    }
+  });
+});
+
+describe("files refused before any sheet is read", () => {
+  it.each([
+    ["an empty file", new Uint8Array(0), "ledger.xlsx", /empty/],
+    ["a renamed .csv", Buffer.from("Key,Name\nACC-1,Cash\n"), "ledger.xlsx", /not an Excel workbook/],
+    ["a renamed .xls or an encrypted workbook", Buffer.from("d0cf11e0a1b11ae1", "hex"), "ledger.xlsx", /\.xls.*password/],
+    ["a truncated workbook", Buffer.from("PK\x03\x04 cut", "latin1"), "ledger.xlsx", /damaged/],
+    ["a ZIP that is not a workbook", rawZip([{ name: "readme.txt", data: "hi" }]), "ledger.xlsx", /not an Excel workbook/],
+  ])("refuses %s", async (_, bytes, filename, message) => {
+    expect(await issuesOf(bytes, filename)).toEqual(wholeFile(message));
+  });
+
+  it.each(["ledger.xlsm", "ledger.xls", "ledger.csv", "ledger", "ledger.xlsx.exe", ""])("refuses the name %j even with good content", async (filename) => {
+    expect(await issuesOf(sample, filename)).toEqual(wholeFile(/\.xlsx/));
+  });
+
+  it("refuses more than 5 MiB without looking inside", async () => {
+    const big = Buffer.concat([Buffer.from("PK\x03\x04", "latin1"), Buffer.alloc(MAX_FILE_BYTES)]);
+    expect(await issuesOf(big)).toEqual(wholeFile(/5 MiB/));
+  });
+
+  it("refuses a zip bomb, honest or lying about its size", async () => {
+    const bomb = Buffer.alloc(MAX_INFLATED_BYTES + 1, "<c/>");
+    const parts = (declaredSize?: number) => {
+      const kept: { name: string; data: string }[] = [];
+      editZip(sample, (all) => kept.push(...[...all].filter(([name]) => name !== partOf("Rates")).map(([name, data]) => ({ name, data }))));
+      return rawZip([...kept, { name: partOf("Rates"), data: bomb, ...(declaredSize !== undefined && { declaredSize }) }]);
+    };
+    expect(parts().length).toBeLessThan(MAX_FILE_BYTES);
+    expect(await issuesOf(parts())).toEqual(wholeFile(/decompressed/));
+    expect(await issuesOf(parts(1000))).toEqual(wholeFile(/damaged/));
+  });
+
+  it("refuses macros hidden in an .xlsx", async () => {
+    const macro = editZip(sample, (parts) => parts.set("xl/vbaProject.bin", "x"));
+    expect(await issuesOf(macro)).toEqual(wholeFile(/macros/));
+    const typed = editPart("[Content_Types].xml", (xml) => xml.replace("spreadsheetml.sheet.main+xml", "spreadsheetml.sheet.main+xml application/vnd.ms-excel.sheet.macroEnabled.main+xml"));
+    expect(await issuesOf(typed)).toEqual(wholeFile(/macros/));
+  });
+
+  it("refuses links to other workbooks and data connections", async () => {
+    for (const name of ["xl/externalLinks/externalLink1.xml", "xl/connections.xml"]) {
+      expect(await issuesOf(editZip(sample, (parts) => parts.set(name, "<x/>")))).toEqual(wholeFile(/external/));
+    }
+  });
+
+  it("refuses too many sheets", async () => {
+    const bytes = await resaved((workbook) => {
+      while (workbook.worksheets.length <= MAX_SHEETS) workbook.addWorksheet(`Extra ${workbook.worksheets.length}`);
+    });
+    expect(await issuesOf(bytes)).toEqual(wholeFile(/11 sheets.*10/));
+  });
+
+  it("refuses a sheet with too many rows, naming it", async () => {
+    const rows = Array.from({ length: MAX_ROWS_PER_SHEET + 1 }, (_, i) => `<row r="${i + 2}"/>`).join("");
+    const bytes = editPart(partOf("Journal"), (xml) => xml.replace(/(<row r="1"[^]*?<\/row>)[^]*<\/sheetData>/, `$1${rows}</sheetData>`));
+    expect(await issuesOf(bytes)).toEqual([{ sheet: "Journal", message: expect.stringMatching(/20,?000 rows/) }]);
+  });
+
+  it("refuses more cells than a workbook of this format can have", async () => {
+    const cells = Array.from({ length: 100 }, (_, i) => `<c r="${"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[Math.floor(i / 26) - 1] ?? ""}${"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i % 26]}#"/>`).join("");
+    const rows = Array.from({ length: 5001 }, (_, i) => `<row r="${i + 2}">${cells.replaceAll("#", String(i + 2))}</row>`).join("");
+    const bytes = editPart(partOf("Journal"), (xml) => xml.replace("</sheetData>", "").replace(/(<row r="1"[^]*?<\/row>)[^]*?(?=<dataValidations)/, `$1${rows}</sheetData>`));
+    expect(await issuesOf(bytes)).toEqual(wholeFile(/too many cells/));
+  });
+});
+
+describe("the layout", () => {
+  it("reports unknown and missing sheets and columns", async () => {
+    const bytes = await resaved((workbook) => {
+      workbook.addWorksheet("Notes");
+      workbook.removeWorksheet(workbook.getWorksheet("Journal")!.id);
+      workbook.getWorksheet("Rates")!.getRow(1).getCell(4).value = "Price";
+    });
+    expect(await issuesOf(bytes)).toEqual([
+      { sheet: "Notes", message: expect.stringMatching(/unknown sheet/) },
+      { sheet: "Journal", message: expect.stringMatching(/missing/) },
+      { sheet: "Rates", row: 1, column: "Price", message: expect.stringMatching(/unknown column/) },
+      { sheet: "Rates", row: 1, column: "Rate", message: expect.stringMatching(/missing/) },
+    ]);
+  });
+
+  it("reports duplicate keys and another schema version", async () => {
+    expect(await issuesOf(await withCell("Accounts", 3, "Key", "ACC-1"))).toMatchObject([{ sheet: "Accounts", row: 3, column: "Key" }]);
+    expect(await issuesOf(await withCell("Meta", 2, "Value", "2"))).toMatchObject([{ sheet: "Meta", row: 2, column: "Value", message: expect.stringMatching(/version 2/) }]);
+    expect(await issuesOf(await withCell("Meta", 2, "Value", 2))).toMatchObject([{ sheet: "Meta", row: 2, message: expect.stringMatching(/version 2/) }]);
+  });
+});
+
+describe("hostile XML", () => {
+  it("ignores parts that would make a spreadsheet library expand huge ranges", async () => {
+    const hostile = editZip(sample, (parts) => {
+      parts.set(partOf("Rates"), parts.get(partOf("Rates"))!.replace("</sheetData>", '</sheetData><mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells>').replace(/sqref="[^"]*"/, 'sqref="A1:XFD1048576"').replace(/<cols>/, '<cols><col min="1" max="999999999" width="5"/>'));
+      parts.set("xl/workbook.xml", parts.get("xl/workbook.xml")!.replace("</sheets>", "</sheets><definedNames><definedName name=\"big\">Rates!$A$1:$XFD$1048576</definedName></definedNames>"));
+    });
+    expect(await readWorkbook(hostile, "x.xlsx")).toEqual(sampleWorkbook());
+  }, 10_000);
+
+  it.each([
+    ["a second sheetData", (xml: string) => xml.replace("</sheetData>", '</sheetData><mergeCells><mergeCell ref="A1:XFD1048576"/></mergeCells><sheetData></sheetData>')],
+    ["a document type", (xml: string) => xml.replace("<worksheet", '<!DOCTYPE x [<!ENTITY a "b">]><worksheet')],
+    ["CDATA, which the library would drop", (xml: string) => xml.replace("</sheetData>", '<row r="9"><c r="A9" t="inlineStr"><is><t><![CDATA[x]]></t></is></c></row></sheetData>')],
+    ["a repeated row", (xml: string) => xml.replace("</sheetData>", '<row r="3"/></sheetData>')],
+    ["a repeated cell", (xml: string) => xml.replace("</sheetData>", '<row r="9"><c r="A9"/><c r="A9"/></row></sheetData>')],
+    ["a cell of another row", (xml: string) => xml.replace("</sheetData>", '<row r="9"><c r="A2"/></row></sheetData>')],
+    ["a cell without an address", (xml: string) => xml.replace("</sheetData>", '<row r="9"><c/></row></sheetData>')],
+    ["a string that does not exist", (xml: string) => xml.replace("</sheetData>", '<row r="9"><c r="A9" t="s"><v>99999</v></c></row></sheetData>')],
+    ["unclosed XML", (xml: string) => xml.replace("</sheetData>", '<row r="9"></sheetData>')],
+  ])("refuses %s", async (_, edit) => {
+    expect(await issuesOf(editPart(partOf("Rates"), edit))).toEqual([{ sheet: expect.stringMatching(/File|Rates/), message: expect.stringMatching(/damaged/) }]);
+  });
+
+  it("is not slowed down by a tag made of millions of characters", async () => {
+    const bytes = editPart(partOf("Rates"), (xml) => xml.replace("</sheetData>", `<row ${"a".repeat(3_000_000)}/></sheetData>`));
+    expect(await issuesOf(bytes)).toMatchObject([{ message: expect.stringMatching(/damaged/) }]);
+  }, 5_000);
+
+  it("refuses rows and columns far outside the format, which cost time to walk", async () => {
+    const wide = editPart(partOf("Rates"), (xml) => xml.replace("</sheetData>", '<row r="9"><c r="XFD9" t="str"><v>x</v></c></row></sheetData>'));
+    expect(await issuesOf(wide)).toEqual([{ sheet: "Rates", row: 9, column: "XFD", message: expect.stringMatching(/100 columns/) }]);
+    const tall = editPart(partOf("Rates"), (xml) => xml.replace("</sheetData>", '<row r="9999999"/></sheetData>'));
+    expect(await issuesOf(tall)).toMatchObject([{ sheet: "Rates", message: expect.stringMatching(/damaged/) }]);
+  });
+
+  it("refuses text longer than a cell can hold", async () => {
+    expect(await issuesOf(await withCell("Accounts", 3, "Name", "x".repeat(32_768)))).toMatchObject([{ sheet: "Accounts", row: 3, column: "Name", message: expect.stringMatching(/32,?767/) }]);
+  });
+});

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { buildTemplate } from "@/server/application/use-cases/build-template";
 import { WorkbookError } from "@/server/application/workbook/errors";
 import { SHEETS, SHEET_NAMES, type SheetName } from "@/server/application/workbook/schema";
-import { sampleWorkbook } from "@/server/infrastructure/excel/testing/fixtures";
+import { sampleWorkbook } from "@/server/application/testing/workbook";
 import { MAX_ROWS_PER_SHEET } from "@/server/infrastructure/excel/limits";
 import { writeWorkbook } from "@/server/infrastructure/excel/writer";
 
