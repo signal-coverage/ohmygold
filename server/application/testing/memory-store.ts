@@ -4,6 +4,7 @@ import type {
   Assertion,
   AuditRecord,
   Clock,
+  ImportRecord,
   LedgerRecord,
   LedgerSummary,
   LedgerTx,
@@ -41,6 +42,7 @@ export interface LedgerData {
   consumptions: readonly StoredConsumption[];
   audit: readonly AuditRecord[];
   assertions: readonly Assertion[];
+  imports: readonly ImportRecord[];
 }
 
 export interface MemoryState {
@@ -87,7 +89,7 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
       }
       return found.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
-    async run(scope, fn) {
+    async run(scope, fn, runOpts) {
       const { ledgerId, actor, mode } = scope;
       const execute = async (writable: boolean) => {
         const committed = state.ledgers.get(ledgerId);
@@ -99,8 +101,10 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
         const holder: { data: LedgerData | undefined } = { data: committed };
         const idTaken = (table: "account" | "rate", id: string) =>
           [...state.ledgers.values()].some((l) => (table === "account" ? l.accounts : l.rates).some((row) => row.id === id));
-        const result = await fn(createTx(holder, { ledgerId, actorId: actor.userId, writable, clock, idTaken }));
-        if (writable && holder.data) state.ledgers.set(ledgerId, holder.data);
+        const memberImports = () =>
+          [...state.ledgers.values()].filter((l) => l.ledger.id !== ledgerId && l.members.some((m) => m.userId === actor.userId)).flatMap((l) => l.imports);
+        const result = await fn(createTx(holder, { ledgerId, actorId: actor.userId, writable, clock, idTaken, memberImports }));
+        if (writable && holder.data && !runOpts?.dryRun) state.ledgers.set(ledgerId, holder.data);
         return result;
       };
       return mode === "read" ? execute(false) : exclusive(ledgerId, () => execute(true));
@@ -111,9 +115,17 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
 
 function createTx(
   holder: { data: LedgerData | undefined },
-  env: { ledgerId: string; actorId: string; writable: boolean; clock: Clock; idTaken: (table: "account" | "rate", id: string) => boolean },
+  env: {
+    ledgerId: string;
+    actorId: string;
+    writable: boolean;
+    clock: Clock;
+    idTaken: (table: "account" | "rate", id: string) => boolean;
+    /** Imports into the actor's other ledgers. */
+    memberImports: () => readonly ImportRecord[];
+  },
 ): LedgerTx {
-  const { ledgerId, actorId, writable, clock, idTaken } = env;
+  const { ledgerId, actorId, writable, clock, idTaken, memberImports } = env;
   const data = (): LedgerData => {
     invariant(holder.data, `ledger ${ledgerId} does not exist`);
     return holder.data;
@@ -153,7 +165,17 @@ function createTx(
         const functional = SYSTEM_CURRENCIES.find((c) => c.code === l.functionalCurrency);
         invariant(functional, `unknown functional currency ${l.functionalCurrency}`);
         holder.data = {
-          ledger: { id: l.id, name: l.name, functional, timezone: l.timezone, status: "ACTIVE", lastSeq: 0, defaultRateSource: "MANUAL", rateMaxAgeDays: 7 },
+          ledger: {
+            id: l.id,
+            name: l.name,
+            functional,
+            timezone: l.timezone,
+            status: "ACTIVE",
+            lastSeq: 0,
+            defaultRateSource: "MANUAL",
+            rateMaxAgeDays: 7,
+            ...(l.sourceExportCode !== undefined && { sourceExportCode: l.sourceExportCode }),
+          },
           members: [],
           currencies: [],
           accounts: [],
@@ -164,6 +186,7 @@ function createTx(
           consumptions: [],
           audit: [],
           assertions: [],
+          imports: [],
         };
       },
       async bumpSeq() {
@@ -438,6 +461,18 @@ function createTx(
       },
       async all() {
         return [...data().assertions];
+      },
+    },
+
+    imports: {
+      async add(record) {
+        invariant(record.resultingLedgerId === ledgerId, `the unit of work is scoped to ledger ${ledgerId}, not ${record.resultingLedgerId}`);
+        edit({ imports: [...data().imports, { ...record }] });
+      },
+      async byFileHash(fileHash) {
+        return [...(holder.data?.imports ?? []), ...memberImports()]
+          .filter((r) => r.fileHash === fileHash)
+          .sort((a, b) => a.importedAt.getTime() - b.importedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       },
     },
   };

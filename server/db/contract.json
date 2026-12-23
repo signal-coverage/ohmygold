@@ -3183,6 +3183,19 @@
               "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
               "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
             },
+            "member_imports": {
+              "kind": "policy",
+              "name": "member_imports_513a2d6c",
+              "namespaceId": "public",
+              "operation": "select",
+              "permissive": true,
+              "prefix": "member_imports",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "import_record",
+              "using": "EXISTS (SELECT 1 FROM public.ledger_member m WHERE m.\"ledgerId\" = import_record.\"resultingLedgerId\" AND m.\"userId\" = current_setting('app.user_id', true))"
+            },
             "member_ledgers": {
               "kind": "policy",
               "name": "member_ledgers_1a5b9cdb",
@@ -4234,6 +4247,14 @@
                 }
               ],
               "indexes": [
+                {
+                  "columns": [
+                    "fileHash"
+                  ],
+                  "name": "import_record_fileHash_idx_c1907263",
+                  "prefix": "import_record_fileHash_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "resultingLedgerId"
@@ -5845,7 +5866,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "5fe8709817d19f99642fb0b488a2a536775449efc9dbd112d7c192b58185ae28"
+    "storageHash": "3b5f0af803236e0b83759621dd2f177601be1839f9c12f9e4716f06318bbf32a"
   },
   "execution": {
     "executionHash": "90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d",

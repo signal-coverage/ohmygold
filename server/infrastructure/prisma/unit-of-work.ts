@@ -4,7 +4,7 @@ import type { Actor, Clock, Ids, LedgerScope, LedgerSummary, LedgerTx, RunOption
 import type { Db } from "@/server/db/client";
 import { isRetryable, mapStoreError } from "@/server/infrastructure/prisma/errors";
 import { createLedgerTx } from "@/server/infrastructure/prisma/store";
-import type { LedgerTxFactory } from "@/server/infrastructure/prisma/types";
+import type { DbTx, LedgerTxFactory } from "@/server/infrastructure/prisma/types";
 
 export interface UnitOfWorkOptions {
   /** Role to `SET LOCAL ROLE` to in every transaction (the application role in production-like runs and tests). */
@@ -22,6 +22,9 @@ const ROLE_NAME = /^[a-z_][a-z0-9_]*$/;
 
 const text = { v: "pg/text@1" } as const;
 
+/** Thrown inside a dry run's transaction to make it roll back; it never leaves `run`. */
+class DryRunRollback extends Error {}
+
 /**
  * The Prisma `UnitOfWork`: one database transaction per run, scoped to a ledger and an actor.
  *
@@ -31,6 +34,7 @@ const text = { v: "pg/text@1" } as const;
  * 4. Write mode locks the ledger row with `FOR NO KEY UPDATE` (R16): runs on one ledger are serialized.
  *    `create` takes an advisory lock on the id instead, since there is no row yet.
  * Deadlocks and serialization failures (40P01, 40001) re-run the whole unit, up to three times.
+ * A dry run fires the deferred triggers at the end (they would otherwise wait for a COMMIT that never comes) and rolls back.
  */
 export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWork {
   const clock: Clock = opts.clock ?? { now: () => new Date() };
@@ -39,7 +43,27 @@ export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWo
   const delay = opts.retryDelayMs ?? 10;
   if (opts.assumeRole !== undefined && !ROLE_NAME.test(opts.assumeRole)) throw new Error(`invalid role name ${opts.assumeRole}`);
 
-  async function once<T>(scope: LedgerScope, fn: (tx: LedgerTx) => Promise<T>, readOnlySnapshot: boolean): Promise<T> {
+  async function dryRun<T>(scope: LedgerScope, fn: (tx: LedgerTx) => Promise<T>, readOnlySnapshot: boolean): Promise<T> {
+    let done: { result: T } | undefined;
+    try {
+      await transact(scope, fn, readOnlySnapshot, async (tx, result) => {
+        await tx.execute(tx.raw.sql`SET CONSTRAINTS ALL IMMEDIATE`.affectedCount().build());
+        done = { result };
+        throw new DryRunRollback("dry run");
+      });
+    } catch (error) {
+      if (!(error instanceof DryRunRollback)) throw error;
+    }
+    if (!done) throw new Error("a dry run ended without a result");
+    return done.result;
+  }
+
+  async function transact<T>(
+    scope: LedgerScope,
+    fn: (tx: LedgerTx) => Promise<T>,
+    readOnlySnapshot: boolean,
+    beforeCommit?: (tx: DbTx, result: T) => Promise<void>,
+  ): Promise<T> {
     return db.transaction(async (tx) => {
       const { ledgerId, actor, mode } = scope;
       if (readOnlySnapshot) await tx.execute(tx.raw.sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`.affectedCount().build());
@@ -57,7 +81,9 @@ export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWo
           await tx.orm.public.Ledger.where({ id: ledgerId }).forNoKeyUpdate().first();
         }
       }
-      return fn(build(tx, { ledgerId, actor, clock, ids }));
+      const result = await fn(build(tx, { ledgerId, actor, clock, ids }));
+      await beforeCommit?.(tx, result);
+      return result;
     });
   }
 
@@ -104,7 +130,7 @@ export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWo
       const readOnlySnapshot = runOpts?.isolation === "REPEATABLE_READ_READ_ONLY";
       for (let attempt = 0; ; attempt++) {
         try {
-          return await once(scope, fn, readOnlySnapshot);
+          return await (runOpts?.dryRun ? dryRun : transact)(scope, fn, readOnlySnapshot);
         } catch (error) {
           if (isRetryable(error) && attempt < MAX_RETRIES) {
             if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay * (attempt + 1)));

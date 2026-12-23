@@ -102,6 +102,103 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
         });
       });
 
+      describe("dry runs", () => {
+        const dry = <T>(mode: "read" | "write", fn: (tx: LedgerTx) => Promise<T>) => harness.unitOfWork.run({ ledgerId, actor, mode }, fn, { dryRun: true });
+
+        it("returns what the callback returns, which sees its own writes, and keeps nothing", async () => {
+          const before = await read(async (tx) => ({ ledger: await tx.ledgers.get(), accounts: await tx.accounts.info(), rates: await tx.rates.all(), audit: await tx.audit.all() }));
+          const inside = await dry("write", async (tx) => {
+            await tx.ledgers.update({ name: "Never" });
+            await tx.ledgers.bumpSeq();
+            await tx.accounts.create({ id: randomUUID(), kind: "EXPENSE", name: "Ghost", subtype: "X", openedAt: "2026-01-01" });
+            await tx.rates.add({ id: randomUUID(), base: "USDC", quote: "ARS", rate: d("1"), effectiveAt: D1, source: "MANUAL", sourceType: "MANUAL" });
+            await tx.audit.append({ actorId: actor.userId, action: "TEST", entityType: "thing", entityId: "x" });
+            return { ledger: await tx.ledgers.get(), ghosts: (await tx.accounts.all()).filter((a) => a.name === "Ghost").length };
+          });
+          expect(inside).toMatchObject({ ledger: { name: "Never", lastSeq: 1 }, ghosts: 1 });
+          const after = await read(async (tx) => ({ ledger: await tx.ledgers.get(), accounts: await tx.accounts.info(), rates: await tx.rates.all(), audit: await tx.audit.all() }));
+          expect(after).toEqual(before);
+        });
+
+        it("leaves no ledger behind when the run created one", async () => {
+          const other = randomUUID();
+          const seen = await harness.unitOfWork.run(
+            { ledgerId: other, actor, mode: "create" },
+            async (tx) => {
+              await tx.ledgers.create({ id: other, name: "Draft", functionalCurrency: "ARS", timezone: SEED_TIMEZONE });
+              await tx.members.add(actor.userId, "OWNER");
+              return (await tx.ledgers.get())?.name;
+            },
+            { dryRun: true },
+          );
+          expect(seen).toBe("Draft");
+          expect(await harness.unitOfWork.run({ ledgerId: other, actor, mode: "create" }, (tx) => tx.ledgers.get())).toBeNull();
+          expect((await harness.unitOfWork.listLedgers(actor)).some((l) => l.id === other)).toBe(false);
+        });
+
+        it("propagates the error of a callback exactly like a real run", async () => {
+          const failure = new Error("boom");
+          await expect(
+            dry("write", async (tx) => {
+              await tx.ledgers.bumpSeq();
+              throw failure;
+            }),
+          ).rejects.toBe(failure);
+          const stranger: Actor = { userId: "stranger" };
+          await expect(harness.unitOfWork.run({ ledgerId, actor: stranger, mode: "write" }, async () => "never", { dryRun: true })).rejects.toBeInstanceOf(NotAMemberError);
+          expect((await read((tx) => tx.ledgers.get()))?.lastSeq).toBe(0);
+        });
+      });
+
+      describe("imports", () => {
+        const record = (over: { fileHash?: string; resultingLedgerId?: string } = {}) => ({
+          id: randomUUID(),
+          exportCode: "EXPORT-1",
+          fileHash: randomUUID(),
+          importedAt: D1,
+          resultingLedgerId: ledgerId,
+          createdBy: actor.userId,
+          ...over,
+        });
+
+        it("remembers which export a ledger came from", async () => {
+          const other = randomUUID();
+          const scope = { ledgerId: other, actor, mode: "create" } as const;
+          await harness.unitOfWork.run(scope, async (tx) => {
+            await tx.ledgers.create({ id: other, name: "Copy", functionalCurrency: "ARS", timezone: SEED_TIMEZONE, sourceExportCode: "EXPORT-1" });
+            await tx.members.add(actor.userId, "OWNER");
+          });
+          expect((await harness.unitOfWork.run({ ...scope, mode: "read" }, (tx) => tx.ledgers.get()))?.sourceExportCode).toBe("EXPORT-1");
+          expect((await read((tx) => tx.ledgers.get()))?.sourceExportCode).toBeUndefined();
+        });
+
+        it("finds an import by file hash from any ledger scope of a member, oldest first", async () => {
+          const fileHash = randomUUID();
+          const second = await harness.seedLedger();
+          const later = { ...record({ fileHash, resultingLedgerId: second.ledgerId }), importedAt: D2 };
+          const first = record({ fileHash });
+          await harness.unitOfWork.run({ ledgerId: second.ledgerId, actor: second.actor, mode: "write" }, (tx) => tx.imports.add(later));
+          await write((tx) => tx.imports.add(first));
+          await write((tx) => tx.imports.add(record()));
+          expect(await read((tx) => tx.imports.byFileHash(fileHash))).toEqual([first, later]);
+          // An import runs in the scope of a ledger that does not exist yet.
+          expect(await harness.unitOfWork.run({ ledgerId: randomUUID(), actor, mode: "create" }, (tx) => tx.imports.byFileHash(fileHash))).toEqual([first, later]);
+          expect(await read((tx) => tx.imports.byFileHash("unknown"))).toEqual([]);
+        });
+
+        it("hides the record from somebody who is not a member of the resulting ledger", async () => {
+          const mine = record();
+          await write((tx) => tx.imports.add(mine));
+          const stranger: Actor = { userId: `stranger-${randomUUID()}` };
+          expect(await harness.unitOfWork.run({ ledgerId: randomUUID(), actor: stranger, mode: "create" }, (tx) => tx.imports.byFileHash(mine.fileHash))).toEqual([]);
+        });
+
+        it("refuses a record for another ledger than the one in scope", async () => {
+          const other = await harness.seedLedger();
+          await expect(write((tx) => tx.imports.add(record({ resultingLedgerId: other.ledgerId })))).rejects.toThrow();
+        });
+      });
+
       describe("membership", () => {
         it("lets any member read, OWNER and EDITOR write, and refuses a VIEWER write", async () => {
           await write(async (tx) => {

@@ -34,6 +34,11 @@ export interface LedgerScope {
 export interface RunOptions {
   /** Whole-ledger reads that must see one consistent state (the integrity check). */
   isolation?: "REPEATABLE_READ_READ_ONLY";
+  /**
+   * Runs everything a real run would, the database's checks at commit included, then rolls back and still returns the
+   * result of `fn`. Errors propagate as in a real run.
+   */
+  dryRun?: boolean;
 }
 
 /** What a user sees of a ledger before choosing one. */
@@ -70,6 +75,8 @@ export interface LedgerRecord {
   lastSeq: number;
   defaultRateSource: string;
   rateMaxAgeDays: number;
+  /** Export the ledger was imported from, if any. */
+  sourceExportCode?: string;
 }
 
 /** An account with the chart-of-accounts fields the domain `Account` leaves out. */
@@ -92,6 +99,19 @@ export interface NewLedger {
   /** Code of a system catalog currency. */
   functionalCurrency: string;
   timezone: string;
+  sourceExportCode?: string;
+}
+
+/** A workbook that became a ledger. */
+export interface ImportRecord {
+  id: string;
+  /** Code of the export the workbook came from. */
+  exportCode: string;
+  /** SHA-256 of the file, lowercase hex. */
+  fileHash: string;
+  importedAt: Date;
+  resultingLedgerId: string;
+  createdBy: string;
 }
 
 export interface LedgerPatch {
@@ -302,5 +322,11 @@ export interface LedgerTx {
     /** One assertion per (account, asOf): a second call replaces the amount and evidence. */
     upsert(assertion: NewAssertion): Promise<void>;
     all(): Promise<Assertion[]>;
+  };
+  imports: {
+    /** `resultingLedgerId` must be the scope's ledger. */
+    add(record: ImportRecord): Promise<void>;
+    /** Imports of the file into any ledger the actor is a member of (not just the scope's), oldest first. */
+    byFileHash(fileHash: string): Promise<ImportRecord[]>;
   };
 }

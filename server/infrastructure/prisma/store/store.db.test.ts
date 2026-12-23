@@ -189,6 +189,25 @@ describe("prisma store, part 2", () => {
     expect(seq).toBe("0");
   });
 
+  it("fails a dry run on the checks that normally wait for COMMIT", async () => {
+    const unitOfWork = applicationUnitOfWork();
+    const { ledgerId } = await seedLedgerVia(unitOfWork, actor);
+    const { cash, salary } = await accountsOf(unitOfWork, ledgerId);
+    const operation = newOperation();
+    const error = await unitOfWork
+      .run(
+        { ledgerId, actor, mode: "write" },
+        async (tx) => {
+          await tx.operations.insert(operation);
+          await tx.entries.insert(newEntry({ operationId: operation.id, seq: await tx.ledgers.bumpSeq(), postings: [{ accountId: cash, amount: "1" }, { accountId: salary, amount: "-2" }] }));
+        },
+        { dryRun: true },
+      )
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "STORE_CONSTRAINT", sqlState: "23514" });
+    expect(await rowCounts(ledgerId)).toEqual({ operations: 0, entries: 0, postings: 0, audit: 0 });
+  });
+
   it("applies a lot update to the three mutable columns and nothing else", async () => {
     const unitOfWork = applicationUnitOfWork();
     const { ledgerId } = await seedLedgerVia(unitOfWork, actor);
