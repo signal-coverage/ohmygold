@@ -4,6 +4,7 @@ import type { Account, PostedEntry, PostedPosting } from "@/server/domain/ledger
 import type { Lot } from "@/server/domain/lots/lots";
 import { Decimal, d, roundHalfEven } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
+import { bookIdentity, bookIdentityHolds } from "@/server/domain/reports/book-identity";
 
 export type IntegrityCode =
   | "ENTRY_NOT_BALANCED"
@@ -18,7 +19,8 @@ export type IntegrityCode =
   | "CURRENCY_INVARIANT"
   | "LOT_BALANCE_MISMATCH"
   | "LOT_CONSUMPTION_MISMATCH"
-  | "AUDIT_CHAIN_BROKEN";
+  | "AUDIT_CHAIN_BROKEN"
+  | "NET_WORTH_BRIDGE_MISMATCH";
 
 export interface IntegrityFinding {
   code: IntegrityCode;
@@ -66,6 +68,15 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
     .forEach((seq, index) => {
       if (seq !== index + 1) add({ code: "SEQ_GAP", message: `Expected entry seq ${index + 1} but found ${seq}` });
     });
+
+  // Net worth bridge, book side (decision 6): over the whole history, book = income - expenses + realized FX + equity and opening.
+  const identity = bookIdentity(s.entries, s.accounts);
+  if (!bookIdentityHolds(identity)) {
+    add({
+      code: "NET_WORTH_BRIDGE_MISMATCH",
+      message: `Book net worth ${identity.book.toString()} differs from income - expenses + realized FX + equity (${identity.income.minus(identity.expenses).plus(identity.realizedFx).plus(identity.equityAndOpening).toString()})`,
+    });
+  }
 
   const balances = computeBalances(s.entries);
   for (const account of s.accounts) {

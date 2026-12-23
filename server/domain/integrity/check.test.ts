@@ -128,6 +128,14 @@ describe("checkIntegrity", () => {
     expect(checkIntegrity(cleanSnapshot())).toEqual([]);
   });
 
+  it("raises the net worth bridge mismatch together with the unbalanced entry when one posting is off by a minor unit", () => {
+    const base = cleanSnapshot();
+    const posting = base.entries[0].postings[0];
+    const tampered = withPosting(base, "E1", 0, { functionalAmount: posting.functionalAmount.plus("0.01") });
+    expect(codes(tampered)).toEqual(expect.arrayContaining(["ENTRY_NOT_BALANCED", "NET_WORTH_BRIDGE_MISMATCH"]));
+    expect(codes(base)).not.toContain("NET_WORTH_BRIDGE_MISMATCH");
+  });
+
   it("flags an entry whose functional amounts do not sum to zero", () => {
     const s = withPosting(cleanSnapshot(), "E2", 0, { functionalAmount: d("-1199999") });
     expect(codes(s)).toContain("ENTRY_NOT_BALANCED");
