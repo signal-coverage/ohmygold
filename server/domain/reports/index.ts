@@ -4,3 +4,4 @@ export { KIND_ORDER, compareText, type ReportAccount, type UnvaluedLine, type Un
 export { valueAmount, type AppliedRate, type Valued, type ValuationPolicy } from "@/server/domain/reports/valuation";
 export { netWorth, type NetWorthInput, type NetWorthLine, type NetWorthReport } from "@/server/domain/reports/net-worth";
 export { cashFlow, incomeExpense, type CashFlowReport, type IncomeExpenseInput, type IncomeExpenseReport } from "@/server/domain/reports/flows";
+export { accountStatement, type AccountStatement, type StatementInput, type StatementLine } from "@/server/domain/reports/statement";
