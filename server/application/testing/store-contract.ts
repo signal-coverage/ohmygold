@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { toChainRows } from "@/server/application/audit";
-import { ForbiddenError, NotAMemberError } from "@/server/application/errors";
+import { ForbiddenError, IdempotencyConflictError, NotAMemberError } from "@/server/application/errors";
 import type { Actor, LedgerTx, UnitOfWork } from "@/server/application/ports";
 import { SYSTEM_KEYS } from "@/server/application/system-keys";
 import { OWNER, SEEDED, SEED_TIMEZONE, newEntry, newOperation } from "@/server/application/testing/fixtures";
@@ -167,6 +167,15 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           expect((await read((tx) => tx.accounts.all())).find((a) => a.id === id)).toEqual(created);
         });
 
+        it("refuses an account id that is already taken, here or in another ledger (R15)", async () => {
+          const id = randomUUID();
+          const account = { id, kind: "ASSET", name: "Shared id", subtype: "BANK", currency: "ARS", openedAt: "2026-02-01" } as const;
+          const other = await harness.seedLedger();
+          await harness.unitOfWork.run({ ledgerId: other.ledgerId, actor: other.actor, mode: "write" }, (tx) => tx.accounts.create(account));
+          await expect(write((tx) => tx.accounts.create(account))).rejects.toBeInstanceOf(IdempotencyConflictError);
+          await expect(harness.unitOfWork.run({ ledgerId: other.ledgerId, actor: other.actor, mode: "write" }, (tx) => tx.accounts.create(account))).rejects.toBeInstanceOf(IdempotencyConflictError);
+        });
+
         it("rejects a currency account without a currency, an unknown currency and a duplicate system key", async () => {
           const bad = [
             { kind: "ASSET", name: "No currency", subtype: "BANK" },
@@ -239,6 +248,14 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           expect(added.rate.toFixed()).toBe("1234.567890123456789");
           expect(added).toMatchObject({ base: "USDC", quote: "ARS", source: "MANUAL", sourceType: "MANUAL" });
           expect(added.createdAt).toBeInstanceOf(Date);
+        });
+
+        it("refuses a rate id that is already taken, here or in another ledger (R15)", async () => {
+          const taken = rate({ rate: "1000", at: D1 });
+          const other = await harness.seedLedger();
+          await harness.unitOfWork.run({ ledgerId: other.ledgerId, actor: other.actor, mode: "write" }, (tx) => tx.rates.add(taken));
+          await expect(write((tx) => tx.rates.add(taken))).rejects.toBeInstanceOf(IdempotencyConflictError);
+          await expect(harness.unitOfWork.run({ ledgerId: other.ledgerId, actor: other.actor, mode: "write" }, (tx) => tx.rates.add(taken))).rejects.toBeInstanceOf(IdempotencyConflictError);
         });
 
         it("rejects a rate that supersedes an unknown rate", async () => {

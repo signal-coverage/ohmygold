@@ -40,6 +40,10 @@ export async function declareBalanceAssertion(deps: UseCaseDeps, input: DeclareB
       throw new ValidationError([`nativeAmount: ${currency.code} has ${currency.scale} decimal places, got ${params.nativeAmount}`]);
     }
 
+    // R15: declaring what is already on record is a retry, not news; it leaves no second audit row.
+    const existing = (await tx.assertions.all()).find((a) => a.accountId === params.accountId && a.asOf.getTime() === params.asOf.getTime());
+    if (existing && existing.nativeAmount.equals(params.nativeAmount) && existing.evidenceRef === params.evidenceRef) return;
+
     await tx.assertions.upsert({
       id: deps.ids.newId(),
       accountId: params.accountId,

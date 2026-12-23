@@ -1,5 +1,5 @@
 import { nextAuditRecord, toJson } from "@/server/application/audit";
-import { ForbiddenError, NotAMemberError, StoreInvariantError } from "@/server/application/errors";
+import { ForbiddenError, IdempotencyConflictError, NotAMemberError, StoreInvariantError } from "@/server/application/errors";
 import type {
   Assertion,
   AuditRecord,
@@ -105,7 +105,9 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
           if (mode === "write" && member.role === "VIEWER") throw new ForbiddenError("viewers cannot write to a ledger");
         }
         const holder: { data: LedgerData | undefined } = { data: committed };
-        const result = await fn(createTx(holder, { ledgerId, actorId: actor.userId, writable, clock }));
+        const idTaken = (table: "account" | "rate", id: string) =>
+          [...state.ledgers.values()].some((l) => (table === "account" ? l.accounts : l.rates).some((row) => row.id === id));
+        const result = await fn(createTx(holder, { ledgerId, actorId: actor.userId, writable, clock, idTaken }));
         if (writable && holder.data) state.ledgers.set(ledgerId, holder.data);
         return result;
       };
@@ -115,8 +117,11 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
   return { unitOfWork, state };
 }
 
-function createTx(holder: { data: LedgerData | undefined }, env: { ledgerId: string; actorId: string; writable: boolean; clock: Clock }): LedgerTx {
-  const { ledgerId, actorId, writable, clock } = env;
+function createTx(
+  holder: { data: LedgerData | undefined },
+  env: { ledgerId: string; actorId: string; writable: boolean; clock: Clock; idTaken: (table: "account" | "rate", id: string) => boolean },
+): LedgerTx {
+  const { ledgerId, actorId, writable, clock, idTaken } = env;
   const data = (): LedgerData => {
     invariant(holder.data, `ledger ${ledgerId} does not exist`);
     return holder.data;
@@ -243,7 +248,7 @@ function createTx(holder: { data: LedgerData | undefined }, env: { ledgerId: str
         const { accounts } = data();
         invariant(a.kind !== "ASSET" && a.kind !== "LIABILITY" ? true : a.currency, `a ${a.kind} account needs a currency`);
         invariant(a.currency === undefined || hasCurrency(a.currency), `unknown currency ${a.currency}`);
-        invariant(!accounts.some((x) => x.id === a.id), `account ${a.id} already exists`);
+        if (idTaken("account", a.id)) throw new IdempotencyConflictError(a.id);
         invariant(a.systemKey === undefined || !accounts.some((x) => x.systemKey === a.systemKey), `system key ${a.systemKey} is already taken`);
         invariant(a.parentId === undefined || accounts.some((x) => x.id === a.parentId), `parent ${a.parentId} does not exist`);
         const row: AccountRow = {
@@ -286,7 +291,7 @@ function createTx(holder: { data: LedgerData | undefined }, env: { ledgerId: str
         const { rates } = data();
         invariant(hasCurrency(r.base) && hasCurrency(r.quote), `unknown currency in ${r.base}/${r.quote}`);
         invariant(r.supersedesId === undefined || rates.some((x) => x.id === r.supersedesId), `rate ${r.supersedesId} does not exist`);
-        invariant(!rates.some((x) => x.id === r.id), `rate ${r.id} already exists`);
+        if (idTaken("rate", r.id)) throw new IdempotencyConflictError(r.id);
         const stored: ExchangeRate = { ...r, createdAt: clock.now() };
         edit({ rates: [...rates, stored] });
         return stored;

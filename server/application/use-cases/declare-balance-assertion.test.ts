@@ -82,4 +82,19 @@ describe("declareBalanceAssertion", () => {
     await run("write", (tx) => tx.ledgers.update({ status: "ARCHIVED" }));
     await expect(declare()).rejects.toBeInstanceOf(LedgerArchivedError);
   });
+
+  it("an identical second declaration writes no audit row, a changed amount or evidence still does (R15)", async () => {
+    const { declare, run } = await setup();
+    await declare({ evidenceRef: "march.pdf" });
+    const audit = async () => (await run("read", (tx) => tx.audit.all())).length;
+    const once = await audit();
+    await declare({ evidenceRef: "march.pdf" });
+    expect(await audit()).toBe(once);
+    await declare({ evidenceRef: "march-v2.pdf" });
+    expect(await audit()).toBe(once + 1);
+    await declare({ evidenceRef: "march-v2.pdf", nativeAmount: "1600" });
+    expect(await audit()).toBe(once + 2);
+    await declare({ evidenceRef: "march-v2.pdf", nativeAmount: "1600.00" });
+    expect(await audit()).toBe(once + 2);
+  });
 });
