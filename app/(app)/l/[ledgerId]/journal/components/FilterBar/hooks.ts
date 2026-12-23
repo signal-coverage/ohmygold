@@ -1,16 +1,16 @@
 import { useState } from "react";
 import type { JournalFilters } from "../JournalScreen/types";
+import { applicable, problemsOf } from "./utils";
 
-/** What the fields show. It is applied as it is, except an end before the start. */
+/** What the fields show, and what is wrong with it. Only what makes sense is applied. */
 export function useFilterDraft(initial: JournalFilters, onChange: (filters: JournalFilters) => void) {
   const [draft, setDraft] = useState(initial);
-  const isBackwards = ({ from, to }: JournalFilters) => from !== undefined && to !== undefined && from > to;
 
   function change(part: JournalFilters) {
     const next = { ...draft, ...part };
     setDraft(next);
-    onChange(isBackwards(next) ? { ...next, to: undefined } : next);
+    onChange(applicable(next));
   }
 
-  return { draft, change, isBackwards: isBackwards(draft) };
+  return { draft, change, errors: problemsOf(draft) };
 }

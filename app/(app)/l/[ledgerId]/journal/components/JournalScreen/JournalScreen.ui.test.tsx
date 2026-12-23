@@ -90,6 +90,30 @@ describe("the journal", () => {
     expect(inputsOf("operation.journal").every((input) => input.to === undefined)).toBe(true);
   });
 
+  it.each(["0002-01-01", "20266-01-01"])("survives a year still being typed (%s) without applying it", async (date) => {
+    const { inputsOf } = await setup([entry(1)]);
+    await screen.findByText("Lunch 1");
+    const before = inputsOf("operation.journal").length;
+    for (const label of ["To", "From"]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: date } });
+      expect(screen.getByLabelText(label)).toHaveValue(date);
+      expect(screen.getByLabelText(label)).toHaveAccessibleDescription("Enter a date from the year 1900 on. Until then it is not applied.");
+    }
+    expect(await screen.findByText("Lunch 1")).toBeInTheDocument();
+    expect(inputsOf("operation.journal")).toHaveLength(before);
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-31" } });
+    await waitFor(() => expect(inputsOf("operation.journal").some((input) => input.to === "2026-12-31")).toBe(true));
+    expect(inputsOf("operation.journal").every((input) => input.from !== date)).toBe(true);
+  });
+
+  it("offers only years of four digits", async () => {
+    await setup([entry(1)]);
+    for (const label of ["From", "To"]) {
+      expect(await screen.findByLabelText(label)).toHaveAttribute("min", "1900-01-01");
+      expect(screen.getByLabelText(label)).toHaveAttribute("max", "9999-12-31");
+    }
+  });
+
   it("knows an operation was reversed after the last day of the filter", async () => {
     const original = entry(1);
     const later = [reversalOf(entry(5), 6), reversalOf(original, 2)];
