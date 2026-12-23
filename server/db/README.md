@@ -118,7 +118,6 @@ The ledger row is the only lock. Under it a use case reads what it needs, plans 
 - tRPC (`server/api`): every data procedure is `protectedProcedure`; a non-member gets FORBIDDEN, never an empty report. Application and domain errors keep their message and map to a tRPC code; database errors (`STORE_CONSTRAINT`, `STORE_INVARIANT`) become a generic 500 and a concurrency failure says only "try again". Money crosses the wire as decimal text and instants as ISO strings (no superjson).
 - Running it: set `DATABASE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in the environment, then `npm run dev`. `proxy.ts` protects pages (sign-in and sign-up stay public) and leaves `/api` to answer 401 as JSON.
 
-
 ### Test tiers
 
 | Tier | How | Covers |
@@ -128,6 +127,44 @@ The ledger row is the only lock. Under it a use case reads what it needs, plans 
 | 2 | `TEST_DATABASE_URL=postgres://... npm run test:db` | `concurrency.db.test.ts`: overlapping transactions (20 concurrent postings, 10 identical keys, two expenses on one lot) and the lock test in `spike.db.test.ts`. The embedded server serves one connection, so these are skipped without a real server. |
 
 Tier 2 needs a role that can `CREATE DATABASE`: the harness creates a uniquely named database, migrates it, and drops it afterwards. Run it before the first deploy.
+
+## Excel workbook
+
+One `.xlsx` format serves the export, the template and the import (spec section 12). The format lives in `server/application/workbook` and knows nothing about files; `server/infrastructure/excel` turns it into bytes and back, and is the only place that imports exceljs.
+
+### Format
+
+| Sheet | Content |
+| --- | --- |
+| `Meta` | Layout version, export code, functional currency, timezone, rule version, date, end of the source's audit trail (informational). |
+| `Currencies` | The currencies the file may use. They must match the system catalog. |
+| `Accounts`, `Categories` | ASSET, LIABILITY and EQUITY accounts; INCOME and EXPENSE accounts. `System` marks the ones every ledger owns. |
+| `Rates` | The rate table, corrections included. Operations never read it during an import. |
+| `Operations` | One row per operation, in the order they were recorded. `Payload` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `LotOrder` keeps FIFO ties as they were. |
+| `Journal` | Totals per account and currency that the import must reproduce. |
+| `Tags`, `Instructions` | Ignored by the import. |
+
+Every cell is text. Money never passes through an Excel number: a numeric cell is accepted only when its double is exactly the decimal written in the file (0.5 is, 0.1 is not). Text that starts with `=`, `+`, `-` or `@` is stored with a leading `'`, which the reader removes. Formulas are refused.
+
+### Limits
+
+| What | Limit | Where |
+| --- | --- | --- |
+| File | 5 MiB, `.xlsx` without macros or external links | `excel/limits.ts` |
+| Content | 10 sheets, 20,000 rows per sheet, 500,000 cells, 64 MiB decompressed | `excel/limits.ts` |
+| Operations per HTTP import or preview | 5,000 | `server/api/workbook-http.ts` |
+| Duration of those requests | 300 s | `maxDuration` in `app/api/workbook/{preview,import}/route.ts` |
+
+The upload is refused by `Content-Length` and again while it is read, so an oversized body is never held in memory. An import took about 24 ms per operation on the embedded database (2,000 in 47 to 50 s): 5,000 should take about two minutes, and the 20,000 a file can hold would not fit in a request. Measure it on the real server before raising the limit. Next.js itself buffers up to 10 MB of a body before the route runs.
+
+### Import
+
+- **A copy, never a restore.** The import creates a new ledger, owned by whoever imports, with new ids, a new hash chain and one `LEDGER_IMPORTED` audit row. The original date of recording and author survive only as provenance columns.
+- **A replay.** Each operation goes through the normal posting and reversal rules, with the file's own rates, in one `create` transaction. The resulting balances must equal the `Journal` sheet, or everything rolls back. A file with another `ruleVersion` is refused.
+- **The preview is the same replay, rolled back** (`dryRun`). It takes as long as the import and stores nothing.
+- **Idempotent.** The client chooses the new ledger's id. The same id with the same file (SHA-256) returns the first result; with another file it is a conflict. The same file under a new id is allowed, with a warning in the preview.
+- **Replace is two steps**, because a unit of work covers one ledger. The new ledger is imported and committed; then the old one is locked and archived, if its `lastSeq` is still the one the preview saw. Otherwise both stay active and the answer is `replaced: false`. `lastSeq` moves only with entries: accounts, rates or settings changed meanwhile are not noticed.
+- Not in the format: members, rate settings, the period lock, display currencies and balance assertions.
 
 ## Conventions
 
