@@ -46,7 +46,6 @@ function cleanSnapshot(): IntegritySnapshot {
     lotsCreatedByOriginal: conv.lotsCreated.map((l) => l.id),
     lots: conv.lotsAfter,
     now: at("2026-03-11T13:00:00Z"),
-    timezone: "America/Argentina/Buenos_Aires",
     ledgerStatus: "ACTIVE",
     accounts: makeAccounts(),
   });
@@ -128,6 +127,14 @@ describe("checkIntegrity", () => {
     expect(checkIntegrity(cleanSnapshot())).toEqual([]);
   });
 
+  it("raises the net worth bridge mismatch together with the unbalanced entry when one posting is off by a minor unit", () => {
+    const base = cleanSnapshot();
+    const posting = base.entries[0].postings[0];
+    const tampered = withPosting(base, "E1", 0, { functionalAmount: posting.functionalAmount.plus("0.01") });
+    expect(codes(tampered)).toEqual(expect.arrayContaining(["ENTRY_NOT_BALANCED", "NET_WORTH_BRIDGE_MISMATCH"]));
+    expect(codes(base)).not.toContain("NET_WORTH_BRIDGE_MISMATCH");
+  });
+
   it("flags an entry whose functional amounts do not sum to zero", () => {
     const s = withPosting(cleanSnapshot(), "E2", 0, { functionalAmount: d("-1199999") });
     expect(codes(s)).toContain("ENTRY_NOT_BALANCED");
@@ -181,6 +188,17 @@ describe("checkIntegrity", () => {
     const s = cleanSnapshot();
     const bad = { ...s, assertions: [{ ...s.assertions[0], nativeAmount: d("1001") }] };
     expect(codes(bad)).toContain("ASSERTION_MISMATCH");
+  });
+
+  it("writes the figures of a finding for people, but those of a mismatch as plain decimals the client reads", () => {
+    const s = cleanSnapshot();
+    const tiny = { ...s, assertions: [{ ...s.assertions[0], nativeAmount: d("0.000000000000000001") }] };
+    expect(checkIntegrity(tiny).find((f) => f.code === "ASSERTION_MISMATCH")?.message).toMatch(/^Se declaró 0\.000000000000000001 y la contabilidad da [0-9]+ al /);
+
+    const source = s.entries[0].postings[0];
+    const drifted = withPosting({ ...s, entries: s.entries.slice(0, 2) }, "E1", 0, { functionalAmount: source.functionalAmount.plus("1000.5") });
+    expect(checkIntegrity(drifted).find((f) => f.code === "ENTRY_NOT_BALANCED")?.message).toBe("El asiento E1 suma 1.000,5 en moneda funcional");
+    expect(checkIntegrity(drifted).find((f) => f.code === "NET_WORTH_BRIDGE_MISMATCH")?.message).toMatch(/^El patrimonio neto contable -?[0-9]{1,3}(\.[0-9]{3})*(,[0-9]+)? difiere de .*\(-?[0-9]{1,3}(\.[0-9]{3})*(,[0-9]+)?\)$/);
   });
 
   it("flags a currency with zero native balance but non-zero functional balance (R20)", () => {

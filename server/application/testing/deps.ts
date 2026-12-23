@@ -8,7 +8,7 @@ import type { Actor } from "@/server/application/ports";
 /** A clock the test moves by hand. */
 export function manualClock(start: Date): Clock & { set(at: Date): void } {
   let current = start;
-  return { now: () => current, set: (at) => (current = at) };
+  return { now: () => current, wallNow: () => current, set: (at) => (current = at) };
 }
 
 export interface TestWorld {

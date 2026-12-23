@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/server/application/zod-locale";
 import { ValidationError } from "@/server/application/errors";
 import { d } from "@/server/domain";
 
@@ -7,8 +8,8 @@ const DECIMAL_TEXT = /^\d+(\.\d+)?$/;
 /** Plain positive decimal text, normalized so equal numbers have one spelling ("10.00" -> "10"). */
 export const positiveDecimal = z
   .string()
-  .regex(DECIMAL_TEXT, "must be plain decimal text such as 12.5")
-  .refine((text) => /[1-9]/.test(text), "must be greater than zero")
+  .regex(DECIMAL_TEXT, "debe ser un número decimal simple, como 12.5")
+  .refine((text) => /[1-9]/.test(text), "debe ser mayor que cero")
   .transform((text) => d(text).toFixed());
 
 const currencyCode = z.string().min(1).max(16);
@@ -22,7 +23,7 @@ const rateOverride = z.strictObject({
   base: currencyCode,
   quote: currencyCode,
   rate: positiveDecimal,
-  reason: z.string().trim().min(1, "a rate override needs a reason"),
+  reason: z.string().trim().min(1, "un tipo de cambio propio necesita un motivo"),
 });
 
 const fee = z.strictObject({ amount: money, expenseAccountId: accountId });
@@ -75,6 +76,34 @@ export function parsePostCommand(input: unknown): PostCommand {
   const result = postCommandSchema.safeParse(input);
   if (result.success) return result.data;
   throw new ValidationError(result.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`));
+}
+
+/** Every account a command names, with where it appears. */
+function accountRefs(command: PostCommand): [path: string, id: string][] {
+  const lines = (path: string, list: readonly { accountId: string }[] | undefined): [string, string][] => (list ?? []).map((l, i) => [`${path}.${i}.accountId`, l.accountId]);
+  switch (command.type) {
+    case "OPENING_BALANCE":
+    case "ADJUSTMENT":
+      return [["accountId", command.accountId]];
+    case "INCOME":
+      return [["assetAccountId", command.assetAccountId], ...lines("incomeLines", command.incomeLines), ...lines("deductionLines", command.deductionLines)];
+    case "EXPENSE":
+      return [["assetAccountId", command.assetAccountId], ...lines("lines", command.lines)];
+    case "TRANSFER":
+    case "CONVERSION":
+      return [["fromAccountId", command.fromAccountId], ["toAccountId", command.toAccountId], ...(command.fee ? ([["fee.expenseAccountId", command.fee.expenseAccountId]] as [string, string][]) : [])];
+  }
+}
+
+const UUID = z.uuid();
+
+/**
+ * Account ids reach the database as `uuid`, so a malformed one must stop here as a `ValidationError` and not surface as a
+ * database type error. It lives apart from `parsePostCommand` so the pure planners can be tested with readable ids.
+ */
+export function requireUuidAccountIds(command: PostCommand): void {
+  const bad = accountRefs(command).filter(([, id]) => !UUID.safeParse(id).success);
+  if (bad.length > 0) throw new ValidationError(bad.map(([path]) => `${path}: debe ser el identificador de una cuenta (UUID)`));
 }
 
 /**

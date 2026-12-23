@@ -1617,13 +1617,6 @@
                   "namespaceId": "public",
                   "plane": "domain"
                 }
-              },
-              "timezone": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
               }
             },
             "relations": {
@@ -1858,9 +1851,6 @@
                 },
                 "status": {
                   "column": "status"
-                },
-                "timezone": {
-                  "column": "timezone"
                 }
               },
               "namespaceId": "public",
@@ -3183,6 +3173,19 @@
               "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
               "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
             },
+            "member_imports": {
+              "kind": "policy",
+              "name": "member_imports_513a2d6c",
+              "namespaceId": "public",
+              "operation": "select",
+              "permissive": true,
+              "prefix": "member_imports",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "import_record",
+              "using": "EXISTS (SELECT 1 FROM public.ledger_member m WHERE m.\"ledgerId\" = import_record.\"resultingLedgerId\" AND m.\"userId\" = current_setting('app.user_id', true))"
+            },
             "member_ledgers": {
               "kind": "policy",
               "name": "member_ledgers_1a5b9cdb",
@@ -4236,6 +4239,14 @@
               "indexes": [
                 {
                   "columns": [
+                    "fileHash"
+                  ],
+                  "name": "import_record_fileHash_idx_c1907263",
+                  "prefix": "import_record_fileHash_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "resultingLedgerId"
                   ],
                   "name": "import_record_resultingLedgerId_idx_a91c04cf",
@@ -4568,11 +4579,6 @@
                     "namespaceId": "public",
                     "plane": "storage"
                   }
-                },
-                "timezone": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
                 }
               },
               "foreignKeys": [
@@ -5845,7 +5851,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "5fe8709817d19f99642fb0b488a2a536775449efc9dbd112d7c192b58185ae28"
+    "storageHash": "22fa6a9d4dec1c7936446c849c97d6cbb2ebdebb4f82b6c6852a3ddd08b9264b"
   },
   "execution": {
     "executionHash": "90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d",

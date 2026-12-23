@@ -1,0 +1,101 @@
+[
+  {
+    "id": "index.import_record.import_record_fileHash_idx_c1907263",
+    "label": "Create index \"import_record_fileHash_idx_c1907263\" on \"import_record\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "import_record_fileHash_idx_c1907263",
+        "table": "import_record"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"import_record_fileHash_idx_c1907263\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"import_record_fileHash_idx_c1907263\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"import_record_fileHash_idx_c1907263\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"import_record_fileHash_idx_c1907263\"",
+        "sql": "CREATE INDEX \"import_record_fileHash_idx_c1907263\" ON \"public\".\"import_record\" (\"fileHash\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"import_record_fileHash_idx_c1907263\" exists on \"import_record\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"import_record_fileHash_idx_c1907263\"",
+          "i",
+          "I",
+          "\"public\".\"import_record\"",
+          "btree",
+          "[\"fileHash\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.import_record.member_imports_513a2d6c",
+    "label": "Create RLS policy \"member_imports_513a2d6c\" on \"import_record\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "member_imports_513a2d6c",
+        "table": "import_record"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"member_imports_513a2d6c\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "import_record",
+          "member_imports_513a2d6c"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"member_imports_513a2d6c\" on \"import_record\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"member_imports_513a2d6c\"",
+        "sql": "CREATE POLICY \"member_imports_513a2d6c\" ON \"public\".\"import_record\" AS PERMISSIVE FOR SELECT TO ohmygold_app USING (EXISTS (SELECT 1 FROM public.ledger_member m WHERE m.\"ledgerId\" = import_record.\"resultingLedgerId\" AND m.\"userId\" = current_setting('app.user_id', true)))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"member_imports_513a2d6c\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "import_record",
+          "member_imports_513a2d6c",
+          "SELECT",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  }
+]

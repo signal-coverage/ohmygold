@@ -157,13 +157,13 @@ describe("ensureFxClearing", () => {
     await withLedger(async (tx) => {
       const ids = makeIds();
       await ensureFxClearing(tx, ["USDC", "ARS", "USDC"], ids);
-      const first = (await tx.accounts.all()).filter((a) => a.name.startsWith("FX Clearing"));
-      expect(first.map((a) => a.name).sort()).toEqual(["FX Clearing ARS", "FX Clearing USDC"]);
+      const first = (await tx.accounts.all()).filter((a) => a.name.startsWith("Cambio de moneda"));
+      expect(first.map((a) => a.name).sort()).toEqual(["Cambio de moneda ARS", "Cambio de moneda USDC"]);
       expect(first.every((a) => a.isSystem && a.kind === "ASSET" && a.openedAt === "1900-01-01")).toBe(true);
-      expect(first.find((a) => a.name === "FX Clearing USDC")?.currency).toBe("USDC");
+      expect(first.find((a) => a.name === "Cambio de moneda USDC")?.currency).toBe("USDC");
 
       await ensureFxClearing(tx, ["USDC", "ARS"], ids);
-      expect((await tx.accounts.all()).filter((a) => a.name.startsWith("FX Clearing"))).toHaveLength(2);
+      expect((await tx.accounts.all()).filter((a) => a.name.startsWith("Cambio de moneda"))).toHaveLength(2);
       const keys = await tx.accounts.systemKeys();
       const { ctx } = await load(tx);
       expect(ctx.system.fxClearing("USDC")).toBe(keys.get("FX_CLEARING:USDC"));

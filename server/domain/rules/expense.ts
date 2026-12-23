@@ -14,10 +14,10 @@ export function planExpense(
   p: { assetAccountId: string; lines: readonly { accountId: string; amount: Money }[] },
 ): PlannedEntry {
   const asset = requireAccount(ctx, p.assetAccountId, ["ASSET"]);
-  if (p.lines.length === 0) throw new InvalidOperationError("An expense needs at least one line");
+  if (p.lines.length === 0) throw new InvalidOperationError("Un gasto necesita al menos una línea");
   for (const line of p.lines) {
     requireAccount(ctx, line.accountId, ["EXPENSE"]);
-    requirePositive(line.amount, "Expense amount");
+    requirePositive(line.amount, "El importe del gasto");
   }
 
   const assetCurrency = currencyOf(ctx, asset);

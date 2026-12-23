@@ -1,24 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { InvalidTimezoneError, defaultReversalDate, toLocalDate } from "@/server/domain/time/local-date";
+import { dateOf, endOfDate } from "@/server/domain/time/local-date";
 
-const BA = "America/Argentina/Buenos_Aires";
-
-describe("toLocalDate", () => {
-  it("maps an instant before local midnight to the previous local day", () => {
-    expect(toLocalDate(new Date("2026-03-01T02:30:00Z"), BA)).toBe("2026-02-28");
-  });
-
-  it("maps the first instant of the local day to that day", () => {
-    expect(toLocalDate(new Date("2026-03-01T03:00:00Z"), BA)).toBe("2026-03-01");
-  });
-
-  it("rejects an unknown timezone", () => {
-    expect(() => toLocalDate(new Date(), "Mars/Olympus")).toThrow(InvalidTimezoneError);
+describe("dateOf", () => {
+  it("is the day that was typed: an operation at 22:00 keeps that day", () => {
+    expect(dateOf(new Date("2026-02-28T22:00:00Z"))).toBe("2026-02-28");
+    expect(dateOf(new Date("2026-03-01T00:00:00Z"))).toBe("2026-03-01");
   });
 });
 
-describe("defaultReversalDate", () => {
-  it("is today's local date", () => {
-    expect(defaultReversalDate(new Date("2026-03-01T02:30:00Z"), BA)).toBe("2026-02-28");
+describe("endOfDate", () => {
+  it("is the last millisecond of the day", () => {
+    expect(endOfDate("2026-03-10").toISOString()).toBe("2026-03-10T23:59:59.999Z");
+  });
+
+  it("refuses what is not a day of the calendar", () => {
+    expect(() => endOfDate("10/03/2026")).toThrow();
+    expect(() => endOfDate("2026-02-30")).toThrow();
   });
 });

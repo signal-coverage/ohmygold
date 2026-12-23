@@ -1,0 +1,46 @@
+"use client";
+
+import { ErrorState } from "@/components/ErrorState";
+import { PageHeader } from "@/components/PageHeader";
+import { QueryState } from "@/components/QueryState";
+import { Button } from "@/components/ui/Button";
+import { submitErrorMessage } from "@/lib/forms/errors";
+import { CorrectDialog } from "../CorrectDialog";
+import { FilterBar } from "../FilterBar";
+import { JournalTable } from "../JournalTable";
+import { ReverseDialog } from "../ReverseDialog";
+import { useJournalScreen } from "./hooks";
+import { MORE, SCREEN } from "./styles";
+
+export function JournalScreen() {
+  const { accounts, journal, filters, setFilters, reversals, reversal, correction } = useJournalScreen();
+  return (
+    <div className={SCREEN}>
+      <PageHeader title="Diario" description="Todo lo registrado, de lo más nuevo a lo más antiguo. Aquí nada se edita ni se borra: un error se anula o se corrige, y ambos quedan." />
+      <FilterBar accounts={accounts.data ?? []} filters={filters} onChange={setFilters} />
+      <QueryState query={journal} loadingLabel="Cargando el diario" errorTitle="No se pudo cargar el diario">
+        {({ pages }) => (
+          <>
+            <JournalTable
+              items={pages.flatMap((page) => page.items)}
+              reversals={reversals}
+              isFiltered={Object.values(filters).some((value) => value !== undefined)}
+              onReverse={reversal.open}
+              onCorrect={correction.open}
+            />
+            {journal.isFetchNextPageError && <ErrorState title="No se pudieron cargar las siguientes operaciones" message={submitErrorMessage(journal.error)} />}
+            {journal.hasNextPage && (
+              <div className={MORE}>
+                <Button variant="secondary" isLoading={journal.isFetchingNextPage} onPress={() => void journal.fetchNextPage()}>
+                  Cargar más
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </QueryState>
+      <ReverseDialog item={reversal.subject} onClose={reversal.close} />
+      <CorrectDialog item={correction.subject} accounts={accounts} onClose={correction.close} />
+    </div>
+  );
+}

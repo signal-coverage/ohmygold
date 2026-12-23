@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const DOMAIN_ROOT = path.resolve(__dirname);
-const FORBIDDEN = /^(next|react|react-dom|@prisma|@trpc|@clerk|@heroui)(\/|$)/;
+const FORBIDDEN = /^(next|react|react-dom|exceljs|@prisma|@trpc|@clerk|@heroui)(\/|$)/;
 const IMPORT_RE = /(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
 
 function sourceFiles(dir: string): string[] {

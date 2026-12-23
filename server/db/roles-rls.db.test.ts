@@ -208,6 +208,22 @@ describe("row-level security", () => {
       expect(await count(c, `account`), "discovery does not expose a ledger's content").toBe(0);
     });
   });
+
+  it("lets a user find the imports behind their own ledgers from any scope, and nobody else's", async () => {
+    await asApp({ ledgerId: newId(), userId: tenantA.userId }, async (c) => {
+      expect(await count(c, `import_record WHERE "resultingLedgerId" = $1`, [tenantA.ledgerId])).toBe(1);
+      expect(await count(c, `import_record WHERE "resultingLedgerId" <> $1`, [tenantA.ledgerId])).toBe(0);
+    });
+    await asApp({ ledgerId: newId(), userId: "stranger" }, async (c) => {
+      expect(await count(c, `import_record`)).toBe(0);
+    });
+    await asApp({ ledgerId: tenantA.ledgerId, userId: tenantB.userId }, async (c) => {
+      await expectSqlError(
+        c.query(`INSERT INTO import_record (id, "exportCode", "fileHash", "resultingLedgerId", "createdBy") VALUES ($1, 'EXP', 'x', $2, 'test')`, [newId(), tenantB.ledgerId]),
+        SQLSTATE.insufficientPrivilege,
+      );
+    });
+  });
 });
 
 describe("the application role can run the real write path", () => {

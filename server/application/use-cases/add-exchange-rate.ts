@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { positiveDecimal } from "@/server/application/commands";
-import { ValidationError } from "@/server/application/errors";
+import { IdempotencyConflictError, ValidationError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireActiveLedger } from "@/server/application/use-cases/guards";
@@ -8,19 +8,22 @@ import { d } from "@/server/domain";
 
 const schema = z
   .object({
+    rateId: z.uuid().optional(),
     base: z.string().trim().min(1).max(16),
     quote: z.string().trim().min(1).max(16),
     rate: positiveDecimal,
     effectiveAt: z.date(),
-    source: z.string().trim().min(1, "must not be blank").max(60),
+    source: z.string().trim().min(1, "no puede estar vacío").max(60),
     sourceType: z.enum(["MANUAL", "IMPORTED", "API"]),
-    supersedesId: z.string().min(1).optional(),
+    supersedesId: z.uuid().optional(),
   })
-  .refine((r) => r.base !== r.quote, { message: "base and quote must differ", path: ["quote"] });
+  .refine((r) => r.base !== r.quote, { message: "las dos monedas deben ser distintas", path: ["quote"] });
 
 export interface AddExchangeRateInput {
   ledgerId: string;
   actor: Actor;
+  /** R15: a UUID the client generated before sending, so a retry cannot add the rate twice. Omit it to let the server choose. */
+  rateId?: string;
   base: string;
   quote: string;
   /** Plain decimal text: units of `quote` per unit of `base`. */
@@ -34,15 +37,32 @@ export interface AddExchangeRateInput {
 
 const FAR_FUTURE = new Date("9999-12-31T23:59:59.999Z");
 
-export async function addExchangeRate(deps: UseCaseDeps, input: AddExchangeRateInput): Promise<{ rateId: string }> {
+/** Same id and same rate again returns the original with `replayed: true` and writes nothing; the same id for a different rate is an idempotency conflict. */
+export async function addExchangeRate(deps: UseCaseDeps, input: AddExchangeRateInput): Promise<{ rateId: string; replayed: boolean }> {
   const params = parseInput(schema, input);
 
   return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     await requireActiveLedger(tx, input.ledgerId);
 
+    if (params.rateId !== undefined) {
+      const existing = (await tx.rates.all()).find((r) => r.id === params.rateId);
+      if (existing) {
+        const same =
+          existing.base === params.base &&
+          existing.quote === params.quote &&
+          existing.rate.equals(params.rate) &&
+          existing.effectiveAt.getTime() === params.effectiveAt.getTime() &&
+          existing.source === params.source &&
+          existing.sourceType === params.sourceType &&
+          existing.supersedesId === params.supersedesId;
+        if (!same) throw new IdempotencyConflictError(params.rateId);
+        return { rateId: existing.id, replayed: true };
+      }
+    }
+
     const known = new Set((await tx.currencies.all()).map((c) => c.code));
     const unknown = [params.base, params.quote].filter((code) => !known.has(code));
-    if (unknown.length > 0) throw new ValidationError(unknown.map((code) => `currency: "${code}" is not a known currency`));
+    if (unknown.length > 0) throw new ValidationError(unknown.map((code) => `currency: "${code}" no es una moneda conocida`));
 
     const pair = await tx.rates.candidates(params.base, params.quote, FAR_FUTURE);
     const superseded = new Set(pair.flatMap((r) => (r.supersedesId ? [r.supersedesId] : [])));
@@ -50,16 +70,16 @@ export async function addExchangeRate(deps: UseCaseDeps, input: AddExchangeRateI
 
     if (params.supersedesId !== undefined) {
       const target = pair.find((r) => r.id === params.supersedesId && samePair(r));
-      if (!target) throw new ValidationError([`supersedesId: no ${params.base}/${params.quote} rate from "${params.source}" with that id`]);
-      if (superseded.has(target.id)) throw new ValidationError(["supersedesId: that rate was already superseded"]);
+      if (!target) throw new ValidationError([`supersedesId: no hay un tipo de cambio ${params.base}/${params.quote} de "${params.source}" con ese identificador`]);
+      if (superseded.has(target.id)) throw new ValidationError(["supersedesId: ese tipo de cambio ya fue reemplazado"]);
     } else {
       const clash = pair.find((r) => samePair(r) && !superseded.has(r.id) && r.effectiveAt.getTime() === params.effectiveAt.getTime());
       if (clash) {
-        throw new ValidationError([`a ${params.base}/${params.quote} rate from "${params.source}" at ${params.effectiveAt.toISOString()} already exists; set supersedesId to correct it`]);
+        throw new ValidationError([`ya existe un tipo de cambio ${params.base}/${params.quote} de "${params.source}" al ${params.effectiveAt.toISOString()}; indique supersedesId para corregirlo`]);
       }
     }
 
-    const rateId = deps.ids.newId();
+    const rateId = params.rateId ?? deps.ids.newId();
     await tx.rates.add({
       id: rateId,
       base: params.base,
@@ -77,6 +97,6 @@ export async function addExchangeRate(deps: UseCaseDeps, input: AddExchangeRateI
       entityId: rateId,
       after: { base: params.base, quote: params.quote, rate: params.rate, effectiveAt: params.effectiveAt, source: params.source, sourceType: params.sourceType, supersedesId: params.supersedesId },
     });
-    return { rateId };
+    return { rateId, replayed: false };
   });
 }

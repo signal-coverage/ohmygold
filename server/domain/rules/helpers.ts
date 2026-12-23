@@ -10,20 +10,20 @@ const IMPLIED_RATE_SCALE = 18;
 
 export function requireAccount(ctx: PostingContext, accountId: string, kinds: readonly AccountKind[]): Account {
   const account = ctx.accounts.get(accountId);
-  if (!account) throw new InvalidOperationError(`Unknown account ${accountId}`);
+  if (!account) throw new InvalidOperationError(`Cuenta desconocida: ${accountId}`);
   if (!kinds.includes(account.kind)) {
-    throw new InvalidOperationError(`Account ${accountId} is ${account.kind}; expected ${kinds.join(" or ")}`);
+    throw new InvalidOperationError(`La cuenta ${accountId} es ${account.kind}; se esperaba ${kinds.join(" o ")}`);
   }
   return account;
 }
 
 export function requirePositive(money: Money, what: string): void {
-  if (!money.isPositive()) throw new InvalidOperationError(`${what} must be greater than zero`);
+  if (!money.isPositive()) throw new InvalidOperationError(`${what} debe ser mayor que cero`);
 }
 
 export function currencyOf(ctx: PostingContext, account: Account): Currency {
   const currency = account.currency ? ctx.currencies.get(account.currency) : undefined;
-  if (!currency) throw new InvalidOperationError(`Account ${account.id} has no known currency`);
+  if (!currency) throw new InvalidOperationError(`La cuenta ${account.id} no tiene una moneda conocida`);
   return currency;
 }
 

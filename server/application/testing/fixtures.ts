@@ -14,7 +14,6 @@ export const SEEDED = {
   food: "Food",
 } as const;
 
-export const SEED_TIMEZONE = "America/Argentina/Buenos_Aires";
 
 /**
  * Creates a ledger (ARS functional, owner `u1`) through the store itself, so any `UnitOfWork` can seed with it:
@@ -24,7 +23,7 @@ export async function seedLedgerVia(unitOfWork: UnitOfWork, actor: Actor = OWNER
   const ledgerId = randomUUID();
   const scope: LedgerScope = { ledgerId, actor, mode: "create" };
   await unitOfWork.run(scope, async (tx) => {
-    await tx.ledgers.create({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", timezone: SEED_TIMEZONE });
+    await tx.ledgers.create({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS" });
     await tx.members.add(actor.userId, "OWNER");
     for (const spec of SYSTEM_ACCOUNT_SPECS) {
       await tx.accounts.create({ id: randomUUID(), kind: spec.kind, name: spec.name, subtype: spec.subtype, systemKey: spec.key, openedAt: SYSTEM_ACCOUNT_OPENED_AT });

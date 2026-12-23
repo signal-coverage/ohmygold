@@ -19,6 +19,8 @@ export interface TestDatabase {
   close(): Promise<void>;
 }
 
+const EMBEDDED_CLOSE_MS = 15_000;
+
 /** True when tests that need a real Postgres (roles, row-level security, concurrency) can run. */
 export const hasExternalDatabase = (): boolean => Boolean(process.env["TEST_DATABASE_URL"]);
 
@@ -35,7 +37,10 @@ export async function startTestDatabase(): Promise<TestDatabase> {
     await server.close();
     throw new Error("@prisma/dev did not expose a connection string for the embedded database");
   }
-  return { url, kind: "embedded", close: () => server.close() };
+  // Closing first sends the server's log of every statement to its dashboard, one by one: minutes after a large test. The
+  // database is in memory and dies with the test process, so a long goodbye is not worth waiting for.
+  const goodbye = () => new Promise<void>((resolve) => setTimeout(resolve, EMBEDDED_CLOSE_MS).unref());
+  return { url, kind: "embedded", close: () => Promise.race([server.close(), goodbye()]) };
 }
 
 async function startExternal(adminUrl: string): Promise<TestDatabase> {

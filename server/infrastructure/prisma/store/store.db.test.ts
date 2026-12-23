@@ -152,7 +152,7 @@ describe("prisma store, part 2", () => {
 
   it("stamps recordedAt from the database clock and the audit instant from the injected one", async () => {
     const instant = new Date("2031-05-06T07:08:09.123Z");
-    const unitOfWork = createUnitOfWork(db, { assumeRole: "ohmygold_app", clock: { now: () => instant } });
+    const unitOfWork = createUnitOfWork(db, { assumeRole: "ohmygold_app", clock: { now: () => instant, wallNow: () => instant } });
     const { ledgerId } = await seedLedgerVia(unitOfWork, actor);
     const operation = newOperation();
     const startedAt = Date.now();
@@ -187,6 +187,25 @@ describe("prisma store, part 2", () => {
     expect(await rowCounts(ledgerId)).toEqual(before);
     const [{ seq }] = (await database.query(`SELECT "lastSeq"::text AS seq FROM ledger WHERE id = $1`, [ledgerId])).rows;
     expect(seq).toBe("0");
+  });
+
+  it("fails a dry run on the checks that normally wait for COMMIT", async () => {
+    const unitOfWork = applicationUnitOfWork();
+    const { ledgerId } = await seedLedgerVia(unitOfWork, actor);
+    const { cash, salary } = await accountsOf(unitOfWork, ledgerId);
+    const operation = newOperation();
+    const error = await unitOfWork
+      .run(
+        { ledgerId, actor, mode: "write" },
+        async (tx) => {
+          await tx.operations.insert(operation);
+          await tx.entries.insert(newEntry({ operationId: operation.id, seq: await tx.ledgers.bumpSeq(), postings: [{ accountId: cash, amount: "1" }, { accountId: salary, amount: "-2" }] }));
+        },
+        { dryRun: true },
+      )
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "STORE_CONSTRAINT", sqlState: "23514" });
+    expect(await rowCounts(ledgerId)).toEqual({ operations: 0, entries: 0, postings: 0, audit: 0 });
   });
 
   it("applies a lot update to the three mutable columns and nothing else", async () => {

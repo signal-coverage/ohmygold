@@ -4,6 +4,7 @@ import { createAssertions } from "@/server/infrastructure/prisma/store/assertion
 import { createAudit } from "@/server/infrastructure/prisma/store/audit";
 import { createCurrencies } from "@/server/infrastructure/prisma/store/currencies";
 import { createEntries } from "@/server/infrastructure/prisma/store/entries";
+import { createImports } from "@/server/infrastructure/prisma/store/imports";
 import { createLedgers } from "@/server/infrastructure/prisma/store/ledgers";
 import { createLots } from "@/server/infrastructure/prisma/store/lots";
 import { createMembers } from "@/server/infrastructure/prisma/store/members";
@@ -16,7 +17,7 @@ export function createLedgerTx(tx: DbTx, env: StoreEnv): LedgerTx {
   const currencies = createCurrencies(tx);
   return {
     ledgers: createLedgers(tx, env, currencies),
-    members: createMembers(tx, env),
+    members: createMembers(tx, env, currencies),
     currencies: currencies.repo,
     accounts: createAccounts(tx, env, currencies),
     rates: createRates(tx, env, currencies),
@@ -25,5 +26,6 @@ export function createLedgerTx(tx: DbTx, env: StoreEnv): LedgerTx {
     lots: createLots(tx, env, currencies),
     audit: createAudit(tx, env),
     assertions: createAssertions(tx, env),
+    imports: createImports(tx, env),
   };
 }

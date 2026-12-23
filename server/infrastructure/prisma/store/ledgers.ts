@@ -17,12 +17,12 @@ export function createLedgers(tx: DbTx, env: StoreEnv, currencies: CurrencyCatal
         id: row.id,
         name: row.name,
         functional,
-        timezone: row.timezone,
         status: row.status,
         lastSeq: toSeq(row.lastSeq),
         defaultRateSource: row.defaultRateSource,
         rateMaxAgeDays: row.rateMaxAgeDays,
         ...(row.lockedThrough !== null && { lockedThrough: row.lockedThrough }),
+        ...(row.sourceExportCode !== null && { sourceExportCode: row.sourceExportCode }),
       };
       return record;
     },
@@ -30,7 +30,13 @@ export function createLedgers(tx: DbTx, env: StoreEnv, currencies: CurrencyCatal
     async create(l) {
       if (l.id !== ledgerId) throw new StoreInvariantError(`the unit of work is scoped to ledger ${ledgerId}, not ${l.id}`);
       const functionalCurrencyId = await currencies.repo.idOf(l.functionalCurrency);
-      await tx.orm.public.Ledger.create({ id: l.id, name: l.name, functionalCurrencyId, timezone: l.timezone, createdBy: actor.userId });
+      await tx.orm.public.Ledger.create({
+        id: l.id,
+        name: l.name,
+        functionalCurrencyId,
+        createdBy: actor.userId,
+        ...(l.sourceExportCode !== undefined && { sourceExportCode: l.sourceExportCode }),
+      });
     },
 
     async bumpSeq() {

@@ -14,7 +14,7 @@ export function valuePosting(input: {
   const { accountId, amount, functional, rate } = input;
   const sameCurrency = amount.currency.code === functional.code;
   if (sameCurrency && !rate.rate.equals(1)) {
-    throw new InvalidRateError(`A ${functional.code} posting in the functional currency must use rate 1`);
+    throw new InvalidRateError(`Un movimiento en ${functional.code}, la moneda funcional, debe usar el tipo de cambio 1`);
   }
   return {
     accountId,

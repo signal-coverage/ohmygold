@@ -12,6 +12,8 @@ export interface Actor {
 export interface Clock {
   /** Millisecond precision: that is what the database keeps. */
   now(): Date;
+  /** The caller's wall clock, written as if UTC: what "now" means to the dates of the books. */
+  wallNow(): Date;
 }
 export interface Ids {
   newId(): string;
@@ -20,8 +22,10 @@ export interface Ids {
 /**
  * `read` sees a stable snapshot. `write` locks the ledger first (R16) and requires OWNER or EDITOR.
  * `create` is only for a ledger that does not exist yet: nobody is a member, so there is nothing to check or lock.
+ * `member` is a write that any member may run, a VIEWER and an archived ledger included, and it takes no ledger lock:
+ * it only changes the actor's own presentation settings (`members.setDisplayCurrency`) and never the journal (R8).
  */
-export type LedgerMode = "read" | "write" | "create";
+export type LedgerMode = "read" | "write" | "create" | "member";
 
 export interface LedgerScope {
   ledgerId: string;
@@ -32,9 +36,28 @@ export interface LedgerScope {
 export interface RunOptions {
   /** Whole-ledger reads that must see one consistent state (the integrity check). */
   isolation?: "REPEATABLE_READ_READ_ONLY";
+  /**
+   * Runs everything a real run would, the database's checks at commit included, then rolls back and still returns the
+   * result of `fn`. Errors propagate as in a real run.
+   */
+  dryRun?: boolean;
+}
+
+/** What a user sees of a ledger before choosing one. */
+export interface LedgerSummary {
+  id: string;
+  name: string;
+  /** Code of the functional currency. */
+  functionalCurrency: string;
+  status: LedgerStatus;
+  role: Role;
+  /** Local date `YYYY-MM-DD`. */
+  lockedThrough?: string;
 }
 
 export interface UnitOfWork {
+  /** The ledgers the actor is a member of, archived ones included, ordered by name then id. Needs no ledger scope. */
+  listLedgers(actor: Actor): Promise<LedgerSummary[]>;
   /**
    * Runs `fn` in one atomic unit: everything it writes is committed, or nothing is when `fn` or the commit throws.
    * Throws `NotAMemberError` when the actor is not a member (read and write) and `ForbiddenError` for a VIEWER writing.
@@ -46,13 +69,28 @@ export interface LedgerRecord {
   id: string;
   name: string;
   functional: Currency;
-  timezone: string;
   /** Local date `YYYY-MM-DD`; entries on or before it are closed (R12). */
   lockedThrough?: string;
   status: LedgerStatus;
   lastSeq: number;
   defaultRateSource: string;
   rateMaxAgeDays: number;
+  /** Export the ledger was imported from, if any. */
+  sourceExportCode?: string;
+}
+
+/** An account with the chart-of-accounts fields the domain `Account` leaves out. */
+export interface AccountInfo extends Account {
+  subtype: string;
+  parentId?: string;
+  systemKey?: string;
+}
+
+export interface MemberInfo {
+  userId: string;
+  role: Role;
+  /** Code of the currency this member prefers reports in; absent means the ledger's functional currency. */
+  displayCurrency?: string;
 }
 
 export interface NewLedger {
@@ -60,7 +98,19 @@ export interface NewLedger {
   name: string;
   /** Code of a system catalog currency. */
   functionalCurrency: string;
-  timezone: string;
+  sourceExportCode?: string;
+}
+
+/** A workbook that became a ledger. */
+export interface ImportRecord {
+  id: string;
+  /** Code of the export the workbook came from. */
+  exportCode: string;
+  /** SHA-256 of the file, lowercase hex. */
+  fileHash: string;
+  importedAt: Date;
+  resultingLedgerId: string;
+  createdBy: string;
 }
 
 export interface LedgerPatch {
@@ -102,7 +152,7 @@ export interface NewOperation {
   /** An `OperationType` or `REVERSAL`. */
   type: string;
   effectiveAt: Date;
-  /** Local date `YYYY-MM-DD` in the ledger timezone. */
+  /** Date `YYYY-MM-DD` of `effectiveAt`. */
   effectiveDate: string;
   description: string;
   externalRef?: string;
@@ -199,6 +249,11 @@ export interface LedgerTx {
   members: {
     get(userId: string): Promise<{ role: Role } | null>;
     add(userId: string, role: Role): Promise<void>;
+    /** Ordered by user id. */
+    list(): Promise<MemberInfo[]>;
+    displayCurrency(userId: string): Promise<string | null>;
+    /** `null` clears it. Throws for a code that is not a currency of the ledger. Only for the member's own row. */
+    setDisplayCurrency(userId: string, code: string | null): Promise<void>;
   };
   currencies: {
     /** System catalog plus the ledger's own currencies. */
@@ -207,6 +262,8 @@ export interface LedgerTx {
   };
   accounts: {
     all(): Promise<Account[]>;
+    /** Every account with its subtype, parent and system key, ordered by name then id. */
+    info(): Promise<AccountInfo[]>;
     create(account: NewAccount): Promise<Account>;
     update(id: string, patch: { status?: "OPEN" | "CLOSED"; name?: string }): Promise<void>;
     /** `systemKey -> accountId`. */
@@ -216,6 +273,8 @@ export interface LedgerTx {
     /** Every rate of the pair, in either direction, effective at or before `at` (superseded ones included, R5). */
     candidates(base: string, quote: string, at: Date): Promise<ExchangeRate[]>;
     add(rate: NewRate): Promise<ExchangeRate>;
+    /** Every rate of the ledger, superseded ones included, ordered by `effectiveAt` then id. */
+    all(): Promise<ExchangeRate[]>;
   };
   operations: {
     byIdempotencyKey(key: string): Promise<OperationRecord | null>;
@@ -223,6 +282,8 @@ export interface LedgerTx {
     insert(operation: NewOperation): Promise<void>;
     reversalOf(operationId: string): Promise<OperationRecord | null>;
     findDuplicates(query: DuplicateQuery): Promise<OperationRecord[]>;
+    /** Every operation, reversals included, oldest `recordedAt` first. */
+    all(): Promise<OperationRecord[]>;
   };
   entries: {
     /** The operation must exist and `entry.seq` must equal `lastSeq`. Postings are stored in array order. */
@@ -260,5 +321,13 @@ export interface LedgerTx {
     /** One assertion per (account, asOf): a second call replaces the amount and evidence. */
     upsert(assertion: NewAssertion): Promise<void>;
     all(): Promise<Assertion[]>;
+  };
+  imports: {
+    /** `resultingLedgerId` must be the scope's ledger. */
+    add(record: ImportRecord): Promise<void>;
+    /** The imports the scope's ledger came from, oldest first. */
+    list(): Promise<ImportRecord[]>;
+    /** Imports of the file into any ledger the actor is a member of (not just the scope's), oldest first. */
+    byFileHash(fileHash: string): Promise<ImportRecord[]>;
   };
 }

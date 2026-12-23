@@ -1,0 +1,227 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createContext } from "@/server/api/trpc";
+import { appRouter, createCaller } from "@/server/api/root";
+import { createDb, type Db } from "@/server/db/client";
+import { migratedDatabase, newId } from "@/server/db/testing/database";
+import { realDeps } from "@/server/infrastructure/prisma/testing/world";
+
+const database = migratedDatabase();
+let db: Db;
+beforeAll(() => {
+  db = createDb(database.url);
+});
+afterAll(async () => {
+  await db.close();
+});
+
+const NOON = "2026-03-10T12:00:00.000Z";
+
+function world() {
+  const { deps, clock } = realDeps(db);
+  const as = (userId: string | null) => createCaller(createContext({ userId, deps }));
+  return { deps, clock, as };
+}
+
+async function addMember(ledgerId: string, userId: string, role: "VIEWER" | "EDITOR") {
+  await database.query(`INSERT INTO ledger_member (id, "ledgerId", "userId", role, "createdBy") VALUES ($1, $2, $3, $4, 'test')`, [newId(), ledgerId, userId, role]);
+}
+
+/** A ledger built only through the API: ARS functional, USDC bank, ARS cash, salary, food, a USDC/ARS rate. */
+async function bootstrap(userId = `owner-${randomUUID()}`) {
+  const w = world();
+  const api = w.as(userId);
+  const ledgerId = randomUUID();
+  await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS" });
+  const open = async (kind: "ASSET" | "INCOME" | "EXPENSE", name: string, subtype: string, currency?: string) =>
+    (await api.account.create({ ledgerId, accountId: randomUUID(), kind, name, subtype, openedAt: "2026-01-01", ...(currency !== undefined && { currency }) })).accountId;
+  const ids = {
+    bank: await open("ASSET", "Bank USDC", "BANK", "USDC"),
+    cash: await open("ASSET", "Cash ARS", "CASH", "ARS"),
+    salary: await open("INCOME", "Salary", "SALARY"),
+    food: await open("EXPENSE", "Food", "FOOD"),
+  };
+  await api.rate.add({ ledgerId, rateId: randomUUID(), base: "USDC", quote: "ARS", rate: "1200", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" });
+  const command = (over: Record<string, unknown>) => ({ idempotencyKey: `key-${randomUUID()}`, effectiveAt: NOON, description: "an operation", ...over });
+  const commands = {
+    income: (amount: string, over: Record<string, unknown> = {}) => command({ type: "INCOME", assetAccountId: ids.bank, incomeLines: [{ accountId: ids.salary, amount: { currency: "USDC", amount } }], ...over }),
+    expense: (amount: string, over: Record<string, unknown> = {}) => command({ type: "EXPENSE", assetAccountId: ids.bank, lines: [{ accountId: ids.food, amount: { currency: "USDC", amount } }], ...over }),
+    sell: (usdc: string, ars: string, over: Record<string, unknown> = {}) =>
+      command({ type: "CONVERSION", fromAccountId: ids.bank, toAccountId: ids.cash, from: { currency: "USDC", amount: usdc }, to: { currency: "ARS", amount: ars }, ...over }),
+  };
+  return { ...w, api, userId, ledgerId, ids, commands };
+}
+
+describe("ledger router", () => {
+  it("creates, lists, describes and archives a ledger", async () => {
+    const { api, ledgerId, userId } = await bootstrap();
+    expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "API ledger", functionalCurrency: "ARS", status: "ACTIVE", role: "OWNER" }]);
+    const overview = await api.ledger.overview({ ledgerId });
+    expect(overview).toMatchObject({ role: "OWNER", displayCurrency: "ARS", members: [{ userId, role: "OWNER" }] });
+    expect((await api.ledger.systemCurrencies()).map((c) => c.code)).toEqual(expect.arrayContaining(["ARS", "USDC", "BTC"]));
+    await api.ledger.archive({ ledgerId });
+    expect((await api.ledger.overview({ ledgerId })).ledger.status).toBe("ARCHIVED");
+    await expect(api.account.create({ ledgerId, kind: "EXPENSE", name: "Late", subtype: "X", openedAt: "2026-03-01" })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT", message: expect.stringContaining("archivado") });
+  });
+
+  it("locks and reopens a period", async () => {
+    const { api, ledgerId } = await bootstrap();
+    await api.ledger.lockPeriod({ ledgerId, date: "2026-03-05" });
+    expect((await api.ledger.overview({ ledgerId })).ledger.lockedThrough).toBe("2026-03-05");
+    await expect(api.ledger.lockPeriod({ ledgerId, date: "2026-03-10" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await api.ledger.reopenPeriod({ ledgerId, date: "2026-03-01", reason: "late invoice" });
+    expect((await api.ledger.overview({ ledgerId })).ledger.lockedThrough).toBe("2026-03-01");
+  });
+
+  it("answers a repeated create with the same parameters as already done, and refuses other parameters", async () => {
+    const { api, ledgerId } = await bootstrap();
+    expect(await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS" })).toEqual({ ledgerId, created: false });
+    await expect(api.ledger.create({ ledgerId, name: "Another", functionalCurrency: "ARS" })).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+});
+
+describe("account and rate routers", () => {
+  it("lists accounts and rates, replays a client id and closes and reopens an account", async () => {
+    const { api, ledgerId, ids } = await bootstrap();
+    const accounts = await api.account.list({ ledgerId });
+    expect(accounts.find((a) => a.id === ids.cash)).toMatchObject({ name: "Cash ARS", currency: "ARS" });
+    const again = await api.account.create({ ledgerId, accountId: ids.cash, kind: "ASSET", name: "Cash ARS", subtype: "CASH", currency: "ARS", openedAt: "2026-01-01" });
+    expect(again).toEqual({ accountId: ids.cash, replayed: true });
+    await api.account.close({ ledgerId, accountId: ids.cash });
+    expect((await api.account.list({ ledgerId })).find((a) => a.id === ids.cash)?.status).toBe("CLOSED");
+    await api.account.reopen({ ledgerId, accountId: ids.cash });
+    expect((await api.account.list({ ledgerId })).find((a) => a.id === ids.cash)?.status).toBe("OPEN");
+
+    const rates = await api.rate.list({ ledgerId });
+    expect(rates).toEqual([expect.objectContaining({ base: "USDC", quote: "ARS", rate: "1200", source: "MANUAL" })]);
+    await expect(api.rate.add({ ledgerId, rateId: rates[0]!.id, base: "USDC", quote: "ARS", rate: "999", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" })).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("answers a malformed id as BAD_REQUEST, not as a server error", async () => {
+    const { api, ledgerId } = await bootstrap();
+    await expect(api.account.close({ ledgerId, accountId: "nope" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(api.ledger.overview({ ledgerId: "nope" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
+describe("operation, report, settings and audit routers", () => {
+  it("runs the whole scenario through the API and ends with a clean integrity check", async () => {
+    const { api, ledgerId, ids, commands } = await bootstrap();
+    await api.operation.post({ ledgerId, command: commands.income("1000", { effectiveAt: "2026-03-10T10:00:00.000Z" }) });
+    const sale = await api.operation.post({ ledgerId, command: commands.sell("400", "492000.00", { effectiveAt: "2026-03-10T11:00:00.000Z" }) });
+    const lunch = await api.operation.post({ ledgerId, command: commands.expense("10", { effectiveAt: "2026-03-10T12:00:00.000Z" }) });
+    await api.operation.correct({ ledgerId, operationId: lunch.operationId, reason: "it was 12", replacement: commands.expense("12", { effectiveAt: "2026-03-10T12:00:00.000Z" }) });
+    await api.operation.reverse({ ledgerId, operationId: sale.operationId, idempotencyKey: `undo-${randomUUID()}`, reason: "wrong price" });
+    await api.operation.assert({ ledgerId, accountId: ids.bank, asOf: "2026-03-10T23:00:00.000Z", nativeAmount: "988" });
+
+    const journal = await api.operation.journal({ ledgerId, limit: 3 });
+    expect(journal.items).toHaveLength(3);
+    expect(journal.nextCursor).toBeDefined();
+    const all = await api.operation.journal({ ledgerId });
+    expect(all.items.map((i) => i.seq)).toEqual([6, 5, 4, 3, 2, 1]);
+
+    const balances = await api.report.balances({ ledgerId });
+    expect(balances.lines.find((l) => l.accountId === ids.bank)).toMatchObject({ native: "988" });
+    const netWorth = await api.report.netWorth({ ledgerId });
+    expect(netWorth).toMatchObject({ displayCurrency: "ARS", complete: true });
+    expect((await api.report.netWorth({ ledgerId, displayCurrency: "USDC" })).displayCurrency).toBe("USDC");
+
+    const range = { ledgerId, from: "2026-03-01", to: "2026-03-31" };
+    expect((await api.report.incomeExpense(range)).complete).toBe(true);
+    expect((await api.report.cashFlow(range)).currency).toBe("ARS");
+    // March has not ended: the bridge closes at the ledger's now, with the rate known then (the staleness case is a unit test).
+    expect(await api.report.bridge({ ledgerId, from: "2026-03-01", to: "2026-03-10" })).toMatchObject({ reconciles: true, complete: true });
+    expect(await api.report.bridge(range)).toMatchObject({ reconciles: true, complete: true });
+    expect((await api.report.statement({ ledgerId, accountId: ids.bank })).lines.length).toBeGreaterThan(0);
+
+    const check = await api.audit.integrityCheck({ ledgerId });
+    expect(check.findings).toEqual([]);
+    expect(check.checkedEntries).toBe(6);
+  });
+
+  it("replays the same idempotency key and conflicts on a different payload", async () => {
+    const { api, ledgerId, commands } = await bootstrap();
+    const command = commands.income("5");
+    const first = await api.operation.post({ ledgerId, command });
+    expect(await api.operation.post({ ledgerId, command })).toMatchObject({ operationId: first.operationId, replayed: true });
+    await expect(api.operation.post({ ledgerId, command: { ...command, description: "another description" } })).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("reports a stale rate as incomplete instead of valuing at it", async () => {
+    const { api, ledgerId, commands, clock } = await bootstrap();
+    await api.operation.post({ ledgerId, command: commands.income("10") });
+    clock.set(new Date("2026-04-20T15:00:00.000Z"));
+    const stale = await api.report.netWorth({ ledgerId, asOf: "2026-04-20T15:00:00.000Z" });
+    expect(stale.complete).toBe(false);
+    expect(stale.unvalued).toEqual([expect.objectContaining({ currency: "USDC", reason: "RATE_STALE" })]);
+  });
+
+  it("lets a member set their display currency, per user", async () => {
+    const { api, ledgerId, as } = await bootstrap();
+    const viewer = `viewer-${randomUUID()}`;
+    await addMember(ledgerId, viewer, "VIEWER");
+    await as(viewer).settings.setDisplayCurrency({ ledgerId, currency: "USDC" });
+    expect((await as(viewer).ledger.overview({ ledgerId })).displayCurrency).toBe("USDC");
+    expect((await api.ledger.overview({ ledgerId })).displayCurrency).toBe("ARS");
+  });
+});
+
+describe("access control", () => {
+  it("refuses a stranger on every procedure that takes a ledger", async () => {
+    const { ledgerId, ids, commands, as } = await bootstrap();
+    const stranger = as(`stranger-${randomUUID()}`);
+    const range = { ledgerId, from: "2026-03-01", to: "2026-03-31" };
+    const calls: [string, () => Promise<unknown>][] = [
+      ["ledger.overview", () => stranger.ledger.overview({ ledgerId })],
+      ["ledger.archive", () => stranger.ledger.archive({ ledgerId })],
+      ["ledger.lockPeriod", () => stranger.ledger.lockPeriod({ ledgerId, date: "2026-03-01" })],
+      ["ledger.reopenPeriod", () => stranger.ledger.reopenPeriod({ ledgerId, date: "2026-03-01", reason: "x" })],
+      ["account.list", () => stranger.account.list({ ledgerId })],
+      ["account.create", () => stranger.account.create({ ledgerId, kind: "EXPENSE", name: "X", subtype: "X", openedAt: "2026-03-01" })],
+      ["account.close", () => stranger.account.close({ ledgerId, accountId: ids.food })],
+      ["account.reopen", () => stranger.account.reopen({ ledgerId, accountId: ids.food })],
+      ["rate.list", () => stranger.rate.list({ ledgerId })],
+      ["rate.add", () => stranger.rate.add({ ledgerId, base: "BTC", quote: "ARS", rate: "1", effectiveAt: NOON, source: "MANUAL", sourceType: "MANUAL" })],
+      ["operation.post", () => stranger.operation.post({ ledgerId, command: commands.income("1") })],
+      ["operation.reverse", () => stranger.operation.reverse({ ledgerId, operationId: randomUUID(), idempotencyKey: "k", reason: "r" })],
+      ["operation.correct", () => stranger.operation.correct({ ledgerId, operationId: randomUUID(), reason: "r", replacement: commands.income("1") })],
+      ["operation.journal", () => stranger.operation.journal({ ledgerId })],
+      ["operation.assert", () => stranger.operation.assert({ ledgerId, accountId: ids.bank, asOf: NOON, nativeAmount: "1" })],
+      ["report.balances", () => stranger.report.balances({ ledgerId })],
+      ["report.netWorth", () => stranger.report.netWorth({ ledgerId })],
+      ["report.incomeExpense", () => stranger.report.incomeExpense(range)],
+      ["report.cashFlow", () => stranger.report.cashFlow(range)],
+      ["report.statement", () => stranger.report.statement({ ledgerId, accountId: ids.bank })],
+      ["report.bridge", () => stranger.report.bridge(range)],
+      ["settings.setDisplayCurrency", () => stranger.settings.setDisplayCurrency({ ledgerId, currency: "USDC" })],
+      ["audit.integrityCheck", () => stranger.audit.integrityCheck({ ledgerId })],
+    ];
+    for (const [name, call] of calls) await expect(call(), name).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await stranger.ledger.list()).toEqual([]);
+  });
+
+  it("lets a VIEWER read and set their display currency but not write", async () => {
+    const { ledgerId, ids, commands, as } = await bootstrap();
+    const viewerId = `viewer-${randomUUID()}`;
+    await addMember(ledgerId, viewerId, "VIEWER");
+    const viewer = as(viewerId);
+    expect((await viewer.report.netWorth({ ledgerId })).displayCurrency).toBe("ARS");
+    expect((await viewer.account.list({ ledgerId })).length).toBeGreaterThan(0);
+    await viewer.settings.setDisplayCurrency({ ledgerId, currency: null });
+    await expect(viewer.operation.post({ ledgerId, command: commands.income("1") })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(viewer.account.close({ ledgerId, accountId: ids.food })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(viewer.ledger.archive({ ledgerId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("answers UNAUTHORIZED without a user", async () => {
+    const { as, ledgerId } = await bootstrap();
+    await expect(as(null).ledger.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(as(null).report.netWorth({ ledgerId })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});
+
+describe("the router", () => {
+  it("exposes the expected top-level namespaces", () => {
+    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "ledger", "operation", "rate", "report", "settings", "workbook"]);
+  });
+});

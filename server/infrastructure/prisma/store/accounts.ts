@@ -1,7 +1,8 @@
-import { StoreInvariantError } from "@/server/application/errors";
+import { IdempotencyConflictError, StoreInvariantError } from "@/server/application/errors";
 import type { LedgerTx } from "@/server/application/ports";
 import type { Account } from "@/server/domain";
 import type { CurrencyCatalog } from "@/server/infrastructure/prisma/store/currencies";
+import { findSqlError } from "@/server/infrastructure/prisma/errors";
 import type { DbTx, StoreEnv } from "@/server/infrastructure/prisma/types";
 
 export function createAccounts(tx: DbTx, env: StoreEnv, currencies: CurrencyCatalog): LedgerTx["accounts"] {
@@ -28,22 +29,42 @@ export function createAccounts(tx: DbTx, env: StoreEnv, currencies: CurrencyCata
       return Promise.all(rows.map(toAccount));
     },
 
+    async info() {
+      const rows = await tx.orm.public.Account.where({ ledgerId }).orderBy((a) => a.name.asc()).all();
+      const infos = await Promise.all(
+        rows.map(async (row) => ({
+          ...(await toAccount(row)),
+          subtype: row.subtype,
+          ...(row.parentId !== null && { parentId: row.parentId }),
+          ...(row.systemKey !== null && { systemKey: row.systemKey }),
+        })),
+      );
+      return infos.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    },
+
     async create(a) {
       const currencyId = a.currency === undefined ? undefined : await currencies.repo.idOf(a.currency);
-      const row = await tx.orm.public.Account.create({
-        id: a.id,
-        ledgerId,
-        kind: a.kind,
-        name: a.name,
-        subtype: a.subtype,
-        isSystem: a.systemKey !== undefined,
-        openedAt: a.openedAt,
-        createdBy: actor.userId,
-        ...(currencyId !== undefined && { currencyId }),
-        ...(a.parentId !== undefined && { parentId: a.parentId }),
-        ...(a.systemKey !== undefined && { systemKey: a.systemKey }),
-      });
-      return toAccount(row);
+      try {
+        const row = await tx.orm.public.Account.create({
+          id: a.id,
+          ledgerId,
+          kind: a.kind,
+          name: a.name,
+          subtype: a.subtype,
+          isSystem: a.systemKey !== undefined,
+          openedAt: a.openedAt,
+          createdBy: actor.userId,
+          ...(currencyId !== undefined && { currencyId }),
+          ...(a.parentId !== undefined && { parentId: a.parentId }),
+          ...(a.systemKey !== undefined && { systemKey: a.systemKey }),
+        });
+        return toAccount(row);
+      } catch (error) {
+        // The id is a primary key shared by every ledger: a hit means the client reused an id (R15).
+        const sql = findSqlError(error);
+        if (sql?.sqlState === "23505" && sql.constraint?.endsWith("_pkey")) throw new IdempotencyConflictError(a.id);
+        throw error;
+      }
     },
 
     async update(id, patch) {

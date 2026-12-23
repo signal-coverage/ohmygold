@@ -19,7 +19,6 @@ import { planIncome } from "@/server/domain/rules/income";
 import type { PlannedEntry } from "@/server/domain/rules/types";
 import { ARS, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/server/domain/testing/fixtures";
 
-const TZ = "America/Argentina/Buenos_Aires";
 const lotA = (): Lot =>
   newLot({ accountId: "bank-usdc", id: "A", currency: "USDC", acquiredAt: at("2026-01-01T00:00:00Z"), qty: d("1000"), costFunctional: d("1200000.00"), sourcePostingRef: "p" });
 
@@ -44,7 +43,6 @@ function inputFor(planned: PlannedEntry, over: Partial<ReversalInput> = {}): Rev
     lotsCreatedByOriginal: planned.lotsCreated.map((l) => l.id),
     lots: planned.lotsAfter,
     now: at("2026-03-15T15:00:00Z"),
-    timezone: TZ,
     ledgerStatus: "ACTIVE",
     accounts: makeAccounts(),
     ...over,

@@ -1,6 +1,7 @@
 import { DomainError } from "@/server/domain/errors";
 import { type Decimal, roundHalfEven } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
+import { figureText } from "@/server/domain/money/number-format";
 
 const UNIT_COST_SCALE = 18;
 
@@ -36,19 +37,19 @@ export interface LotConsumption extends LotTake {
 
 export class InvalidQuantityError extends DomainError {
   constructor(qty: Decimal) {
-    super("QTY_INVALID", `Quantity must be greater than zero, got ${qty.toString()}`);
+    super("QTY_INVALID", `La cantidad debe ser mayor que cero y se recibió ${figureText(qty.toFixed())}`);
   }
 }
 
 export class InsufficientLotsError extends DomainError {
   constructor(accountId: string, currency: string, wanted: Decimal, available: Decimal) {
-    super("LOTS_INSUFFICIENT", `Cannot dispose of ${wanted.toString()} ${currency} from account ${accountId}: its lots hold only ${available.toString()}`);
+    super("LOTS_INSUFFICIENT", `No se pueden retirar ${figureText(wanted.toFixed())} ${currency} de la cuenta ${accountId}: sus lotes solo tienen ${figureText(available.toFixed())}`);
   }
 }
 
 export class LotNotFoundError extends DomainError {
   constructor(lotId: string) {
-    super("LOT_NOT_FOUND", `Lot ${lotId} not found`);
+    super("LOT_NOT_FOUND", `No se encontró el lote ${lotId}`);
   }
 }
 

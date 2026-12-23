@@ -2,6 +2,7 @@ import { OperationNotFoundError, OutOfOrderLotActivityError, StoreInvariantError
 import type { LedgerRecord, LedgerTx } from "@/server/application/ports";
 import { lotKey } from "@/server/application/context";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
+import { provenanceFields, type Provenance } from "@/server/application/use-cases/post-in-tx";
 import { RULE_VERSION, planReversal, type PostedPosting } from "@/server/domain";
 
 /** The request a reversal operation stores as its payload; two reversals with one key are the same request iff these match. */
@@ -28,7 +29,7 @@ export interface ReversedOperation {
 export async function reverseInTx(
   tx: LedgerTx,
   deps: UseCaseDeps,
-  input: { ledger: LedgerRecord; operationId: string; idempotencyKey: string; reason: string; requestedEffectiveAt?: Date },
+  input: { ledger: LedgerRecord; operationId: string; idempotencyKey: string; reason: string; requestedEffectiveAt?: Date; original?: Provenance },
 ): Promise<ReversedOperation> {
   const { ledger, operationId } = input;
   const { ids } = deps;
@@ -46,8 +47,7 @@ export async function reverseInTx(
     consumptionsByOriginal: consumed,
     lotsCreatedByOriginal: await tx.lots.createdBy(entry.id),
     lots: await tx.lots.all(),
-    now: deps.clock.now(),
-    timezone: ledger.timezone,
+    now: deps.clock.wallNow(),
     ledgerStatus: ledger.status,
     ...(input.requestedEffectiveAt !== undefined && { requestedEffectiveAt: input.requestedEffectiveAt }),
     ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
@@ -74,6 +74,7 @@ export async function reverseInTx(
     ruleVersion: RULE_VERSION,
     idempotencyKey: input.idempotencyKey,
     reversesOperationId: operationId,
+    ...provenanceFields(input.original),
   });
 
   const postings: PostedPosting[] = plan.mirror.map((p) => ({ ...p, id: ids.newId() }));

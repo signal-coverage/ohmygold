@@ -3,23 +3,11 @@ import { IdempotencyConflictError, NotAMemberError, ValidationError } from "@/se
 import type { Actor } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
-import { InvalidTimezoneError, toLocalDate } from "@/server/domain";
-
-function isKnownTimezone(timezone: string): boolean {
-  try {
-    toLocalDate(new Date(0), timezone);
-    return true;
-  } catch (error) {
-    if (error instanceof InvalidTimezoneError) return false;
-    throw error;
-  }
-}
 
 const schema = z.object({
   ledgerId: z.uuid(),
-  name: z.string().trim().min(1, "must not be blank").max(120),
+  name: z.string().trim().min(1, "no puede estar vacío").max(120),
   functionalCurrency: z.string().trim().min(1),
-  timezone: z.string().trim().min(1).refine(isKnownTimezone, "unknown IANA timezone"),
 });
 
 export interface CreateLedgerInput {
@@ -28,8 +16,6 @@ export interface CreateLedgerInput {
   name: string;
   /** Code of a system catalog currency. */
   functionalCurrency: string;
-  /** IANA timezone; dates of the ledger are local to it (R17). */
-  timezone: string;
   actor: Actor;
 }
 
@@ -46,16 +32,16 @@ export async function createLedger(deps: UseCaseDeps, input: CreateLedgerInput):
     const existing = await tx.ledgers.get();
     if (existing) {
       if (!(await tx.members.get(actor.userId))) throw new NotAMemberError(actor.userId, params.ledgerId);
-      const same = existing.name === params.name && existing.functional.code === params.functionalCurrency && existing.timezone === params.timezone;
+      const same = existing.name === params.name && existing.functional.code === params.functionalCurrency;
       if (!same) throw new IdempotencyConflictError(params.ledgerId);
       return { ledgerId: params.ledgerId, created: false };
     }
 
     if (!(await tx.currencies.all()).some((c) => c.code === params.functionalCurrency)) {
-      throw new ValidationError([`functionalCurrency: "${params.functionalCurrency}" is not a catalog currency`]);
+      throw new ValidationError([`functionalCurrency: "${params.functionalCurrency}" no es una moneda del catálogo`]);
     }
 
-    await tx.ledgers.create({ id: params.ledgerId, name: params.name, functionalCurrency: params.functionalCurrency, timezone: params.timezone });
+    await tx.ledgers.create({ id: params.ledgerId, name: params.name, functionalCurrency: params.functionalCurrency });
     await tx.members.add(actor.userId, "OWNER");
     for (const spec of SYSTEM_ACCOUNT_SPECS) {
       await tx.accounts.create({ id: deps.ids.newId(), kind: spec.kind, name: spec.name, subtype: spec.subtype, systemKey: spec.key, openedAt: SYSTEM_ACCOUNT_OPENED_AT });
@@ -65,7 +51,7 @@ export async function createLedger(deps: UseCaseDeps, input: CreateLedgerInput):
       action: "LEDGER_CREATED",
       entityType: "ledger",
       entityId: params.ledgerId,
-      after: { name: params.name, functionalCurrency: params.functionalCurrency, timezone: params.timezone },
+      after: { name: params.name, functionalCurrency: params.functionalCurrency },
     });
     return { ledgerId: params.ledgerId, created: true };
   });

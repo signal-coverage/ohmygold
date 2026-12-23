@@ -22,7 +22,7 @@ export function planOperation(
 ): PlannedEntry {
   const money = (input: MoneyInput): Money => {
     const currency = currencies.get(input.currency);
-    if (currency === undefined) throw new ValidationError([`unknown currency ${input.currency}`]);
+    if (currency === undefined) throw new ValidationError([`moneda desconocida: ${input.currency}`]);
     return Money.of(input.amount, currency);
   };
   const lineOf = (line: { accountId: string; amount: MoneyInput }) => ({ accountId: line.accountId, amount: money(line.amount) });
@@ -89,5 +89,5 @@ function applyOverrides(ctx: PostingContext, command: PostCommand): PostingConte
 }
 
 function assertNever(value: never): never {
-  throw new ValidationError([`unsupported operation type ${JSON.stringify(value)}`]);
+  throw new ValidationError([`tipo de operación no admitido: ${JSON.stringify(value)}`]);
 }

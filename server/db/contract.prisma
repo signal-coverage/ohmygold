@@ -63,7 +63,6 @@ model Ledger {
   id                   Uuid         @id @onCreate(uuid(7))
   name                 String
   functionalCurrencyId Uuid
-  timezone             String
   lockedThrough        Date?
   status               LedgerStatus @default(ACTIVE)
   sourceExportCode     String?
@@ -400,6 +399,7 @@ model ImportRecord {
 
   resultingLedger Ledger @relation(fields: [resultingLedgerId], references: [id], onDelete: Restrict)
 
+  @@index([fileHash])
   @@rls
   @@map("import_record")
 }
@@ -510,4 +510,12 @@ policy_select member_ledgers {
   target = Ledger
   roles  = [ohmygold_app]
   using  = sql`EXISTS (SELECT 1 FROM public.ledger_member m WHERE m."ledgerId" = ledger.id AND m."userId" = current_setting('app.user_id', true))`
+}
+
+// "You already imported this file" (spec section 12): an import runs in the scope of a brand-new ledger, so the records of
+// the user's other ledgers are readable through membership.
+policy_select member_imports {
+  target = ImportRecord
+  roles  = [ohmygold_app]
+  using  = sql`EXISTS (SELECT 1 FROM public.ledger_member m WHERE m."ledgerId" = import_record."resultingLedgerId" AND m."userId" = current_setting('app.user_id', true))`
 }

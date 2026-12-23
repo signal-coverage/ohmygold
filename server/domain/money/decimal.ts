@@ -24,10 +24,10 @@ export function d(value: DecimalInput): Decimal {
     throw new TypeError("Decimal input must be a string or a Decimal, never a number");
   }
   if (typeof value === "string" && !PLAIN_DECIMAL.test(value)) {
-    throw new InvalidDecimalError(`Not a plain decimal: ${JSON.stringify(value)}`);
+    throw new InvalidDecimalError(`No es un número decimal simple: ${JSON.stringify(value)}`);
   }
   const result = new Decimal(value);
-  if (!result.isFinite()) throw new InvalidDecimalError("A decimal must be finite");
+  if (!result.isFinite()) throw new InvalidDecimalError("El número debe ser finito");
   return result;
 }
 

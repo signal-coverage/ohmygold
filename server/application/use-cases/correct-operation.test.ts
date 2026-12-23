@@ -9,8 +9,16 @@ import { CannotReverseReversalError, LotInUseError, PeriodLockedError, RateNotFo
 
 async function setup() {
   const base = await setupPostingWorld();
-  const correct = (operationId: string, replacement: unknown, over: { reason?: string; reverseAt?: Date } = {}) =>
-    correctOperation(base.world.deps, { ledgerId: base.ledgerId, actor: OWNER, operationId, reason: over.reason ?? "wrong amount", replacement, ...(over.reverseAt && { reverseAt: over.reverseAt }) });
+  const correct = (operationId: string, replacement: unknown, over: { reason?: string; reverseAt?: Date; redateIfLocked?: boolean } = {}) =>
+    correctOperation(base.world.deps, {
+      ledgerId: base.ledgerId,
+      actor: OWNER,
+      operationId,
+      reason: over.reason ?? "wrong amount",
+      replacement,
+      ...(over.reverseAt && { reverseAt: over.reverseAt }),
+      ...(over.redateIfLocked !== undefined && { redateIfLocked: over.redateIfLocked }),
+    });
   return { ...base, correct };
 }
 
@@ -168,6 +176,44 @@ describe("correctOperation", () => {
       const before = await stats();
       await expect(correct(original.operationId, commands.expenseArs("300"))).rejects.toBeInstanceOf(PeriodLockedError);
       expect(await stats()).toEqual(before);
+    });
+  });
+
+  describe("redateIfLocked", () => {
+    async function locked() {
+      const base = await setup();
+      await base.post(base.commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await base.post(base.commands.expenseArs("250"));
+      await base.run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-15" }));
+      base.world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+      return { ...base, original };
+    }
+
+    it("dates the replacement at the first open local day instead of refusing it", async () => {
+      const { commands, correct, run, original } = await locked();
+      const result = await correct(original.operationId, commands.expenseArs("300"), { redateIfLocked: true });
+      const replacement = await run("read", (tx) => tx.operations.get(result.operationId));
+      expect(replacement?.effectiveDate).toBe("2026-03-16");
+      expect(replacement?.effectiveAt.toISOString()).toBe("2026-03-16T00:00:00.000Z");
+      expect(replacement?.supersedesOperationId).toBe(original.operationId);
+    });
+
+    it("leaves a replacement that is already in the open period where it is", async () => {
+      const { commands, correct, run, original } = await locked();
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: "2026-03-18T12:00:00.000Z" }), { redateIfLocked: true });
+      expect((await run("read", (tx) => tx.operations.get(result.operationId)))?.effectiveDate).toBe("2026-03-18");
+    });
+
+    it("is replay-safe with the same inputs", async () => {
+      const { commands, correct, original } = await locked();
+      const replacement = commands.expenseArs("300");
+      const first = await correct(original.operationId, replacement, { redateIfLocked: true });
+      expect(await correct(original.operationId, replacement, { redateIfLocked: true })).toMatchObject({ operationId: first.operationId, replayed: true });
+    });
+
+    it("still refuses without the flag", async () => {
+      const { commands, correct, original } = await locked();
+      await expect(correct(original.operationId, commands.expenseArs("300"))).rejects.toBeInstanceOf(PeriodLockedError);
     });
   });
 

@@ -14,8 +14,8 @@ export function planAdjustment(
   p: { accountId: string; direction: "INCREASE" | "DECREASE"; amount: Money; reason: string },
 ): PlannedEntry {
   const account = requireAccount(ctx, p.accountId, ["ASSET"]);
-  requirePositive(p.amount, "Adjustment amount");
-  if (p.reason.trim() === "") throw new InvalidOperationError("An adjustment requires a reason");
+  requirePositive(p.amount, "El importe del ajuste");
+  if (p.reason.trim() === "") throw new InvalidOperationError("Un ajuste necesita un motivo");
 
   const { currency } = p.amount;
   const qty = p.amount.amount;

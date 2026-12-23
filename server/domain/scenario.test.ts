@@ -15,7 +15,6 @@ import {
 } from "@/server/domain";
 import { ARS, LEDGER_ID, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/server/domain/testing/fixtures";
 
-const TZ = "America/Argentina/Buenos_Aires";
 
 /** A tiny in-memory ledger that applies planned entries the way the persistence layer will. */
 class Harness {
@@ -76,7 +75,6 @@ class Harness {
       lotsCreatedByOriginal: planned.lotsCreated.map((l) => l.id),
       lots: this.lots,
       now: at(now),
-      timezone: TZ,
       ledgerStatus: "ACTIVE",
       accounts: makeAccounts(),
     });

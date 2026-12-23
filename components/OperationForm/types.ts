@@ -1,0 +1,73 @@
+import type { ReactNode } from "react";
+import type { z } from "zod";
+import type { Account } from "@/lib/accounts/types";
+import type { Scaled } from "@/lib/forms/checker";
+import type { FormState } from "@/lib/forms/useForm";
+import type { LocalDateTime } from "@/lib/format";
+import type { postCommandSchema } from "@/server/application/commands";
+
+/** What `operation.post` takes. A type only: the schema itself reaches server code. */
+export type PostCommandInput = z.input<typeof postCommandSchema>;
+export type OperationType = PostCommandInput["type"];
+
+type WithoutKey<Command> = Command extends unknown ? Omit<Command, "idempotencyKey"> : never;
+export type OperationBody = WithoutKey<PostCommandInput>;
+/** A type alias, unlike an interface, fits the API's record of unknowns. */
+export type OperationCommand = OperationBody & { idempotencyKey: string };
+
+/** The fields of every type of operation. Each type shows and sends only its own. */
+export interface OperationValues {
+  at: LocalDateTime;
+  description: string;
+  /** The account the operation is about; the one money leaves in a transfer or conversion. */
+  accountId: string | null;
+  toAccountId: string | null;
+  categoryId: string | null;
+  amount: string;
+  toAmount: string;
+  /** What a conversion between two foreign currencies was worth in the ledger's own. */
+  executed: string;
+  hasFee: boolean;
+  feeAmount: string;
+  feeCategoryId: string | null;
+  costKind: string | null;
+  cost: string;
+  direction: string | null;
+  reason: string;
+  /** The currency the override was typed for. Null while the recorded rate is used. */
+  overrideBase: string | null;
+  overrideRate: string;
+  overrideReason: string;
+}
+
+/** What the form knows of the ledger. */
+export interface Book {
+  accounts: readonly Account[];
+  currencies: readonly Scaled[];
+  functional: Scaled;
+  /** The instant of the operation being corrected. */
+  originalAt?: string;
+  /** What the books valued it at, when that cannot be told from a value stated by hand. */
+  originalValue?: string;
+}
+
+export interface OperationFormProps {
+  type: OperationType;
+  accounts: readonly Account[];
+  /** The operation being corrected; without it the form starts empty. */
+  original?: { values: Partial<OperationValues>; effectiveAt: string; bookedValue?: string };
+  submitLabel: string;
+  /** Reject to keep the form open with the reason. */
+  onSubmit: (command: OperationCommand) => Promise<unknown>;
+  /** Fields of the caller's, above the operation's own. */
+  header?: ReactNode;
+  /** Checks the caller's fields on submit; false stops it. */
+  validateHeader?: () => boolean;
+  actions?: ReactNode;
+}
+
+/** What each type's fields get. */
+export interface OperationFieldsProps {
+  form: FormState<OperationValues>;
+  book: Book;
+}

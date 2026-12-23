@@ -34,13 +34,13 @@ export interface RateQuery {
 
 export class RateNotFoundError extends DomainError {
   constructor(q: RateQuery) {
-    super("RATE_NOT_FOUND", `No ${q.source} rate for ${q.base}/${q.quote} at or before ${q.at.toISOString()}`);
+    super("RATE_NOT_FOUND", `No hay un tipo de cambio ${q.base}/${q.quote} de ${q.source} al ${q.at.toISOString()} o antes`);
   }
 }
 
 export class StaleRateError extends DomainError {
   constructor(q: RateQuery, effectiveAt: Date) {
-    super("RATE_STALE", `Latest ${q.source} rate for ${q.base}/${q.quote} is from ${effectiveAt.toISOString()}, older than allowed`);
+    super("RATE_STALE", `El último tipo de cambio ${q.base}/${q.quote} de ${q.source} es del ${effectiveAt.toISOString()}, más antiguo de lo permitido`);
   }
 }
 
@@ -58,8 +58,8 @@ export function identityRate(at: Date): RateSnapshot {
 
 export function overrideRate(input: { rate: DecimalInput; at: Date; source: string; reason: string }): RateSnapshot {
   const rate = d(input.rate);
-  if (!rate.greaterThan(0)) throw new InvalidRateError("A rate must be greater than zero");
-  if (input.reason.trim() === "") throw new InvalidRateError("A rate override requires a reason");
+  if (!rate.greaterThan(0)) throw new InvalidRateError("El tipo de cambio debe ser mayor que cero");
+  if (input.reason.trim() === "") throw new InvalidRateError("Un tipo de cambio propio necesita un motivo");
   return { rate, source: input.source, effectiveAt: input.at, origin: "USER_OVERRIDE" };
 }
 

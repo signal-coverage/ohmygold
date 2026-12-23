@@ -1,30 +1,31 @@
 import { DomainError } from "@/server/domain/errors";
 import { Decimal, d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
+import { figureText } from "@/server/domain/money/number-format";
 import { identityRate } from "@/server/domain/rates/rates";
 import type { Account, PlannedPosting } from "@/server/domain/ledger/types";
 
 export class UnbalancedEntryError extends DomainError {
   constructor(residue: Decimal, limit: Decimal) {
-    super("ENTRY_UNBALANCED", `Entry is off by ${residue.toString()} in functional currency (allowed rounding: ${limit.toString()})`);
+    super("ENTRY_UNBALANCED", `El asiento difiere en ${figureText(residue.toFixed())} en moneda funcional (redondeo permitido: ${figureText(limit.toFixed())})`);
   }
 }
 
 export class CurrencyNettingError extends DomainError {
   constructor(currencyCode: string, net: Decimal) {
-    super("CURRENCY_NOT_NETTED", `Native ${currencyCode} amounts net to ${net.toString()}, expected 0`);
+    super("CURRENCY_NOT_NETTED", `Los importes en ${currencyCode} suman ${figureText(net.toFixed())} y deberían sumar 0`);
   }
 }
 
 export class AccountCurrencyMismatchError extends DomainError {
   constructor(accountId: string, expected: string | undefined, actual: string) {
-    super("ACCOUNT_CURRENCY_MISMATCH", `Account ${accountId} holds ${expected ?? "no currency"}, got a ${actual} posting`);
+    super("ACCOUNT_CURRENCY_MISMATCH", `La cuenta ${accountId} es en ${expected ?? "ninguna moneda"} y recibió un movimiento en ${actual}`);
   }
 }
 
 export class UnknownAccountError extends DomainError {
   constructor(accountId: string) {
-    super("ACCOUNT_UNKNOWN", `Unknown account ${accountId}`);
+    super("ACCOUNT_UNKNOWN", `Cuenta desconocida: ${accountId}`);
   }
 }
 

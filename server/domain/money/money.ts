@@ -1,5 +1,6 @@
 import { DomainError } from "@/server/domain/errors";
 import { type Decimal, type DecimalInput, d, roundHalfEven } from "@/server/domain/money/decimal";
+import { figureText } from "@/server/domain/money/number-format";
 
 export interface Currency {
   readonly code: string;
@@ -9,13 +10,13 @@ export interface Currency {
 
 export class AmountPrecisionError extends DomainError {
   constructor(amount: Decimal, currency: Currency) {
-    super("AMOUNT_PRECISION", `${amount.toString()} has more than ${currency.scale} decimals for ${currency.code}`);
+    super("AMOUNT_PRECISION", `${figureText(amount.toFixed())} tiene más de ${currency.scale} decimales para ${currency.code}`);
   }
 }
 
 export class CurrencyMismatchError extends DomainError {
   constructor(left: Currency, right: Currency) {
-    super("CURRENCY_MISMATCH", `Cannot combine ${left.code} with ${right.code}`);
+    super("CURRENCY_MISMATCH", `No se puede combinar ${left.code} con ${right.code}`);
   }
 }
 

@@ -1,4 +1,4 @@
-import { commandPayload, parsePostCommand } from "@/server/application/commands";
+import { commandPayload, parsePostCommand, requireUuidAccountIds } from "@/server/application/commands";
 import type { DuplicateWarning } from "@/server/application/context";
 import { LedgerNotFoundError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
@@ -21,6 +21,7 @@ export interface PostOperationResult {
  */
 export async function postOperation(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; command: unknown }): Promise<PostOperationResult> {
   const command = parsePostCommand(input.command);
+  requireUuidAccountIds(command);
   const payload = commandPayload(command);
 
   return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {

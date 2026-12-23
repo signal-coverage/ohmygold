@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ForbiddenError, NotAMemberError, ValidationError } from "@/server/application/errors";
+import { ForbiddenError, IdempotencyConflictError, NotAMemberError, ValidationError } from "@/server/application/errors";
 import { OWNER, SEEDED } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { createAccount } from "@/server/application/use-cases/create-account";
@@ -92,5 +92,40 @@ describe("createAccount", () => {
   it("does not collide with the seeded names (accounts are not unique by name)", async () => {
     const { create } = await setup();
     await expect(create({ name: SEEDED.cashArs, currency: "ARS", subtype: "CASH" })).resolves.toHaveProperty("accountId");
+  });
+
+  describe("client-chosen ids (R15)", () => {
+    it("creates the account under the given id and replays it without writing", async () => {
+      const { create, run } = await setup();
+      const accountId = randomUUID();
+      expect(await create({ accountId })).toEqual({ accountId, replayed: false });
+      const audit = (await run("read", (tx) => tx.audit.all())).length;
+      const accounts = (await run("read", (tx) => tx.accounts.all())).length;
+      expect(await create({ accountId })).toEqual({ accountId, replayed: true });
+      expect((await run("read", (tx) => tx.audit.all())).length).toBe(audit);
+      expect((await run("read", (tx) => tx.accounts.all())).length).toBe(accounts);
+    });
+
+    it("conflicts when the id is reused for a different account", async () => {
+      const { create } = await setup();
+      const accountId = randomUUID();
+      await create({ accountId });
+      await expect(create({ accountId, name: "Other name" })).rejects.toBeInstanceOf(IdempotencyConflictError);
+      await expect(create({ accountId, currency: "ARS" })).rejects.toBeInstanceOf(IdempotencyConflictError);
+    });
+
+    it("conflicts when the id belongs to a system account or to another ledger", async () => {
+      const { create, run, world } = await setup();
+      const systemId = (await run("read", (tx) => tx.accounts.all())).find((a) => a.isSystem)!.id;
+      await expect(create({ accountId: systemId })).rejects.toBeInstanceOf(IdempotencyConflictError);
+      const other = await world.seed({ userId: "u2" });
+      const foreign = await createAccount(world.deps, { ledgerId: other.ledgerId, actor: other.actor, kind: "ASSET", name: "Brokerage", subtype: "BROKERAGE", currency: "USDC", openedAt: "2026-02-01" });
+      await expect(create({ accountId: foreign.accountId })).rejects.toBeInstanceOf(IdempotencyConflictError);
+    });
+
+    it("rejects an id that is not a UUID", async () => {
+      const { create } = await setup();
+      await expect(create({ accountId: "not-a-uuid" })).rejects.toBeInstanceOf(ValidationError);
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SQLSTATE, expectSqlError, migratedDatabase, newId } from "./testing/database";
 import { worldBuilders } from "./testing/world";
+import { SYSTEM_CURRENCIES } from "@/server/application/system-currencies";
 
 const db = migratedDatabase();
 const { newWorld } = worldBuilders(db);
@@ -22,6 +23,11 @@ describe("system currency catalog", () => {
       await db.query(`SELECT code, kind, scale FROM currency WHERE "ledgerId" IS NULL AND code = ANY($1) ORDER BY code`, [CATALOG.map((c) => c.code)])
     ).rows;
     expect(rows).toEqual(CATALOG);
+  });
+
+  it("matches the catalog the application exposes, names included", async () => {
+    const rows = (await db.query(`SELECT code, name, kind, scale FROM currency WHERE "ledgerId" IS NULL ORDER BY code`)).rows;
+    expect(rows).toEqual([...SYSTEM_CURRENCIES].sort((a, b) => (a.code < b.code ? -1 : 1)).map((c) => ({ code: c.code, name: c.name, kind: c.kind, scale: c.scale })));
   });
 
   it("is readable by the application role under any ledger scope, and cannot be extended by it", async () => {

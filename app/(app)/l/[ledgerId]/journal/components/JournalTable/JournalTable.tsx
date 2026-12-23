@@ -1,0 +1,49 @@
+"use client";
+
+import { Button } from "@/components/ui/Button";
+import { Table } from "@/components/ui/Table";
+import { useCurrentLedger } from "@/lib/ledger/currentLedger";
+import { JournalEntry } from "../JournalEntry";
+import { Movements } from "./components/Movements";
+import { ACTIONS } from "./styles";
+import type { JournalTableProps } from "./types";
+
+export function JournalTable({ items, reversals, isFiltered, onReverse, onCorrect }: JournalTableProps) {
+  const { readOnlyReason } = useCurrentLedger();
+  const loaded = new Set(items.map((item) => item.operationId));
+  const disabledReason = readOnlyReason ?? (reversals.isComplete ? undefined : "Comprobando si ya fue anulada.");
+  return (
+    <Table
+      label="Diario"
+      rows={items}
+      rowKey={(item) => item.entryId}
+      emptyContent={isFiltered ? "Nada coincide con estos filtros." : "Todavía no se registró nada."}
+      columns={[
+        {
+          id: "operation",
+          header: "Operación",
+          isRowHeader: true,
+          cell: (item) => <JournalEntry item={item} reversal={reversals.byOriginal.get(item.operationId)} isLoaded={(operationId) => loaded.has(operationId)} />,
+        },
+        { id: "movements", header: "Movimientos (+ débito, - crédito)", cell: (item) => <Movements postings={item.postings} /> },
+        {
+          id: "actions",
+          header: "Acciones",
+          align: "end",
+          cell: (item) =>
+            item.kind === "POSTING" &&
+            !reversals.byOriginal.has(item.operationId) && (
+              <div className={ACTIONS}>
+                <Button size="sm" variant="ghost" ariaLabel={`Corregir ${item.description}`} disabledReason={disabledReason} onPress={() => onCorrect(item)}>
+                  Corregir
+                </Button>
+                <Button size="sm" variant="ghost" ariaLabel={`Anular ${item.description}`} disabledReason={disabledReason} onPress={() => onReverse(item)}>
+                  Anular
+                </Button>
+              </div>
+            ),
+        },
+      ]}
+    />
+  );
+}

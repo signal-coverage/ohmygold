@@ -1,0 +1,341 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FEES, FOOD, UNRECONCILED } from "@/lib/testing/accounts";
+import { entry, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
+import { LEDGER_A } from "@/lib/testing/ledgers";
+import { renderInLedger } from "@/lib/testing/renderInLedger";
+import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
+import { choose, selectTrigger } from "@/lib/testing/user";
+import { JournalScreen } from ".";
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") }));
+afterEach(() => void vi.useRealTimers());
+
+const setup = (items: TestEntry[], handlers: ApiHandlers = {}, ledger = {}) =>
+  renderInLedger(<JournalScreen />, { "account.list": () => ACCOUNTS, "operation.journal": () => ({ items }), ...handlers }, ledger);
+const rowOf = async (text: string) => (await screen.findByText(text)).closest("tr")!;
+const reject = (appCode: string, message = "raw") => () => {
+  throw apiError(message, { code: "UNPROCESSABLE_CONTENT", appCode });
+};
+async function openDialog(action: "Anular" | "Corregir", description: string) {
+  await userEvent.click(await screen.findByRole("button", { name: `${action} ${description}` }));
+  return within(await screen.findByRole("dialog"));
+}
+
+describe("the journal", () => {
+  it("lists operations as they come, newest first, with every movement and its sign", async () => {
+    await setup([entry(2), entry(1)]);
+    await screen.findByText("Lunch 2");
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getByText(/^Lunch/).textContent)).toEqual(["Lunch 2", "Lunch 1"]);
+    expect(rows[0]).toHaveTextContent("Food");
+    expect(rows[0]).toHaveTextContent("+100,00 ARS");
+    expect(rows[0]).toHaveTextContent("-100,00 ARS");
+    expect(rows[0]).toHaveTextContent("1 dic 2026, 13:00");
+  });
+
+  it("loads the next page on demand, after the rows it has", async () => {
+    const { inputsOf } = await setup([], {
+      "operation.journal": ({ cursor }: { cursor?: string }) => (cursor === undefined ? { items: [entry(2)], nextCursor: "2" } : { items: [entry(1)] }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Cargar más" }));
+    await screen.findByText("Lunch 1");
+    expect(screen.getByText("Lunch 2")).toBeInTheDocument();
+    expect(inputsOf("operation.journal")[1]).toMatchObject({ cursor: "2" });
+    expect(screen.queryByRole("button", { name: "Cargar más" })).not.toBeInTheDocument();
+  });
+
+  it("marks a reversed operation and links it with its reversal, which has its own row", async () => {
+    const original = entry(1);
+    const mirror = reversalOf(original, 2);
+    await setup([mirror, original]);
+    const row = await rowOf("Lunch 1");
+    expect(within(row).getByText("Anulada")).toBeInTheDocument();
+    const toMirror = within(row).getByRole("link", { name: "Ver su anulación" });
+    expect(document.querySelector(toMirror.getAttribute("href")!)).toHaveTextContent("Wrong amount");
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    const mirrorRow = await rowOf("Wrong amount");
+    const toOriginal = within(mirrorRow).getByRole("link", { name: "Ver la operación que anula" });
+    expect(document.querySelector(toOriginal.getAttribute("href")!)).toHaveTextContent("Lunch 1");
+    expect(within(mirrorRow).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("does not link to a row that is not loaded", async () => {
+    await setup([reversalOf(entry(1), 2)]);
+    const row = await rowOf("Wrong amount");
+    expect(within(row).queryByRole("link")).not.toBeInTheDocument();
+    expect(row).toHaveTextContent("Anula una operación anterior");
+  });
+
+  it("marks what is dated in the future", async () => {
+    await setup([entry(2, { effectiveAt: "2027-01-10T13:00:00.000Z" }), entry(1)]);
+    expect(within(await rowOf("Lunch 2")).getByText("Futura")).toBeInTheDocument();
+    expect(within(await rowOf("Lunch 1")).queryByText("Futura")).not.toBeInTheDocument();
+  });
+
+  it("filters by account and dates", async () => {
+    const { inputsOf } = await setup([entry(1)]);
+    await screen.findByText("Lunch 1");
+    await choose("Cuenta", "Cash (ARS)");
+    fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-12-01" } });
+    await waitFor(() => expect(inputsOf("operation.journal").at(-1)).toMatchObject({ ledgerId: LEDGER_A, accountId: CASH_ARS.id, from: "2026-12-01" }));
+  });
+
+  it("does not apply an end before the start", async () => {
+    const { inputsOf } = await setup([entry(1)]);
+    fireEvent.change(await screen.findByLabelText("Desde"), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-12-01" } });
+    expect(await screen.findByText("Es anterior al inicio, así que no se aplica.")).toBeInTheDocument();
+    expect(inputsOf("operation.journal").every((input) => input.to === undefined)).toBe(true);
+  });
+
+  it.each(["0002-01-01", "20266-01-01"])("survives a year still being typed (%s) without applying it", async (date) => {
+    const { inputsOf } = await setup([entry(1)]);
+    await screen.findByText("Lunch 1");
+    const before = inputsOf("operation.journal").length;
+    for (const label of ["Hasta", "Desde"]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: date } });
+      expect(screen.getByLabelText(label)).toHaveValue(date);
+      expect(screen.getByLabelText(label)).toHaveAccessibleDescription("Ingrese una fecha a partir del año 1900. Hasta entonces no se aplica.");
+    }
+    expect(await screen.findByText("Lunch 1")).toBeInTheDocument();
+    expect(inputsOf("operation.journal")).toHaveLength(before);
+    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-12-31" } });
+    await waitFor(() => expect(inputsOf("operation.journal").some((input) => input.to === "2026-12-31")).toBe(true));
+    expect(inputsOf("operation.journal").every((input) => input.from !== date)).toBe(true);
+  });
+
+  it("offers only years of four digits", async () => {
+    await setup([entry(1)]);
+    for (const label of ["Desde", "Hasta"]) {
+      expect(await screen.findByLabelText(label)).toHaveAttribute("min", "1900-01-01");
+      expect(screen.getByLabelText(label)).toHaveAttribute("max", "9999-12-31");
+    }
+  });
+
+  it("knows an operation was reversed after the last day of the filter", async () => {
+    const original = entry(1);
+    const later = [reversalOf(entry(5), 6), reversalOf(original, 2)];
+    await setup([], {
+      "operation.journal": ({ from, cursor }: { from?: string; cursor?: string }) => {
+        if (from !== "2026-12-02") return { items: [original] };
+        return cursor === undefined ? { items: [later[0]], nextCursor: "6" } : { items: [later[1]] };
+      },
+    });
+    await screen.findByText("Lunch 1");
+    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-12-01" } });
+    expect(await within(await rowOf("Lunch 1")).findByText("Anulada")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Anular Lunch 1" })).not.toBeInTheDocument();
+  });
+
+  it("says when there is nothing", async () => {
+    await setup([]);
+    expect(await screen.findByText("Todavía no se registró nada.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a viewer", { role: "VIEWER" as const }],
+    ["an archived ledger", { ledger: { status: "ARCHIVED" as const } }],
+  ])("opens no dialog for %s, by mouse or keyboard", async (_who, ledger) => {
+    await setup([entry(1)], {}, ledger);
+    for (const action of ["Anular", "Corregir"]) {
+      const button = await screen.findByRole("button", { name: `${action} Lunch 1` });
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(button);
+      button.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    }
+  });
+});
+
+describe("reversing", () => {
+  it("requires a reason and is dated today by leaving the date to the server", async () => {
+    const { inputsOf } = await setup([entry(1)], { "operation.reverse": () => ({ reversalOperationId: "r", entryId: "e", seq: 2, replayed: false }) });
+    const dialog = await openDialog("Anular", "Lunch 1");
+    await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
+    expect(await dialog.findByText("Indique por qué se anula.")).toBeInTheDocument();
+    await userEvent.type(dialog.getByLabelText("Motivo"), "Wrong amount");
+    const before = inputsOf("operation.journal").length;
+    await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(inputsOf("operation.reverse")).toEqual([{ ledgerId: LEDGER_A, operationId: entry(1).operationId, reason: "Wrong amount", idempotencyKey: expect.any(String) }]);
+    await waitFor(() => expect(inputsOf("operation.journal").length).toBeGreaterThan(before));
+  });
+
+  it("offers an earlier date, starting at the operation's own", async () => {
+    const { inputsOf } = await setup([entry(1)], { "operation.reverse": () => ({}) });
+    const dialog = await openDialog("Anular", "Lunch 1");
+    await userEvent.type(dialog.getByLabelText("Motivo"), "Wrong");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Fecharla antes de hoy" }));
+    expect(dialog.getByLabelText("Fecha")).toHaveValue("2026-12-01");
+    fireEvent.change(dialog.getByLabelText("Fecha"), { target: { value: "2026-11-30" } });
+    await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
+    expect(await dialog.findByText("Elija un momento entre el de la operación, 1 dic 2026, 13:00, y ahora.")).toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText("Fecha"), { target: { value: "2026-12-05" } });
+    await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
+    await waitFor(() => expect(inputsOf("operation.reverse")).toHaveLength(1));
+    expect(inputsOf("operation.reverse")[0]).toMatchObject({ effectiveAt: "2026-12-05T13:00:00Z" });
+  });
+
+  it("offers no earlier date when every earlier day is locked", async () => {
+    await setup([entry(1)], {}, { ledger: { lockedThrough: "2026-12-22" } });
+    const dialog = await openDialog("Anular", "Lunch 1");
+    expect(dialog.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(dialog.getByText(/con fecha de hoy/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["LOT_IN_USE", /Una operación posterior ya usó el dinero/],
+    ["PERIOD_LOCKED", /período bloqueado/],
+  ])("explains %s and keeps the reason typed", async (code, expected) => {
+    await setup([entry(1)], { "operation.reverse": reject(code) });
+    const dialog = await openDialog("Anular", "Lunch 1");
+    await userEvent.type(dialog.getByLabelText("Motivo"), "Wrong{Enter}");
+    expect(await dialog.findByRole("alert")).toHaveTextContent(expected);
+    expect(dialog.getByLabelText("Motivo")).toHaveValue("Wrong");
+  });
+});
+
+describe("correcting", () => {
+  it("opens the operation form filled in and sends the replacement", async () => {
+    const { inputsOf } = await setup([entry(1)], { "operation.correct": () => ({ reversalOperationId: "r", operationId: "n", replayed: false }) });
+    const dialog = await openDialog("Corregir", "Lunch 1");
+    expect(selectTrigger("Pagado desde")).toHaveTextContent("Bank (ARS)");
+    expect(selectTrigger("Categoría")).toHaveTextContent("Food");
+    expect(dialog.getByLabelText("Fecha")).toHaveValue("2026-12-01");
+    const amount = dialog.getByLabelText("Importe (ARS)");
+    expect(amount).toHaveValue("100");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "90");
+    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    expect(await dialog.findByText("Indique qué estaba mal.")).toBeInTheDocument();
+    await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
+    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(inputsOf("operation.correct")).toEqual([
+      {
+        ledgerId: LEDGER_A,
+        operationId: entry(1).operationId,
+        reason: "Typo",
+        redateIfLocked: false,
+        replacement: {
+          type: "EXPENSE",
+          idempotencyKey: expect.any(String),
+          effectiveAt: "2026-12-01T13:00:00.000Z",
+          description: "Lunch 1",
+          assetAccountId: BANK_ARS.id,
+          lines: [{ accountId: FOOD.id, amount: { currency: "ARS", amount: "90" } }],
+        },
+      },
+    ]);
+  });
+
+  it("can move the replacement out of a locked period, when asked to", async () => {
+    const { inputsOf } = await setup([entry(1)], { "operation.correct": () => ({}) }, { ledger: { lockedThrough: "2026-12-15" } });
+    const dialog = await openDialog("Corregir", "Lunch 1");
+    const redate = dialog.getByRole("checkbox", { name: "Si su fecha está bloqueada, moverla al primer día abierto, 16 dic 2026" });
+    expect(redate).not.toBeChecked();
+    await userEvent.click(redate);
+    await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
+    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
+    expect(inputsOf("operation.correct")[0]).toMatchObject({ redateIfLocked: true });
+  });
+
+  it("explains a locked period and lots in use", async () => {
+    const answers = [reject("PERIOD_LOCKED", "2026-12-01 is on or before the lock date 2026-12-15"), reject("LOT_IN_USE")];
+    await setup([entry(1)], { "operation.correct": () => answers.shift()!() });
+    const dialog = await openDialog("Corregir", "Lunch 1");
+    await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
+    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("on or before the lock date 2026-12-15");
+    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    await waitFor(() => expect(dialog.getByRole("alert")).toHaveTextContent("Anule primero esa operación posterior"));
+  });
+
+  it("asks again for the reason of an adjustment, which the journal does not show", async () => {
+    await setup([entry(1, { type: "ADJUSTMENT", postings: [posting(CASH_ARS, "-5"), posting(UNRECONCILED, "5")] })]);
+    const dialog = await openDialog("Corregir", "Lunch 1");
+    expect(selectTrigger("El saldo debe")).toHaveTextContent("Bajar");
+    expect(dialog.getByLabelText("Motivo")).toHaveValue("");
+    expect(dialog.getByText(/no muestra el motivo original/)).toBeInTheDocument();
+  });
+
+  describe("a conversion between two foreign currencies", () => {
+    const swap = entry(1, {
+      type: "CONVERSION",
+      postings: [
+        posting(BANK_USD, "-4", { functionalAmount: "-5000" }),
+        posting(CLEARING_USD, "4", { functionalAmount: "5000" }),
+        posting(CLEARING_EUR, "-3.9", { functionalAmount: "-5000" }),
+        posting(BANK_EUR, "3.9", { functionalAmount: "5000" }),
+      ],
+    });
+    const currencies = (["ARS", "USD", "EUR"] as const).map((code) => ({ code, kind: "FIAT" as const, scale: 2 }));
+    async function correctAmounts() {
+      const { inputsOf } = await setup([swap], { "operation.correct": () => ({}) }, { currencies });
+      const dialog = await openDialog("Corregir", "Lunch 1");
+      fireEvent.change(dialog.getByLabelText("Usted entrega (USD)"), { target: { value: "40" } });
+      fireEvent.change(dialog.getByLabelText("Usted recibe (EUR)"), { target: { value: "39" } });
+      await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
+      return { dialog, sent: () => inputsOf("operation.correct")[0]!.replacement };
+    }
+
+    it("leaves its value empty and sends none, so new amounts are not given the old value", async () => {
+      const { dialog, sent } = await correctAmounts();
+      expect(dialog.getByLabelText("Cuánto valía (ARS)")).toHaveValue("");
+      expect(dialog.getByText(/^Valuada originalmente en/)).toHaveTextContent(
+        "Valuada originalmente en 5.000,00 ARS (según la contabilidad). Ingrese un valor solo si quiere indicarlo; si no, se usa el tipo de cambio de la tabla.",
+      );
+      await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+      await waitFor(() => expect(sent).not.toThrow());
+      expect(sent()).toMatchObject({ from: { currency: "USD", amount: "40" }, to: { currency: "EUR", amount: "39" } });
+      expect(sent()).not.toHaveProperty("executedFunctional");
+    });
+
+    it("states the original value when asked to", async () => {
+      const { dialog, sent } = await correctAmounts();
+      await userEvent.click(dialog.getByRole("button", { name: "Usar el valor original" }));
+      expect(dialog.getByLabelText("Cuánto valía (ARS)")).toHaveValue("5000");
+      await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+      await waitFor(() => expect(sent).not.toThrow());
+      expect(sent()).toMatchObject({ executedFunctional: { currency: "ARS", amount: "5000" } });
+    });
+  });
+
+  it("pre-fills recorded decimals with a comma, the original value included, and sends them back unchanged", async () => {
+    const swap = entry(1, {
+      type: "CONVERSION",
+      postings: [
+        posting(BANK_USD, "-1.505", { functionalAmount: "-5000.25" }),
+        posting(CLEARING_USD, "1.505", { functionalAmount: "5000.25" }),
+        posting(CLEARING_EUR, "-3.9", { functionalAmount: "-5000.25" }),
+        posting(BANK_EUR, "3.9", { functionalAmount: "5000.25" }),
+      ],
+    });
+    const currencies = [{ code: "ARS", kind: "FIAT" as const, scale: 2 }, { code: "USD", kind: "FIAT" as const, scale: 3 }, { code: "EUR", kind: "FIAT" as const, scale: 2 }];
+    const { inputsOf } = await setup([swap], { "operation.correct": () => ({}) }, { currencies });
+    const dialog = await openDialog("Corregir", "Lunch 1");
+    expect(dialog.getByLabelText("Usted entrega (USD)")).toHaveValue("1,505");
+    expect(dialog.getByLabelText("Usted recibe (EUR)")).toHaveValue("3,9");
+    await userEvent.click(dialog.getByRole("button", { name: "Usar el valor original" }));
+    expect(dialog.getByLabelText("Cuánto valía (ARS)")).toHaveValue("5000,25");
+    await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
+    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
+    expect(inputsOf("operation.correct")[0]!.replacement).toMatchObject({
+      from: { currency: "USD", amount: "1.505" },
+      to: { currency: "EUR", amount: "3.9" },
+      executedFunctional: { currency: "ARS", amount: "5000.25" },
+    });
+  });
+
+  it("says when an operation has more lines than the form can hold", async () => {
+    await setup([entry(1, { postings: [posting(FOOD, "60"), posting(FEES, "40"), posting(BANK_ARS, "-100")] })]);
+    const dialog = await openDialog("Corregir", "Lunch 1");
+    expect(dialog.getByText(/varias categorías/)).toBeInTheDocument();
+    expect(dialog.queryByRole("form")).not.toBeInTheDocument();
+  });
+});

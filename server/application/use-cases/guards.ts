@@ -19,5 +19,5 @@ export async function requireAccount(tx: LedgerTx, accountId: string): Promise<A
 /** Owner-only actions: the unit of work already guarantees membership and write access, this narrows it to OWNER. */
 export async function requireOwner(tx: LedgerTx, actor: Actor, what: string): Promise<void> {
   const member = await tx.members.get(actor.userId);
-  if (member?.role !== "OWNER") throw new ForbiddenError(`only an OWNER can ${what}`);
+  if (member?.role !== "OWNER") throw new ForbiddenError(`solo un propietario puede ${what}`);
 }

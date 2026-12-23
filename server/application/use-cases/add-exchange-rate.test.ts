@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ForbiddenError, ValidationError } from "@/server/application/errors";
+import { randomUUID } from "node:crypto";
+import { ForbiddenError, IdempotencyConflictError, ValidationError } from "@/server/application/errors";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
@@ -104,5 +105,39 @@ describe("addExchangeRate", () => {
     await expect(add({}, { userId: "viewer" })).rejects.toBeInstanceOf(ForbiddenError);
     await run("write", (tx) => tx.ledgers.update({ status: "ARCHIVED" }));
     await expect(add()).rejects.toBeInstanceOf(LedgerArchivedError);
+  });
+
+  describe("client-chosen ids (R15)", () => {
+    it("stores the rate under the given id and replays it without writing", async () => {
+      const { add, run } = await setup();
+      const rateId = randomUUID();
+      expect(await add({ rateId })).toEqual({ rateId, replayed: false });
+      const audit = (await run("read", (tx) => tx.audit.all())).length;
+      const rates = (await run("read", (tx) => tx.rates.all())).length;
+      expect(await add({ rateId })).toEqual({ rateId, replayed: true });
+      expect((await run("read", (tx) => tx.audit.all())).length).toBe(audit);
+      expect((await run("read", (tx) => tx.rates.all())).length).toBe(rates);
+    });
+
+    it("conflicts when the id is reused for a different rate", async () => {
+      const { add } = await setup();
+      const rateId = randomUUID();
+      await add({ rateId });
+      await expect(add({ rateId, rate: "1" })).rejects.toBeInstanceOf(IdempotencyConflictError);
+      await expect(add({ rateId, source: "OTHER" })).rejects.toBeInstanceOf(IdempotencyConflictError);
+    });
+
+    it("conflicts when the id belongs to another ledger", async () => {
+      const { add, world } = await setup();
+      const other = await world.seed({ userId: "u2" });
+      const rateId = randomUUID();
+      await addExchangeRate(world.deps, { ledgerId: other.ledgerId, actor: other.actor, rateId, base: "BTC", quote: "ARS", rate: "1", effectiveAt: new Date("2026-03-09T12:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" });
+      await expect(add({ rateId })).rejects.toBeInstanceOf(IdempotencyConflictError);
+    });
+
+    it("rejects an id that is not a UUID", async () => {
+      const { add } = await setup();
+      await expect(add({ rateId: "nope" })).rejects.toBeInstanceOf(ValidationError);
+    });
   });
 });
