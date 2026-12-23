@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatInstant, formatLocalDate, toInstant, toLocalDateTime } from "@/lib/format/instant";
+import { addDays, formatInstant, formatLocalDate, toInstant, toLocalDateTime } from "@/lib/format/instant";
 
 const NEW_YORK = "America/New_York";
 
@@ -46,5 +46,12 @@ describe("display", () => {
     expect(formatInstant("2026-12-23T02:15:42Z", "America/Argentina/Buenos_Aires")).toBe("Dec 22, 2026, 23:15");
     expect(formatInstant("2026-12-23T03:05:00Z", "America/Argentina/Buenos_Aires")).toBe("Dec 23, 2026, 00:05");
     expect(formatLocalDate("2026-01-05")).toBe("Jan 5, 2026");
+  });
+});
+
+describe("addDays", () => {
+  it("crosses months and leap days", () => {
+    expect(addDays("2026-11-30", 1)).toBe("2026-12-01");
+    expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
   });
 });

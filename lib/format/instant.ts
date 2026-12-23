@@ -44,3 +44,8 @@ export function formatInstant(instant: string, tz: string): string {
 export function nowIn(tz: string): LocalDateTime {
   return toLocalDateTime(new Date().toISOString(), tz);
 }
+
+/** The day `days` after a local date. */
+export function addDays(localDate: string, days: number): string {
+  return Temporal.PlainDate.from(localDate).add({ days }).toString();
+}

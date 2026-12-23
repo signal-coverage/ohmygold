@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export interface QueryStateProps<Data> {
   query: {
     data: Data | undefined;
-    error: { message: string } | null;
+    error: unknown;
     isFetching: boolean;
     refetch: () => Promise<unknown>;
   };
