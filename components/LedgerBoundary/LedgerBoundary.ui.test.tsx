@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { LedgerBoundary } from "@/components/LedgerBoundary";
@@ -48,6 +48,26 @@ describe("LedgerBoundary", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("does not exist or you are not a member");
     expect(screen.queryByText("raw server text")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
+  it.each(["FORBIDDEN", "NOT_FOUND", "UNAUTHORIZED"])("closes an open ledger when a refresh answers %s", async (code) => {
+    let isRevoked = false;
+    const { queryClient } = renderWithApi(
+      <LedgerBoundary ledgerId={LEDGER_A}>
+        <Probe />
+      </LedgerBoundary>,
+      {
+        "ledger.overview": () => {
+          if (isRevoked) throw apiError("raw server text", { code });
+          return overview();
+        },
+      },
+    );
+    await screen.findByText(/writable$/);
+    isRevoked = true;
+    await act(() => queryClient.invalidateQueries());
+    expect(await screen.findByRole("alert")).toHaveTextContent("The ledger could not be opened");
+    expect(screen.queryByText(/Personal/)).not.toBeInTheDocument();
   });
 
   it("offers a retry for any other failure", async () => {
