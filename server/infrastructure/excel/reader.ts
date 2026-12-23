@@ -149,14 +149,31 @@ function scanSheet(name: string, source: string, budget: TagBudget, counter: { c
 
 const columnIndex = (letters: string): number => [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
 
+const TOO_LONG = `is longer than the ${MAX_CELL_CHARS} characters a cell can hold`;
+
+/** Any number of cells may use a shared string, so one that no cell can hold refuses the file before exceljs sees it. */
 function checkedStrings(source: string, budget: TagBudget): string {
   const xml = plainXml(source);
   let count = 0;
+  let chars = 0;
+  let textStart = -1;
+  let isPhonetic = false; // Pronunciation hints are not part of the text.
   scanTags(xml, budget, (tag) => {
-    if (tag.name === "si" && tag.kind !== "close" && ++count > MAX_CELLS) refuse("the file is too large: it has too many cells");
+    if (tag.name === "si" && tag.kind !== "close") {
+      if (++count > MAX_CELLS) refuse("the file is too large: it has too many cells");
+      chars = 0;
+    } else if (tag.name === "rPh") isPhonetic = tag.kind === "open";
+    else if (tag.name === "t" && tag.kind === "open") textStart = tag.end;
+    else if (tag.name === "t" && tag.kind === "close" && !isPhonetic) {
+      chars += textLength(xml.slice(textStart, tag.start));
+      if (chars > MAX_CELL_CHARS) refuse(`a text of the file ${TOO_LONG}`);
+    }
   });
   return xml;
 }
+
+/** Characters XML text stands for, never more than the real ones: `&amp;` and `_x000D_` are one each. */
+const textLength = (xml: string): number => xml.replace(/&[^;&]*;/g, "&").replace(/_x[0-9A-F]{4}_/g, "_").length;
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -187,12 +204,13 @@ async function loadCells(sheets: readonly ScannedSheet[], sharedStrings: string 
   }
 
   let chars = 0;
+  const flat = new Map<object, string>();
   return sheets.map((sheet, i) => {
     const rows: { row: number; cells: Map<number, RawCell> }[] = [];
     workbook.getWorksheet(`s${i + 1}`)?.eachRow((row, number) => {
       const cells = new Map<number, RawCell>();
       row.eachCell((cell, column) => {
-        const raw = rawCell(cell, sheet);
+        const raw = rawCell(cell, sheet, flat);
         if ("text" in raw && (chars += raw.text.length) > MAX_TEXT_CHARS) refuse(TOO_MUCH_TEXT);
         cells.set(column, raw);
       });
@@ -202,14 +220,15 @@ async function loadCells(sheets: readonly ScannedSheet[], sharedStrings: string 
   });
 }
 
-function rawCell(cell: ExcelJS.Cell, sheet: ScannedSheet): RawCell {
+/** `flat` remembers the text of each formatted string: every cell that uses a shared one holds the same object. */
+function rawCell(cell: ExcelJS.Cell, sheet: ScannedSheet, flat: Map<object, string>): RawCell {
   if (sheet.formulas.has(cell.address)) return { problem: "is a formula; formulas are never evaluated: enter the value as text" };
   switch (cell.type) {
     case ExcelJS.ValueType.String:
     case ExcelJS.ValueType.RichText: {
       const { value } = cell;
-      const text = typeof value === "string" ? value : (value as ExcelJS.CellRichTextValue).richText.map((run) => run.text ?? "").join("");
-      return text.length > MAX_CELL_CHARS ? { problem: `is longer than the ${MAX_CELL_CHARS} characters a cell can hold` } : { text };
+      const text = typeof value === "string" ? value : flatText(value as ExcelJS.CellRichTextValue, flat);
+      return text.length > MAX_CELL_CHARS ? { problem: TOO_LONG } : { text };
     }
     case ExcelJS.ValueType.Number: {
       const written = sheet.numbers.get(cell.address) ?? "";
@@ -221,6 +240,12 @@ function rawCell(cell: ExcelJS.Cell, sheet: ScannedSheet): RawCell {
     default:
       return { problem: "must be text" };
   }
+}
+
+function flatText(value: ExcelJS.CellRichTextValue, flat: Map<object, string>): string {
+  let text = flat.get(value);
+  if (text === undefined) flat.set(value, (text = value.richText.map((run) => run.text ?? "").join("")));
+  return text;
 }
 
 /** Excel keeps 15 significant digits of what a person types; beyond them it stores zeros. */

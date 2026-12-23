@@ -294,7 +294,16 @@ describe("hostile XML", () => {
   });
 
   it("refuses text longer than a cell can hold", async () => {
-    expect(await issuesOf(await withCell("Accounts", 3, "Name", "x".repeat(32_768)))).toMatchObject([{ sheet: "Accounts", row: 3, column: "Name", message: expect.stringMatching(/32,?767/) }]);
+    // Shared by any number of cells, so it is refused before any of them is read; text of the cell itself has a place.
+    expect(await issuesOf(await withCell("Accounts", 3, "Name", "x".repeat(32_768)))).toEqual(wholeFile(/32,?767/));
+    expect(await issuesOf(rawCell("Accounts", "C3", `<c r="C3" t="str"><v>${"x".repeat(32_768)}</v></c>`))).toMatchObject([{ sheet: "Accounts", row: 3, column: "Name", message: expect.stringMatching(/32,?767/) }]);
+  });
+
+  it("measures shared text by its characters, not by how XML spells them", async () => {
+    const name = "&\u0001".repeat(16_000);
+    const data = sampleWorkbook();
+    const accounts = data.accounts.map((a, i) => (i === 1 ? { ...a, name } : a));
+    expect((await readWorkbook(await writeWorkbook({ ...data, accounts }), "x.xlsx")).accounts[1]!.name).toBe(name);
   });
 });
 
@@ -311,6 +320,18 @@ describe("small files that expand once they are read", () => {
     expect(ms).toBeLessThan(5_000);
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(300 * 1024 * 1024);
   }, 60_000);
+
+  it.each([
+    ["too long for a cell", 40_000, "x", /32,?767/],
+    ["just short enough for a cell", 32_000, "x", /too much text/],
+    ["without any text", 40_000, "", /is required/],
+  ])("joins a formatted text %s once, not once per cell", async (_, runs, text, message) => {
+    const bytes = withRepeatedString(`<r><t>${text}</t></r>`.repeat(runs), 19_000, "D");
+    expect(bytes.byteLength).toBeLessThan(MAX_FILE_BYTES);
+    const { result, ms } = await timed(() => issuesOf(bytes));
+    expect(result[0]!.message).toMatch(message);
+    expect(ms).toBeLessThan(2_000);
+  }, 120_000);
 
   it("refuses payloads that are too much to parse even when the text itself fits", async () => {
     expect(await issuesOf(withRepeatedString(PAYLOAD, 1_000))).toEqual([{ sheet: "Operations", column: "Payload", message: expect.stringMatching(/16 MiB/) }]);
