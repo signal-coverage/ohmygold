@@ -25,6 +25,7 @@ describe("the format", () => {
           "Payload",
           "OriginalRecordedAt",
           "OriginalCreatedBy",
+          "LotOrder",
           "Summary",
         ],
       ],

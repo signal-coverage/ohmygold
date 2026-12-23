@@ -14,9 +14,21 @@ import {
 } from "@/server/application/context";
 import { IdempotencyConflictError, StoreInvariantError } from "@/server/application/errors";
 import { planOperation } from "@/server/application/plan-operation";
-import type { LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
+import type { Ids, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { RULE_VERSION, assertPostable, canonicalJson, type PostedPosting } from "@/server/domain";
+
+/** Who first recorded an operation and when, for one that repeats an earlier record (a correction, an import). */
+export interface Provenance {
+  recordedAt?: Date;
+  createdBy?: string;
+}
+
+/** The columns an operation keeps its provenance in. */
+export const provenanceFields = (original: Provenance | undefined) => ({
+  ...(original?.recordedAt !== undefined && { originalRecordedAt: original.recordedAt }),
+  ...(original?.createdBy !== undefined && { originalCreatedBy: original.createdBy }),
+});
 
 export interface PostedOperation {
   operationId: string;
@@ -62,7 +74,10 @@ export async function postInTx(
     ledger: LedgerRecord;
     command: PostCommand;
     /** Set when the operation replaces another one (a correction). */
-    supersedes?: { operationId: string; originalRecordedAt: Date; originalCreatedBy: string };
+    supersedes?: { operationId: string };
+    original?: Provenance;
+    /** Where the ids of new lots come from, `deps.ids` by default. FIFO breaks ties by lot id, so an import chooses them. */
+    lotIds?: Ids;
   },
 ): Promise<PostedOperation> {
   const { ledger, command } = input;
@@ -81,7 +96,7 @@ export async function postInTx(
   postable([]);
 
   await ensureFxClearing(tx, fxClearingCodes(command, ledger.functional.code), ids);
-  const { ctx, accounts } = await loadPostingContext(tx, { ledger, effectiveAt: command.effectiveAt, currencyCodes: currencyCodesOf(command), ids });
+  const { ctx, accounts } = await loadPostingContext(tx, { ledger, effectiveAt: command.effectiveAt, currencyCodes: currencyCodesOf(command), ids: input.lotIds ?? ids });
   const planned = planOperation(ctx, command, ctx.currencies);
 
   const touched = [...new Set(planned.postings.map((p) => p.accountId))].map((id) => {
@@ -121,11 +136,8 @@ export async function postInTx(
     idempotencyKey: command.idempotencyKey,
     ...(command.externalRef !== undefined && { externalRef: command.externalRef }),
     ...(command.evidenceRef !== undefined && { evidenceRef: command.evidenceRef }),
-    ...(input.supersedes !== undefined && {
-      supersedesOperationId: input.supersedes.operationId,
-      originalRecordedAt: input.supersedes.originalRecordedAt,
-      originalCreatedBy: input.supersedes.originalCreatedBy,
-    }),
+    ...(input.supersedes !== undefined && { supersedesOperationId: input.supersedes.operationId }),
+    ...provenanceFields(input.original),
   });
 
   const postings: PostedPosting[] = planned.postings.map((p) => ({ ...p, id: ids.newId() }));

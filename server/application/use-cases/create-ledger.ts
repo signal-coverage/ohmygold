@@ -5,7 +5,7 @@ import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/applica
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { InvalidTimezoneError, toLocalDate } from "@/server/domain";
 
-function isKnownTimezone(timezone: string): boolean {
+export function isKnownTimezone(timezone: string): boolean {
   try {
     toLocalDate(new Date(0), timezone);
     return true;

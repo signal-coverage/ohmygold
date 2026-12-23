@@ -77,6 +77,12 @@ export interface OperationRow {
   payload: Record<string, unknown>;
   originalRecordedAt?: string;
   originalCreatedBy?: string;
+  /**
+   * The lots the operation created, in the order it created them, each as its place among all the lots of the ledger.
+   * FIFO breaks ties between lots acquired at one instant by lot id, and a copy has new ids: without the places it could
+   * draw them in another order and book other costs. Blank means the order of the rows.
+   */
+  lotOrder?: number[];
   /** For people; the import ignores it. */
   summary?: string;
 }

@@ -64,6 +64,7 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
         Payload: JSON.stringify(o.payload),
         OriginalRecordedAt: o.originalRecordedAt,
         OriginalCreatedBy: o.originalCreatedBy,
+        LotOrder: o.lotOrder?.join(" "),
         Summary: o.summary,
       })),
     ),

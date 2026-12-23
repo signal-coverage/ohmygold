@@ -197,6 +197,26 @@ describe("exportLedger", () => {
     ]);
   });
 
+  it("says in which order FIFO sees the lots of each operation, which their ids decide when acquired at one instant", async () => {
+    const { doExport, post, commands, ids, run } = await setup();
+    const wallet = randomUUID();
+    const at = "2026-03-11T12:00:00.000Z";
+    await run("write", (tx) => tx.accounts.create({ id: wallet, kind: "ASSET", name: "Wallet", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" }));
+    for (const amount of ["1", "2", "4"]) await post(commands.income({ effectiveAt: at, incomeLines: [{ accountId: ids.salary, amount: { currency: "USDC", amount } }] }));
+    await post(commands.transfer({ effectiveAt: at, fromAccountId: ids.bank, toAccountId: wallet, amount: { currency: "USDC", amount: "27" } }));
+    const { operations } = (await doExport()).data;
+    const lots = await run("read", (tx) => tx.lots.all());
+    const rankOf = (id: string) => lots.map((l) => l.id).sort((a, b) => a.localeCompare(b)).indexOf(id) + 1;
+    const operationsWithLots = operations.filter((o) => o.lotOrder);
+    expect(operationsWithLots.map((o) => o.lotOrder!.length)).toEqual([1, 1, 1, 1, 1, 5]);
+    expect(operationsWithLots.flatMap((o) => o.lotOrder!).sort((a, b) => a - b)).toEqual(lots.map((_, i) => i + 1));
+
+    // The transfer lists its lots in the order it drew the ones they came from.
+    const drawn = lots.filter((l) => l.accountId === ids.bank && !l.voided).sort((a, b) => a.acquiredAt.getTime() - b.acquiredAt.getTime() || a.id.localeCompare(b.id));
+    const moved = operations.at(-1)!.lotOrder!.map((rank) => lots.find((l) => rankOf(l.id) === rank)!);
+    expect(moved.map((l) => l.qtyInitial.toFixed())).toEqual(drawn.map((l) => l.qtyInitial.toFixed()));
+  });
+
   it("summarises each operation for people", async () => {
     const { doExport } = await setup();
     expect((await doExport()).data.operations[5]!.summary).toBe("Food 250 ARS; Cash ARS -250 ARS");

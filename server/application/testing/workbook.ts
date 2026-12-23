@@ -39,6 +39,7 @@ export function sampleWorkbook(): WorkbookData {
         payload: { type: "EXPENSE", assetAccountId: "ACC-2", lines: [{ accountId: "CAT-1", amount: { currency: "ETH", amount: "0.000000000000000001" } }] },
         originalRecordedAt: "2026-03-10T15:00:00.000Z",
         originalCreatedBy: "u1",
+        lotOrder: [2, 1],
         summary: "+Food 0.000000000000000001 ETH",
       },
       {

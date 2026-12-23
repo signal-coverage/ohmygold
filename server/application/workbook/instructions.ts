@@ -19,6 +19,7 @@ export const INSTRUCTIONS: readonly string[] = [
   "Operations: one row per operation, in the order they happened. Payload is the operation itself as JSON, with keys instead of ids; its date, description and references must match the row's own columns.",
   "Operations that need an exchange rate state it in the payload: \"rateOverrides\":[{\"base\":\"USD\",\"quote\":\"ARS\",\"rate\":\"1200.50\",\"reason\":\"bank rate\"}].",
   "A reversal is its own row: Type REVERSAL, with the reversed operation in Reverses. A correction names the operation it replaces in Supersedes. Reversed operations stay in the file.",
+  "LotOrder is written by the export to keep first-in, first-out costs the same in the copy. Leave it blank in rows you write yourself.",
   "Summary is for people and is ignored.",
   "Tags: reserved. Its rows are ignored.",
   "Journal: the balance every account must have after the import, per currency, debits positive. Native is in Currency, Functional in the functional currency. If any total differs, nothing is imported.",

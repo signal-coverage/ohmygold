@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WorkbookError, type WorkbookIssue } from "@/server/application/workbook/errors";
-import { MAX_ISSUES, parseRows, type RawSheet } from "@/server/application/workbook/parse-rows";
+import { MAX_ISSUES } from "@/server/application/workbook/issues";
+import { parseRows, type RawSheet } from "@/server/application/workbook/parse-rows";
 import { toRows } from "@/server/application/workbook/rows";
 import { SHEETS, escapeCell, type SheetName } from "@/server/application/workbook/schema";
 import { sampleWorkbook } from "@/server/application/testing/workbook";
@@ -56,6 +57,8 @@ describe("parseRows", () => {
   it.each<[SheetName, number, string, string, RegExp]>([
     ["Currencies", 2, "Kind", "COIN", /FIAT, CRYPTO/],
     ["Currencies", 2, "Scale", "19", /0 to 18/],
+    ["Operations", 2, "LotOrder", "1, 2", /whole numbers/],
+    ["Operations", 2, "LotOrder", "0", /whole numbers/],
     ["Accounts", 3, "Kind", "EXPENSE", /ASSET, LIABILITY, EQUITY/],
     ["Accounts", 3, "Name", "", /required/],
     ["Accounts", 3, "Currency", "", /required for ASSET and LIABILITY/],

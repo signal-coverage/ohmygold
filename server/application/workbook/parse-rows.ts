@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { localDate } from "@/server/application/use-cases/reports-shared";
 import { WorkbookError, type WorkbookIssue } from "@/server/application/workbook/errors";
+import { collectIssues, type Issues } from "@/server/application/workbook/issues";
 import type { AccountRow, CurrencyRow, JournalRow, OperationRow, RateRow, RowPlace, WorkbookData, WorkbookMeta } from "@/server/application/workbook/model";
 import { CHOICES, EXAMPLE_PREFIX, SHEETS, SHEET_NAMES, WORKBOOK_SCHEMA_VERSION, unescapeCell, type SheetName } from "@/server/application/workbook/schema";
 
@@ -13,25 +14,10 @@ export interface RawSheet {
   rows: readonly { row: number; cells: ReadonlyMap<number, RawCell> }[];
 }
 
-/** A broken file can have one problem per cell; past this many the rest is summarised in one line. */
-export const MAX_ISSUES = 200;
-
 const MAX_KEY_LENGTH = 64;
 const DECIMAL = /^-?\d{1,38}(\.\d{1,18})?$/;
 const instantText = z.iso.datetime();
 
-class TooManyIssues extends Error {}
-
-class Issues {
-  readonly list: WorkbookIssue[] = [];
-  add(issue: WorkbookIssue): void {
-    if (this.list.length === MAX_ISSUES) {
-      this.list.push({ sheet: issue.sheet, message: "there are more problems, not listed here" });
-      throw new TooManyIssues();
-    }
-    this.list.push(issue);
-  }
-}
 
 /**
  * Turns the cells of a file into a `WorkbookData`, or throws a `WorkbookError` listing the problems by sheet, row and
@@ -39,15 +25,9 @@ class Issues {
  * exist and operations can be posted is for the import to find out.
  */
 export function parseRows(sheets: readonly RawSheet[]): WorkbookData {
-  const issues = new Issues();
-  let data: WorkbookData | undefined;
-  try {
-    data = parseAll(sheets, issues);
-  } catch (error) {
-    if (!(error instanceof TooManyIssues)) throw error;
-  }
-  if (data === undefined || issues.list.length > 0) throw new WorkbookError(issues.list);
-  return data;
+  const { value, issues } = collectIssues((found) => parseAll(sheets, found));
+  if (value === undefined || issues.length > 0) throw new WorkbookError(issues);
+  return value;
 }
 
 function parseAll(sheets: readonly RawSheet[], issues: Issues): WorkbookData | undefined {
@@ -348,9 +328,18 @@ function operationRow(r: Row, keys: UniqueKeys): OperationRow[] {
       payload: payloadOf(r),
       ...optional("originalRecordedAt", r.optionalInstant("OriginalRecordedAt")),
       ...optional("originalCreatedBy", r.text("OriginalCreatedBy")),
+      ...optional("lotOrder", lotOrderOf(r)),
       ...optional("summary", r.text("Summary")),
     },
   ];
+}
+
+function lotOrderOf(r: Row): number[] | undefined {
+  const text = r.token("LotOrder");
+  if (text === undefined) return undefined;
+  const places = text.split(/\s+/);
+  if (!places.every((p) => /^[1-9]\d{0,8}$/.test(p))) r.report("LotOrder", "must be whole numbers from 1 separated by spaces");
+  return places.map(Number);
 }
 
 function payloadOf(r: Row): Record<string, unknown> {

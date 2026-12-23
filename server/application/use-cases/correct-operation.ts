@@ -73,12 +73,9 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
     const posted = await postInTx(tx, deps, {
       ledger,
       command: replacement,
-      supersedes: {
-        operationId,
-        // A correction of a correction still points at the very first record.
-        originalRecordedAt: original.originalRecordedAt ?? original.recordedAt,
-        originalCreatedBy: original.originalCreatedBy ?? original.createdBy,
-      },
+      supersedes: { operationId },
+      // A correction of a correction still points at the very first record.
+      original: { recordedAt: original.originalRecordedAt ?? original.recordedAt, createdBy: original.originalCreatedBy ?? original.createdBy },
     });
 
     await tx.audit.append({
