@@ -44,6 +44,23 @@ describe("parseAmountInput", () => {
   });
 });
 
+describe("parseAmountInput with a sign allowed", () => {
+  it.each([
+    ["-5", "-5"],
+    ["\u22125.50", "-5.50"],
+    ["5", "5"],
+    ["-0", "0"],
+    ["-0.00", "0.00"],
+  ])("accepts %j as %s", (text, value) => {
+    expect(parseAmountInput(text, 2, { allowNegative: true })).toEqual({ ok: true, value });
+  });
+
+  it("still refuses what is not an amount", () => {
+    expect(parseAmountInput("--5", 2, { allowNegative: true })).toEqual({ ok: false, reason: "NOT_A_NUMBER" });
+    expect(parseAmountInput("-5.123", 2, { allowNegative: true })).toEqual({ ok: false, reason: "TOO_MANY_DECIMALS" });
+  });
+});
+
 describe("amountErrorMessage", () => {
   it("says what to do, with the currency's own limit", () => {
     expect(amountErrorMessage("TOO_MANY_DECIMALS", { currency: "USD", scale: 2 })).toBe("USD amounts have at most 2 decimals.");

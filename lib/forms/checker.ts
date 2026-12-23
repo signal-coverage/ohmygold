@@ -20,6 +20,8 @@ export interface Checker<Values> {
   choice: (field: keyof Values & string, value: string | null, allowed: readonly string[], missing: string) => string;
   /** R7: more than zero, within the currency's decimals. */
   positiveAmount: (field: keyof Values & string, value: string, currency: Scaled) => string;
+  /** A balance: any sign, zero included, within the currency's decimals. */
+  signedAmount: (field: keyof Values & string, value: string, currency: Scaled) => string;
   /** `original` is the instant the field started from: fields show minutes, so it is kept exactly while they are untouched. */
   instant: (field: keyof Values & string, value: LocalDateTime, timezone: string, original?: string) => string;
   /** A rate: more than zero, up to the 18 decimals the database keeps. */
@@ -46,6 +48,10 @@ export function formSchema<Values extends object, Output>(build: (values: Values
         const parsed = parseAmountInput(value, scale);
         if (!parsed.ok) return fail(field, amountErrorMessage(parsed.reason, { currency: code, scale }));
         return /[1-9]/.test(parsed.value) ? parsed.value : fail(field, NOT_ZERO);
+      },
+      signedAmount(field, value, { code, scale }) {
+        const parsed = parseAmountInput(value, scale, { allowNegative: true });
+        return parsed.ok ? parsed.value : fail(field, amountErrorMessage(parsed.reason, { currency: code, scale }));
       },
       rate(field, value) {
         const parsed = parseAmountInput(value, RATE_SCALE);

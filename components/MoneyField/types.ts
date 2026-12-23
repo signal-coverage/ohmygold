@@ -6,6 +6,8 @@ export interface MoneyFieldProps {
   /** What the person typed, as is. Pass it through `parseAmountInput` before sending it. */
   value: string;
   onChange: (value: string) => void;
+  /** For a balance: a debt or an overdraft is below zero. */
+  allowNegative?: boolean;
   description?: string;
   /** The form's own error; it wins over the field's. */
   errorMessage?: string;
