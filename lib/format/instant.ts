@@ -39,3 +39,8 @@ export function formatInstant(instant: string, tz: string): string {
   const { date, time } = toLocalDateTime(instant, tz);
   return `${formatLocalDate(date)}, ${time}`;
 }
+
+/** The date and time it is now in a timezone: where a `DateTimeField` starts. */
+export function nowIn(tz: string): LocalDateTime {
+  return toLocalDateTime(new Date().toISOString(), tz);
+}
