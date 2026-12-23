@@ -4,3 +4,13 @@ import { afterEach } from "vitest";
 
 // Vitest runs without globals, so Testing Library cannot register its own cleanup.
 afterEach(cleanup);
+
+// jsdom does no layout; HeroUI's tabs and toasts measure themselves.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+// jsdom has no Web Animations; an element with nothing running is what "no animation" looks like.
+Element.prototype.getAnimations ??= () => [];
