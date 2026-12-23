@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNTS, BANK_EUR } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_EUR, SALARY } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
@@ -67,6 +67,24 @@ describe("net worth bridge", () => {
     expect(screen.getByRole("link", { name: "Check the books" })).toHaveAttribute("href", `/l/${LEDGER_A}/audit`);
   });
 
+  it("marks what a flow without a value is missing from, and does not call that verified", async () => {
+    await setup({
+      ...DISPLAYED,
+      lines: { ...DISPLAYED.lines, income: "0.00", translationDifference: null },
+      complete: false,
+      unvalued: [{ accountId: SALARY.id, currency: "ARS", at: "2026-12-05T15:00:00.000Z", reason: "RATE_NOT_FOUND" }],
+    });
+    const table = await screen.findByRole("table", { name: "Net worth bridge" });
+    for (const name of [/^Income/, /^Expenses/, /^Realized FX/, /^Opening balances and equity/, /^Net worth at the end/, /^Net worth at Dec/]) {
+      expect(within(within(table).getByRole("rowheader", { name })).getByText("Incomplete")).toBeInTheDocument();
+    }
+    expect(rowsOf(table)).toContainEqual(["Unrealized FX change", "+50.00"]);
+    expect(rowsOf(table)).toContainEqual(["Translation difference", "Not available: something in this period could not be valued"]);
+    expect(screen.queryByText(/Books reconcile/)).not.toBeInTheDocument();
+    expect(screen.getByText("Reconciliation shown for the valued part only")).toBeInTheDocument();
+    expect(await screen.findByText(/^Salary: there is no/)).toBeInTheDocument();
+  });
+
   it("says what is not available when a holding could not be valued, and which one", async () => {
     await setup({
       ...DISPLAYED,
@@ -76,14 +94,14 @@ describe("net worth bridge", () => {
       unvalued: [{ accountId: BANK_EUR.id, currency: "EUR", at: "2026-12-23T15:00:00.000Z", reason: "RATE_NOT_FOUND" }],
     });
     const table = await screen.findByRole("table", { name: "Net worth bridge" });
-    const missing = "Not available: a holding could not be valued";
+    const missing = "Not available: something in this period could not be valued";
     expect(rowsOf(table)).toEqual(
       expect.arrayContaining([
         ["Unrealized FX change", missing],
         ["Translation difference", missing],
       ]),
     );
-    expect(within(table).getAllByText("Incomplete")).toHaveLength(2);
+    expect(within(table).getAllByText("Incomplete")).toHaveLength(6);
     expect(screen.queryByText(/Books reconcile/)).not.toBeInTheDocument();
     expect(screen.getByText("Whether the books reconcile could not be checked")).toBeInTheDocument();
     // The API does not say which of the two currencies lacked the rate.

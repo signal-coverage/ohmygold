@@ -11,12 +11,14 @@ function negated(amount: string): string {
 export function bridgeRows({ from, closingAt, opening, closing, lines, complete }: Bridge, timezone: string): BridgeRow[] {
   const balance = (id: "opening" | "closing", name: string, value: string): BridgeRow => ({ id, name, value, isChange: false, isIncomplete: !complete });
   const change = (id: keyof Bridge["lines"], name: string, value: string | null): BridgeRow => ({ id, name, value, isChange: true, isIncomplete: false });
+  /** The API leaves out what it could not value and still sends the sum of the rest. */
+  const flow = (id: keyof Bridge["lines"], name: string, value: string): BridgeRow => ({ ...change(id, name, value), isIncomplete: !complete });
   return [
     balance("opening", `Net worth at the end of ${formatLocalDate(addDays(from, -1))}`, opening),
-    change("income", "Income", lines.income),
-    change("expenses", "Expenses", negated(lines.expenses)),
-    change("realizedFx", "Realized FX", lines.realizedFx),
-    change("equityAndOpening", "Opening balances and equity", lines.equityAndOpening),
+    flow("income", "Income", lines.income),
+    flow("expenses", "Expenses", negated(lines.expenses)),
+    flow("realizedFx", "Realized FX", lines.realizedFx),
+    flow("equityAndOpening", "Opening balances and equity", lines.equityAndOpening),
     change("unrealizedFxChange", "Unrealized FX change", lines.unrealizedFxChange),
     ...(lines.translationDifference === undefined ? [] : [change("translationDifference", "Translation difference", lines.translationDifference)]),
     balance("closing", `Net worth at ${formatInstant(closingAt, timezone)}`, closing),

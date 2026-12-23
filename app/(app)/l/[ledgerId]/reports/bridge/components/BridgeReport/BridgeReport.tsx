@@ -29,12 +29,18 @@ export function BridgeReport({ bridge }: BridgeReportProps) {
   return (
     <>
       <IncompleteBanner unvalued={bridge.unvalued} into={[functionalCurrency, bridge.currency]} />
-      {reconciliation === "HOLDS" ? (
+      {reconciliation === "HOLDS" && (
         <Alert tone="success" title="Books reconcile (functional currency)">
           {`In ${functionalCurrency}, the parts add up exactly to the change in net worth.`}
           {bridge.currency !== functionalCurrency && ` In ${bridge.currency}, the translation difference is what remains after converting each part at its own date.`}
         </Alert>
-      ) : (
+      )}
+      {reconciliation === "PARTIAL" && (
+        <Alert tone="info" title="Reconciliation shown for the valued part only">
+          The figures marked Incomplete leave out what could not be valued, so they may not add up to the change in net worth.
+        </Alert>
+      )}
+      {reconciliation === "UNKNOWN" && (
         <Alert tone="warning" title="Whether the books reconcile could not be checked">
           It needs the value of every holding.
         </Alert>

@@ -6,5 +6,5 @@ export interface BridgeReportProps {
   bridge: Bridge;
 }
 
-/** `UNKNOWN`: a holding was not valued, so the API could not tell. */
-export type Reconciliation = "HOLDS" | "BROKEN" | "UNKNOWN";
+/** `PARTIAL`: it holds in the functional currency, but the figures shown leave something out. `UNKNOWN`: a holding was not valued, so the API could not tell. */
+export type Reconciliation = "HOLDS" | "PARTIAL" | "BROKEN" | "UNKNOWN";
