@@ -1,36 +1,94 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# OhMyGold
 
-## Getting Started
+Personal finance with double-entry accounting rigor. You record what happened (a salary, an expense, a currency conversion, a loan) and the app writes the balanced journal entry behind it.
 
-First, run the development server:
+- Entries are never edited or deleted. A mistake is reversed or corrected with another entry.
+- Several currencies per ledger, with FIFO cost lots and realized exchange gains and losses.
+- Reports: balances, net worth, income and expense, cash flow, account statement and the net worth bridge.
+- Period locks, balance assertions, a hash-chained audit trail and an integrity check that rereads the whole ledger.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Run it
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+You need Node.js 24 (24.11 or later), a PostgreSQL database and a [Clerk](https://clerk.com) application.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install the dependencies.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```bash
+   npm install
+   ```
 
-## Learn More
+2. Apply the migrations, connected as the **owner** of the database. They create the tables, the triggers, the system currencies and the role `ohmygold_app`.
 
-To learn more about Next.js, take a look at the following resources:
+   ```bash
+   DATABASE_URL="postgres://<owner>:<password>@<host>:5432/<database>" npm run db:migrate
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   In PowerShell, set the variable first and clear it afterwards:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   ```powershell
+   $env:DATABASE_URL = "postgres://<owner>:<password>@<host>:5432/<database>"
+   npm run db:migrate
+   Remove-Item Env:DATABASE_URL
+   ```
 
-## Deploy on Vercel
+3. Give the application role a password, once per environment, as the owner:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+   ```sql
+   ALTER ROLE ohmygold_app WITH LOGIN PASSWORD '...';
+   ```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+4. Put the three variables below in `.env.local`, which Git ignores. Here `DATABASE_URL` uses `ohmygold_app`, not the owner.
+
+5. Start the app, open <http://localhost:3000>, sign up and create your first ledger.
+
+   ```bash
+   npm run dev
+   ```
+
+For a production build, run `npm run build` and then `npm start`.
+
+| Variable | What it is |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string. The app connects as `ohmygold_app`, so row-level security applies. Only migrations use the owner. |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key. |
+| `CLERK_SECRET_KEY` | Clerk secret key. Server only: never commit it. |
+
+Roles, migrations and database hardening are explained in [server/db/README.md](server/db/README.md).
+
+## How it is built
+
+Next.js 16 (App Router), React 19, HeroUI 3, Tailwind CSS 4, tRPC 11 with React Query, Clerk, Prisma 8 and PostgreSQL.
+
+Dependencies point inwards. `server/domain` holds the accounting rules and knows nothing about the database or the web. `server/application` holds the use cases and reaches storage only through ports. `server/infrastructure` implements those ports with Prisma, and `server/api` exposes the use cases over tRPC. The interface (`app`, `components`, `lib`) talks only to that API. PostgreSQL checks the critical rules again with constraints, triggers and row-level security.
+
+Money is decimal text from the database to the screen, never a JavaScript number.
+
+| Path | What is there |
+| --- | --- |
+| `app` | Pages. Each one keeps its own components next to it. |
+| `components` | Components used by more than one page. `components/ui` wraps HeroUI, which is imported nowhere else. |
+| `lib` | Client helpers: formatting, forms, tRPC, test utilities. |
+| `server` | Domain, application, infrastructure, API and database schema. |
+| `docs/superpowers` | The design spec and the implementation plans. |
+
+## Tests
+
+| Command | What it runs |
+| --- | --- |
+| `npm test` | The two tiers below. No database or keys needed. Also runs before each commit. |
+| `npm run test:unit` | Domain, use cases and pure client logic, in Node. |
+| `npm run test:ui` | Components and pages in jsdom, against a fake API. |
+| `npm run test:db` | Constraints, triggers, row-level security and the use cases end to end, on an embedded PostgreSQL. |
+| `TEST_DATABASE_URL=... npm run test:db` | The same plus the concurrency tests, on a real server. Run it before the first deploy. |
+
+Check types and style with `npx next typegen`, `npx tsc --noEmit` and `npm run lint`.
+
+## Known limitations
+
+- **The interface has not been checked in a browser.** It was verified with jsdom tests, type checks and a production build, with no Clerk keys or database. Look over the layout, the sign-in flow and keyboard use on the first run. There is no dark theme switch.
+- Exchange rates are entered by hand.
+- There is no way to invite members or change their roles from the app.
+- Past balance assertions and the audit trail cannot be browsed: the API has no endpoint for them. The integrity check does verify both.
+- A statement labels a reversal, but not the operation it reversed.
+- A period lock can be moved to an earlier day, but not removed.
+- Excel import and export are planned, not built.
