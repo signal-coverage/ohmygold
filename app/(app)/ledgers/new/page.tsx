@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { LedgerForm } from "@/components/LedgerForm";
 import { PageHeader } from "@/components/PageHeader";
 import { PAGE } from "./styles";
+
+export const metadata: Metadata = { title: "New ledger" };
 
 export default function NewLedgerPage() {
   return (

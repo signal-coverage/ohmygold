@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "OhMyGold",
+  title: { default: "OhMyGold", template: "%s | OhMyGold" },
   description: "Personal finance with double-entry accounting rigor.",
 };
 

@@ -9,7 +9,8 @@ export function Card({ children, title, description, footer }: CardProps) {
     <HeroCard>
       {hasHeader && (
         <HeroCard.Header>
-          {title !== undefined && <HeroCard.Title>{title}</HeroCard.Title>}
+          {/* A card is a section of its page, whose title is the h1. HeroUI would make this an h3. */}
+          {title !== undefined && <HeroCard.Title<"h2"> render={(props) => <h2 {...props} />}>{title}</HeroCard.Title>}
           {description !== undefined && <HeroCard.Description>{description}</HeroCard.Description>}
         </HeroCard.Header>
       )}

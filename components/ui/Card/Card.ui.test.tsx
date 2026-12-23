@@ -9,7 +9,7 @@ describe("Card", () => {
         <p>1,000.00</p>
       </Card>,
     );
-    expect(screen.getByRole("heading", { name: "Net worth" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Net worth" })).toBeInTheDocument();
     expect(screen.getByText("At closing rates")).toBeInTheDocument();
     expect(screen.getByText("1,000.00")).toBeInTheDocument();
     expect(screen.getByText("As of today")).toBeInTheDocument();

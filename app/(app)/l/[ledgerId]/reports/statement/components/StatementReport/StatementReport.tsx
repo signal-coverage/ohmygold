@@ -5,13 +5,14 @@ import { ReportBasis } from "@/components/ReportBasis";
 import { ReportPage } from "@/components/ReportPage";
 import { Alert } from "@/components/ui/Alert";
 import { StatementTable } from "../StatementTable";
+import { DESCRIPTION, TITLE } from "./consts";
 import { useStatementReport } from "./hooks";
 import type { StatementReportProps } from "./types";
 
 export function StatementReport({ accounts }: StatementReportProps) {
   const { toolbar, statement, accountName, functionalCurrency } = useStatementReport({ accounts });
   return (
-    <ReportPage title="Statement" description="Every movement of one account and its balance after each. A reversed operation and its reversal are both here." toolbar={toolbar}>
+    <ReportPage title={TITLE} description={DESCRIPTION} toolbar={toolbar}>
       {accountName === undefined ? (
         <Alert tone="info" title="Choose an account to see its statement" />
       ) : (
