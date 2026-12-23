@@ -1,5 +1,5 @@
 import { z, type ZodType } from "zod";
-import { amountErrorMessage, parseAmountInput, toInstant, toLocalDateTime, type LocalDateTime } from "@/lib/format";
+import { amountErrorMessage, isLocalDate, parseAmountInput, toInstant, toLocalDateTime, type LocalDateTime } from "@/lib/format";
 
 /** A currency as the forms need it. */
 export interface Scaled {
@@ -24,6 +24,8 @@ export interface Checker<Values> {
   signedAmount: (field: keyof Values & string, value: string, currency: Scaled) => string;
   /** `original` is the instant the field started from: fields show minutes, so it is kept exactly while they are untouched. */
   instant: (field: keyof Values & string, value: LocalDateTime, timezone: string, original?: string) => string;
+  /** A day of the calendar, `YYYY-MM-DD`. */
+  localDate: (field: keyof Values & string, value: string) => string;
   /** A rate: more than zero, up to the 18 decimals the database keeps. */
   rate: (field: keyof Values & string, value: string) => string;
 }
@@ -57,6 +59,7 @@ export function formSchema<Values extends object, Output>(build: (values: Values
         const parsed = parseAmountInput(value, RATE_SCALE);
         return parsed.ok && /[1-9]/.test(parsed.value) ? parsed.value : fail(field, "Enter a rate greater than zero, like 1250.50.");
       },
+      localDate: (field, value) => (isLocalDate(value) ? value : fail(field, "Enter a date that exists.")),
       instant(field, { date, time }, timezone, original) {
         try {
           if (original !== undefined) {

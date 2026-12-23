@@ -3,11 +3,12 @@
 import { Badge } from "@/components/ui/Badge";
 import { formatInstant } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
+import { typeLabel } from "@/lib/operations/labels";
 import { RelatedEntry } from "./components/RelatedEntry";
 import { useNow } from "./hooks";
 import { BADGES, DESCRIPTION, DETAILS, ENTRY } from "./styles";
 import type { JournalEntryProps } from "./types";
-import { anchorOf, typeLabel } from "./utils";
+import { anchorOf } from "./utils";
 
 /** What an operation is, when it happened and how it relates to others. */
 export function JournalEntry({ item, reversal, isLoaded }: JournalEntryProps) {

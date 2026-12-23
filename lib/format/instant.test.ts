@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, formatInstant, formatLocalDate, toInstant, toLocalDateTime } from "@/lib/format/instant";
+import { addDays, endOfDay, formatInstant, formatLocalDate, formatMonth, isLocalDate, toInstant, toLocalDateTime } from "@/lib/format/instant";
 
 const NEW_YORK = "America/New_York";
 
@@ -53,5 +53,21 @@ describe("addDays", () => {
   it("crosses months and leap days", () => {
     expect(addDays("2026-11-30", 1)).toBe("2026-12-01");
     expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+  });
+});
+
+describe("days and months", () => {
+  it("knows a real calendar day, and takes a year being typed for no date", () => {
+    expect(isLocalDate("2028-02-29")).toBe(true);
+    for (const text of ["2026-02-29", "0202-01-01", "2026-1-1", ""]) expect(isLocalDate(text)).toBe(false);
+  });
+
+  it("ends a day at its last millisecond, however long the day is", () => {
+    expect(endOfDay("2026-12-23", "America/Argentina/Buenos_Aires")).toBe("2026-12-24T02:59:59.999Z");
+    expect(endOfDay("2026-03-08", NEW_YORK)).toBe("2026-03-09T03:59:59.999Z");
+  });
+
+  it("names a month", () => {
+    expect(formatMonth("2026-01")).toBe("Jan 2026");
   });
 });

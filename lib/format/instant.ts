@@ -34,6 +34,11 @@ export function formatLocalDate(localDate: string): string {
   return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${localDate}T00:00:00Z`));
 }
 
+/** A month `YYYY-MM`, such as "Jan 2026". */
+export function formatMonth(month: string): string {
+  return new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
+}
+
 /** An instant in the ledger's timezone, such as "Dec 22, 2026, 23:15". */
 export function formatInstant(instant: string, tz: string): string {
   const { date, time } = toLocalDateTime(instant, tz);
@@ -43,6 +48,22 @@ export function formatInstant(instant: string, tz: string): string {
 /** The date and time it is now in a timezone: where a `DateTimeField` starts. */
 export function nowIn(tz: string): LocalDateTime {
   return toLocalDateTime(new Date().toISOString(), tz);
+}
+
+/** Whether it is a day of the calendar. A year before 1900 is taken for one still being typed. */
+export function isLocalDate(text: string): boolean {
+  if (!LOCAL_DATE.test(text) || text < "1900-01-01") return false;
+  try {
+    Temporal.PlainDate.from(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The last millisecond of a local day. */
+export function endOfDay(localDate: string, tz: string): string {
+  return new Date(Date.parse(toInstant(addDays(localDate, 1), "00:00", tz)) - 1).toISOString();
 }
 
 /** The day `days` after a local date. */

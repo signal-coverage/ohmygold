@@ -13,6 +13,8 @@ export function TextField({
   name,
   type = "text",
   inputMode,
+  min,
+  max,
   placeholder,
   isRequired,
   isDisabled,
@@ -31,7 +33,7 @@ export function TextField({
       validationBehavior="aria"
     >
       <Label>{label}</Label>
-      <Input placeholder={placeholder} inputMode={inputMode} autoComplete="off" />
+      <Input placeholder={placeholder} inputMode={inputMode} min={min} max={max} autoComplete="off" />
       {description !== undefined && <Description>{description}</Description>}
       <FieldError>{errorMessage}</FieldError>
     </HeroTextField>

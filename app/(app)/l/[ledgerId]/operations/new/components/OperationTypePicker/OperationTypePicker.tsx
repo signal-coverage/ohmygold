@@ -1,7 +1,8 @@
 "use client";
 
-import { OPERATION_LABELS, type OperationType } from "@/components/OperationForm";
+import type { OperationType } from "@/components/OperationForm";
 import { Tabs } from "@/components/ui/Tabs";
+import { OPERATION_LABELS } from "@/lib/operations/labels";
 import { TYPES } from "./consts";
 import type { OperationTypePickerProps } from "./types";
 

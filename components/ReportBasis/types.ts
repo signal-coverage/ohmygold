@@ -3,6 +3,8 @@ export interface ReportBasisProps {
   children: string;
   /** The rates they were converted with, when they were. */
   rates?: RatePolicy;
+  /** The local date the report goes back to, when it leaves out what was recorded later (R18). */
+  recorded?: string;
 }
 
 export interface RatePolicy {

@@ -1,10 +1,5 @@
-import { formatDecimal, formatInstant } from "@/lib/format";
+import { formatInstant, rateText } from "@/lib/format";
 import type { Rate, RateStart } from "./types";
-
-/** "1 USD = 1,250.5 ARS": which way it goes cannot be misread. */
-export function rateText({ base, quote, rate }: Pick<Rate, "base" | "quote" | "rate">): string {
-  return `1 ${base} = ${formatDecimal(rate, { scale: 0 })} ${quote}`;
-}
 
 /** Tells a rate from any other of the ledger. */
 export function rateLabel(rate: Rate, timezone: string): string {

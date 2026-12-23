@@ -3,9 +3,9 @@
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Table } from "@/components/ui/Table";
-import { formatInstant } from "@/lib/format";
+import { formatInstant, rateText } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
-import { newestFirst, rateLabel, rateText, supersededIds } from "../RatesScreen/utils";
+import { newestFirst, rateLabel, supersededIds } from "../RatesScreen/utils";
 import { SOURCE_TYPES } from "./consts";
 import type { RateTableProps } from "./types";
 

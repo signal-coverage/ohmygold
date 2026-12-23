@@ -1,14 +1,4 @@
 import type { SelectOption } from "@/components/ui/Select";
-import type { OperationType } from "./types";
-
-export const OPERATION_LABELS: Readonly<Record<OperationType, string>> = {
-  EXPENSE: "Expense",
-  INCOME: "Income",
-  TRANSFER: "Transfer",
-  CONVERSION: "Conversion",
-  OPENING_BALANCE: "Opening balance",
-  ADJUSTMENT: "Adjustment",
-};
 
 export const COST_OPTIONS = [
   { value: "EXPLICIT", label: "I know what it cost" },
