@@ -13,19 +13,11 @@ import type {
   StoredConsumption,
   UnitOfWork,
 } from "@/server/application/ports";
+import { SYSTEM_CURRENCIES as CATALOG } from "@/server/application/system-currencies";
 import { d, type Account, type Currency, type ExchangeRate, type Lot, type PostedEntry } from "@/server/domain";
 
-/** The catalog the A3 migration seeds in the real database. */
-export const SYSTEM_CURRENCIES: readonly Currency[] = [
-  { code: "ARS", kind: "FIAT", scale: 2 },
-  { code: "USD", kind: "FIAT", scale: 2 },
-  { code: "EUR", kind: "FIAT", scale: 2 },
-  { code: "BRL", kind: "FIAT", scale: 2 },
-  { code: "USDC", kind: "CRYPTO", scale: 6 },
-  { code: "USDT", kind: "CRYPTO", scale: 6 },
-  { code: "BTC", kind: "CRYPTO", scale: 8 },
-  { code: "ETH", kind: "CRYPTO", scale: 18 },
-];
+/** The store returns currencies as the domain knows them: no display name. */
+const SYSTEM_CURRENCIES: readonly Currency[] = CATALOG.map(({ code, kind, scale }) => ({ code, kind, scale }));
 
 interface AccountRow extends Account {
   subtype: string;

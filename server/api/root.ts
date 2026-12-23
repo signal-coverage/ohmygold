@@ -1,0 +1,21 @@
+import { accountRouter } from "@/server/api/routers/account";
+import { auditRouter } from "@/server/api/routers/audit";
+import { ledgerRouter } from "@/server/api/routers/ledger";
+import { operationRouter } from "@/server/api/routers/operation";
+import { rateRouter } from "@/server/api/routers/rate";
+import { reportRouter } from "@/server/api/routers/report";
+import { settingsRouter } from "@/server/api/routers/settings";
+import { createCallerFactory, router } from "@/server/api/trpc";
+
+export const appRouter = router({
+  ledger: ledgerRouter,
+  account: accountRouter,
+  rate: rateRouter,
+  operation: operationRouter,
+  report: reportRouter,
+  settings: settingsRouter,
+  audit: auditRouter,
+});
+
+export type AppRouter = typeof appRouter;
+export const createCaller = createCallerFactory(appRouter);
