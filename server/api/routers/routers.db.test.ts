@@ -195,6 +195,8 @@ describe("access control", () => {
       ["report.bridge", () => stranger.report.bridge(range)],
       ["settings.setDisplayCurrency", () => stranger.settings.setDisplayCurrency({ ledgerId, currency: "USDC" })],
       ["audit.integrityCheck", () => stranger.audit.integrityCheck({ ledgerId })],
+      ["wallet.overview", () => stranger.wallet.overview({ ledgerId })],
+      ["wallet.movements", () => stranger.wallet.movements({ ledgerId })],
     ];
     for (const [name, call] of calls) await expect(call(), name).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await stranger.ledger.list()).toEqual([]);
@@ -230,6 +232,32 @@ describe("wallet router", () => {
     expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "Mi billetera", functionalCurrency: "ARS", status: "ACTIVE", role: "OWNER" }]);
     expect((await api.account.list({ ledgerId })).filter((account) => !account.isSystem)).toHaveLength(12);
     expect((await api.audit.integrityCheck({ ledgerId })).findings).toEqual([]);
+  });
+
+  it("reads the home of a starter wallet", async () => {
+    const api = world().as(`new-${randomUUID()}`);
+    const { ledgerId } = await api.wallet.createStarter();
+    const accounts = await api.account.list({ ledgerId });
+    const id = (name: string) => accounts.find((account) => account.name === name)!.id;
+    const post = (command: Record<string, unknown>) => api.operation.post({ ledgerId, command: { idempotencyKey: randomUUID(), effectiveAt: NOON, ...command } });
+    const usd = (amount: string) => ({ currency: "USD", amount });
+    await post({ type: "OPENING_BALANCE", accountId: id("Dólares"), amount: usd("100"), cost: { kind: "EXPLICIT", functional: { currency: "ARS", amount: "100000" } }, effectiveAt: "2000-01-01T00:00:00.000Z", description: "Saldo inicial" });
+    const rateOverrides = [{ base: "USD", quote: "ARS", rate: "1000", reason: "test rate" }];
+    await post({ type: "EXPENSE", assetAccountId: id("Dólares"), lines: [{ accountId: id("Ocio"), amount: usd("10") }], description: "Ocio", rateOverrides });
+
+    expect((await api.wallet.overview({ ledgerId })).available).toEqual([
+      { currency: "ARS", amount: "0" },
+      { currency: "USD", amount: "90" },
+    ]);
+    expect(await api.wallet.movements({ ledgerId })).toMatchObject({
+      hasMore: false,
+      items: [
+        { description: "Ocio", direction: "OUT", amount: "-10", currency: "USD", keepsDate: true },
+        { description: "Saldo inicial", direction: "IN", amount: "100", keepsDate: false },
+      ],
+    });
+    expect((await api.wallet.movements({ ledgerId, limit: 1 })).items).toHaveLength(1);
+    await expect(api.wallet.movements({ ledgerId, limit: 201 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("answers UNAUTHORIZED without a user", async () => {

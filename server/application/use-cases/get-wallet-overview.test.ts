@@ -1,0 +1,154 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { NotAMemberError } from "@/server/application/errors";
+import { OWNER } from "@/server/application/testing/fixtures";
+import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
+import { closeAccount } from "@/server/application/use-cases/close-account";
+import { getWalletOverview } from "@/server/application/use-cases/get-wallet-overview";
+import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
+
+async function setup() {
+  const wallet = await setupWalletWorld();
+  const commands = walletCommands(wallet);
+  const overview = () => getWalletOverview(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER });
+  const reverse = (operationId: string) =>
+    reverseOperation(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
+  return { ...wallet, commands, overview, reverse };
+}
+
+/** A month of use: pesos and dollars, spending in two months, one income. */
+async function sampleMonth() {
+  const wallet = await setup();
+  const { post, commands } = wallet;
+  await post(commands.opening("Banco", "1000"));
+  await post(commands.openingUsd("100", "100000"));
+  const groceries = await post(commands.expense("250", "Comida", "2026-03-05"));
+  await post(commands.expenseUsd("10", "Ocio", "2026-03-06"));
+  await post(commands.expense("40", "Comida", "2026-02-20"));
+  await post(commands.income("500", "2026-03-07"));
+  return { ...wallet, groceries };
+}
+
+const balanceOf = (overview: Awaited<ReturnType<typeof getWalletOverview>>, name: string) => overview.accounts.find((a) => a.name === name);
+
+describe("getWalletOverview", () => {
+  it("adds up what is available per currency and what was spent and earned, never converting", async () => {
+    const { overview, id } = await sampleMonth();
+    const o = await overview();
+
+    expect(o).toMatchObject({ currency: "ARS", month: "2026-03" });
+    expect(o.available).toEqual([
+      { currency: "ARS", amount: "1210" },
+      { currency: "USD", amount: "90" },
+    ]);
+    expect(o.flows.map((f) => f.currency)).toEqual(["ARS", "USD"]);
+    expect(o.flows[0]).toMatchObject({ currency: "ARS", spent: "250", earned: "500" });
+    expect(o.flows[0]!.trend.map((m) => m.month)).toEqual(["2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03"]);
+    expect(o.flows[0]!.trend.at(-2)).toEqual({ month: "2026-02", spent: "40", earned: "0" });
+    expect(o.flows[1]).toMatchObject({ currency: "USD", spent: "10", earned: "0" });
+    expect(o.spending).toEqual([
+      { currency: "ARS", total: "250", categories: [{ accountId: id("Comida"), name: "Comida", amount: "250", percent: 100 }] },
+      { currency: "USD", total: "10", categories: [{ accountId: id("Ocio"), name: "Ocio", amount: "10", percent: 100 }] },
+    ]);
+  });
+
+  it("lists the money accounts with their balance and whether anything moved them", async () => {
+    const { overview, id } = await sampleMonth();
+    const o = await overview();
+
+    expect(o.accounts.map((a) => a.name)).toEqual(["Banco", "Dólares", "Efectivo"]);
+    expect(balanceOf(o, "Banco")).toEqual({ accountId: id("Banco"), name: "Banco", subtype: "BANK", currency: "ARS", balance: "1210", hasMovements: true });
+    expect(balanceOf(o, "Efectivo")).toMatchObject({ balance: "0", hasMovements: false });
+  });
+
+  it("shows a new wallet as empty, with pesos first", async () => {
+    const { overview } = await setup();
+    const o = await overview();
+
+    expect(o.available).toEqual([
+      { currency: "ARS", amount: "0" },
+      { currency: "USD", amount: "0" },
+    ]);
+    expect(o.flows).toEqual([expect.objectContaining({ currency: "ARS", spent: "0", earned: "0" })]);
+    expect(o.flows[0]!.trend).toHaveLength(6);
+    expect(o.spending).toEqual([{ currency: "ARS", total: "0", categories: [] }]);
+  });
+
+  it("orders this month's categories by amount and gives each its share", async () => {
+    const { post, commands, overview } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.expense("100", "Salud", "2026-03-02"));
+    await post(commands.expense("150", "Comida", "2026-03-03"));
+    await post(commands.expense("50", "Comida", "2026-03-04"));
+
+    const [pesos] = (await overview()).spending;
+
+    expect(pesos!.total).toBe("300");
+    expect(pesos!.categories.map((c) => [c.name, c.amount, c.percent])).toEqual([
+      ["Comida", "200", 67],
+      ["Salud", "100", 33],
+    ]);
+  });
+
+  it("counts fees as spending but not an adjustment", async () => {
+    const { post, commands, overview, id } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.adjustment("DECREASE", "5", "2026-03-03"));
+    await post(commands.transfer("100", "2026-03-04", { fee: { amount: { currency: "ARS", amount: "3" }, expenseAccountId: id("Comisiones") } }));
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "3", earned: "0" });
+    expect(o.spending[0]!.categories).toEqual([{ accountId: id("Comisiones"), name: "Comisiones", amount: "3", percent: 100 }]);
+    expect(balanceOf(o, "Banco")?.balance).toBe("892");
+    expect(balanceOf(o, "Efectivo")?.balance).toBe("100");
+  });
+
+  it("forgets an annulled expense, both it and its reversal", async () => {
+    const { overview, reverse, groceries } = await sampleMonth();
+    await reverse(groceries.operationId);
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "0", earned: "500" });
+    expect(o.spending[0]).toEqual({ currency: "ARS", total: "0", categories: [] });
+    expect(balanceOf(o, "Banco")?.balance).toBe("1460");
+  });
+
+  it("offers an opening balance again once it is annulled", async () => {
+    const { post, commands, overview, reverse } = await setup();
+    const opening = await post(commands.opening("Banco", "1000"));
+    await reverse(opening.operationId);
+
+    expect(balanceOf(await overview(), "Banco")).toMatchObject({ balance: "0", hasMovements: false });
+  });
+
+  it("leaves what is dated after now out of the figures, though the account has moved", async () => {
+    const { post, commands, overview, id } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.expense("75", "Comida", "2026-03-11"));
+    await post(commands.expense("20", "Comida", "2026-03-11", { assetAccountId: id("Efectivo") }));
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "0" });
+    expect(o.spending[0]!.categories).toEqual([]);
+    expect(balanceOf(o, "Banco")?.balance).toBe("1000");
+    expect(balanceOf(o, "Efectivo")).toMatchObject({ balance: "0", hasMovements: true });
+  });
+
+  it("drops a closed account that holds nothing", async () => {
+    const { world, ledgerId, id, overview } = await setup();
+    await closeAccount(world.deps, { ledgerId, actor: OWNER, accountId: id("Dólares") });
+
+    const o = await overview();
+
+    expect(o.accounts.map((a) => a.name)).toEqual(["Banco", "Efectivo"]);
+    expect(o.available).toEqual([{ currency: "ARS", amount: "0" }]);
+  });
+
+  it("is refused to someone who is not a member", async () => {
+    const { world, ledgerId } = await setup();
+    await expect(getWalletOverview(world.deps, { ledgerId, actor: { userId: "stranger" } })).rejects.toBeInstanceOf(NotAMemberError);
+  });
+});

@@ -1,0 +1,193 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { NotAMemberError, ValidationError } from "@/server/application/errors";
+import { OWNER } from "@/server/application/testing/fixtures";
+import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
+import { correctOperation } from "@/server/application/use-cases/correct-operation";
+import { createAccount } from "@/server/application/use-cases/create-account";
+import { getWalletMovements } from "@/server/application/use-cases/get-wallet-movements";
+import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
+
+async function setup() {
+  const wallet = await setupWalletWorld();
+  const commands = walletCommands(wallet);
+  const base = { ledgerId: wallet.ledgerId, actor: OWNER };
+  const movements = (limit?: number) => getWalletMovements(wallet.world.deps, { ...base, ...(limit !== undefined && { limit }) });
+  const items = async () => (await movements()).items;
+  const correct = (operationId: string, replacement: Record<string, unknown>) =>
+    correctOperation(wallet.world.deps, { ...base, operationId, reason: "typo", replacement: { idempotencyKey: randomUUID(), ...replacement } });
+  const reverse = (operationId: string) => reverseOperation(wallet.world.deps, { ...base, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
+  return { ...wallet, commands, movements, items, correct, reverse };
+}
+
+const money = (currency: string, amount: string) => ({ currency, amount });
+
+describe("getWalletMovements", () => {
+  it("lists live movements newest first and marks the edited one", async () => {
+    const { world, post, commands, items, correct } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    const a = await post(commands.expense("250", "Comida", "2026-03-05", { description: "A" }));
+    await post(commands.expense("40", "Comida", "2026-03-08", { description: "B (03-08)" }));
+    world.clock.set(new Date("2026-03-10T16:00:00.000Z"));
+    await correct(a.operationId, commands.expense("300", "Comida", "2026-03-05", { description: "A' (03-05, correction of A)" }));
+
+    const list = await items();
+
+    expect(list.map((m) => m.description)).toEqual(["B (03-08)", "A' (03-05, correction of A)", "Saldo inicial"]);
+    expect(list[1]).toMatchObject({
+      type: "EXPENSE",
+      effectiveAt: "2026-03-05T12:00:00.000Z",
+      editedAt: "2026-03-10T16:00:00.000Z",
+      direction: "OUT",
+      amount: "-300",
+      currency: "ARS",
+      categoryName: "Comida",
+      accountName: "Banco",
+    });
+    expect(list[0]!.editedAt).toBeUndefined();
+  });
+
+  it("keeps an edited movement in its place among those of the same date", async () => {
+    const { world, post, commands, items, correct } = await setup();
+    const first = await post(commands.expense("10", "Comida", "2026-03-05", { description: "first" }));
+    world.clock.set(new Date("2026-03-10T15:01:00.000Z"));
+    await post(commands.expense("20", "Comida", "2026-03-05", { description: "second" }));
+    world.clock.set(new Date("2026-03-10T15:02:00.000Z"));
+    await correct(first.operationId, commands.expense("11", "Comida", "2026-03-05", { description: "first, edited" }));
+
+    expect((await items()).map((m) => m.description)).toEqual(["second", "first, edited"]);
+  });
+
+  it("leaves out an annulled movement and its reversal", async () => {
+    const { post, commands, items, reverse } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    const groceries = await post(commands.expense("250", "Comida", "2026-03-05"));
+    await reverse(groceries.operationId);
+
+    expect((await items()).map((m) => m.type)).toEqual(["OPENING_BALANCE"]);
+  });
+
+  it("signs money that enters or leaves and leaves a move unsigned", async () => {
+    const { post, commands, items, id } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.income("500", "2026-03-02", { deductionLines: [{ accountId: id("Impuestos"), amount: money("ARS", "50") }] }));
+    await post(commands.transfer("100", "2026-03-03", { fee: { amount: money("ARS", "3"), expenseAccountId: id("Comisiones") } }));
+    await post(commands.buyUsd("500", "0.5", "2026-03-04"));
+    await post(commands.adjustment("DECREASE", "5", "2026-03-06"));
+
+    const [adjustment, purchase, transfer, income, opening] = await items();
+
+    expect(adjustment).toMatchObject({ type: "ADJUSTMENT", direction: "OUT", amount: "-5", accountName: "Banco" });
+    expect(purchase).toMatchObject({ type: "CONVERSION", direction: "MOVE", amount: "500", currency: "ARS", accountName: "Banco", toAccountName: "Dólares", received: money("USD", "0.5") });
+    expect(transfer).toMatchObject({ type: "TRANSFER", direction: "MOVE", amount: "100", currency: "ARS", accountName: "Banco", toAccountName: "Efectivo" });
+    expect(transfer!.received).toBeUndefined();
+    expect(income).toMatchObject({ type: "INCOME", direction: "IN", amount: "450", categoryName: "Sueldo", accountName: "Banco" });
+    expect(opening).toMatchObject({ type: "OPENING_BALANCE", direction: "IN", amount: "1000", currency: "ARS", accountName: "Banco" });
+    expect(opening!.categoryName).toBeUndefined();
+    expect(adjustment!.categoryName).toBeUndefined();
+  });
+
+  it("gives the draft of what the quick-entry panel can hold", async () => {
+    const { post, commands, items, id } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.expense("250", "Comida", "2026-03-02"));
+    await post(commands.income("500", "2026-03-03", { description: "March pay" }));
+    await post(commands.transfer("100", "2026-03-04"));
+    await post(commands.buyUsd("500", "0.5", "2026-03-05", { description: "savings" }));
+
+    const [purchase, transfer, income, expense, opening] = await items();
+
+    expect(expense!.draft).toEqual({ kind: "EXPENSE", accountId: id("Banco"), categoryId: id("Comida"), amount: "250", note: "" });
+    expect(income!.draft).toEqual({ kind: "INCOME", accountId: id("Banco"), categoryId: id("Sueldo"), amount: "500", note: "March pay" });
+    expect(transfer!.draft).toEqual({ kind: "MOVE", accountId: id("Banco"), toAccountId: id("Efectivo"), amount: "100", received: "", note: "" });
+    expect(purchase!.draft).toEqual({ kind: "MOVE", accountId: id("Banco"), toAccountId: id("Dólares"), amount: "500", received: "0.5", note: "savings" });
+    expect(opening!.draft).toBeUndefined();
+  });
+
+  it("gives no draft for what the panel cannot hold", async () => {
+    const { world, ledgerId, post, commands, items, id } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.openingUsd("100", "100000"));
+    const { accountId: crypto } = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Cripto", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" });
+    const lines = [
+      { accountId: id("Comida"), amount: money("ARS", "1") },
+      { accountId: id("Ocio"), amount: money("ARS", "2") },
+    ];
+    await post(commands.expense("3", "Comida", "2026-03-01", { lines, description: "two categories" }));
+    await post(commands.income("500", "2026-03-02", { description: "with a deduction", deductionLines: [{ accountId: id("Impuestos"), amount: money("ARS", "50") }] }));
+    await post(commands.transfer("100", "2026-03-03", { description: "with a fee", fee: { amount: money("ARS", "3"), expenseAccountId: id("Comisiones") } }));
+    await post(commands.buyUsd("500", "0.5", "2026-03-04", { description: "bought with a fee", fee: { amount: money("ARS", "3"), expenseAccountId: id("Comisiones") } }));
+    await post({
+      type: "CONVERSION",
+      fromAccountId: id("Dólares"),
+      toAccountId: crypto,
+      from: money("USD", "10"),
+      to: money("USDC", "10"),
+      executedFunctional: money("ARS", "10000"),
+      effectiveAt: "2026-03-05T12:00:00.000Z",
+      description: "between foreign currencies",
+    });
+    await post(commands.adjustment("INCREASE", "5", "2026-03-06", { description: "adjusted" }));
+    await post(commands.expense("4", "Redondeo", "2026-03-07", { description: "on a system account" }));
+
+    const list = await items();
+
+    expect(list.filter((m) => m.draft !== undefined).map((m) => m.description)).toEqual([]);
+    expect(list.find((m) => m.description === "two categories")).toMatchObject({ amount: "-3", categoryName: "Comida, Ocio" });
+  });
+
+  it("says a dollar expense with later dollar activity would lose its date", async () => {
+    const { post, commands, items } = await setup();
+    await post(commands.openingUsd("100", "100000"));
+    await post(commands.expenseUsd("10", "Ocio", "2026-03-05", { description: "earlier" }));
+    await post(commands.expenseUsd("10", "Ocio", "2026-03-06", { description: "later" }));
+    await post(commands.expense("10", "Comida", "2026-03-01", { description: "pesos" }));
+
+    expect((await items()).map((m) => [m.description, m.keepsDate])).toEqual([
+      ["later", true],
+      ["earlier", false],
+      ["pesos", true],
+      ["Saldo inicial en dólares", false],
+    ]);
+  });
+
+  it("says a movement in a locked period would lose its date", async () => {
+    const { post, commands, items, run } = await setup();
+    await post(commands.expense("10", "Comida", "2026-03-05", { description: "locked" }));
+    await post(commands.expense("10", "Comida", "2026-03-06", { description: "open" }));
+    await run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-05" }));
+
+    expect((await items()).map((m) => [m.description, m.keepsDate])).toEqual([
+      ["open", true],
+      ["locked", false],
+    ]);
+  });
+
+  it("returns at most the limit and says whether there is more", async () => {
+    const { post, commands, movements } = await setup();
+    await post(commands.expense("10", "Comida", "2026-03-05", { description: "older" }));
+    await post(commands.expense("10", "Comida", "2026-03-06", { description: "newer" }));
+
+    const one = await movements(1);
+    expect(one.items.map((m) => m.description)).toEqual(["newer"]);
+    expect(one.hasMore).toBe(true);
+    expect((await movements(2)).hasMore).toBe(false);
+  });
+
+  it("returns thirty when no limit is given", async () => {
+    const { post, commands, movements } = await setup();
+    for (let day = 0; day < 31; day++) await post(commands.expense("1", "Comida", "2026-03-05"));
+
+    const page = await movements();
+
+    expect(page.items).toHaveLength(30);
+    expect(page.hasMore).toBe(true);
+  });
+
+  it("refuses a limit outside 1 to 200 and anyone who is not a member", async () => {
+    const { world, ledgerId, movements } = await setup();
+    await expect(movements(0)).rejects.toBeInstanceOf(ValidationError);
+    await expect(movements(201)).rejects.toBeInstanceOf(ValidationError);
+    await expect(getWalletMovements(world.deps, { ledgerId, actor: { userId: "stranger" } })).rejects.toBeInstanceOf(NotAMemberError);
+  });
+});
