@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { toChainRows } from "@/server/application/audit";
 import { ForbiddenError, IdempotencyConflictError, NotAMemberError, StoreInvariantError } from "@/server/application/errors";
 import type { Actor, LedgerTx, UnitOfWork } from "@/server/application/ports";
-import { SYSTEM_KEYS } from "@/server/application/system-keys";
+import { SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS } from "@/server/application/system-keys";
 import { OWNER, SEEDED, newEntry, newOperation } from "@/server/application/testing/fixtures";
 import { GENESIS_HASH, d, newLot, verifyChain } from "@/server/domain";
 import { ARS, USDC } from "@/server/domain/testing/fixtures";
@@ -296,7 +296,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
 
         it("flags system accounts and maps every system key to its account", async () => {
           const keys = await read((tx) => tx.accounts.systemKeys());
-          for (const key of Object.values(SYSTEM_KEYS)) expect(keys.has(key), key).toBe(true);
+          for (const { key } of SYSTEM_ACCOUNT_SPECS) expect(keys.has(key), key).toBe(true);
           const accounts = await read((tx) => tx.accounts.all());
           const rounding = accounts.find((a) => a.id === keys.get(SYSTEM_KEYS.rounding));
           expect(rounding).toMatchObject({ isSystem: true, kind: "EXPENSE" });

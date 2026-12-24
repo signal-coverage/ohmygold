@@ -196,6 +196,8 @@ const SYSTEM_LABELS: Readonly<Record<string, string>> = {
   [SYSTEM_KEYS.fees]: "Comisiones",
   [SYSTEM_KEYS.taxes]: "Impuestos",
   [SYSTEM_KEYS.interestIncome]: "Intereses ganados",
+  [SYSTEM_KEYS.expenses]: "Gastos",
+  [SYSTEM_KEYS.income]: "Ingresos",
 };
 const SYSTEM_CODES: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(SYSTEM_LABELS).map(([key, label]) => [label, key]));
 /** The clearing accounts are one per currency, so the currency code follows both prefixes. */

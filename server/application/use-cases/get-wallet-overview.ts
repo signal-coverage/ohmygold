@@ -1,10 +1,11 @@
 import { z } from "zod";
-import type { AccountInfo, Actor } from "@/server/application/ports";
+import type { CategoryColourKey, CategoryIconKey } from "@/server/application/categories/consts";
+import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
-import { entriesAsOf, readReport, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
-import { isCategory, isMoney } from "@/server/application/wallet/accounts";
+import { categoryOf, entriesAsOf, readReport, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
+import { isCategory, isMoney, takesLabel } from "@/server/application/wallet/accounts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
-import { compareText, computeBalances, d, dateOf, roundHalfEven, type Decimal } from "@/server/domain";
+import { compareText, computeBalances, d, dateOf, roundHalfEven, type AccountKind, type Decimal } from "@/server/domain";
 
 const schema = z.object({ ledgerId: reportBase.ledgerId, actor: reportBase.actor });
 
@@ -40,8 +41,12 @@ export interface CurrencyFlow {
 }
 
 export interface CategorySpending {
-  accountId: string;
+  /** The category's id, or the account's for what has none. */
+  categoryId: string;
   name: string;
+  /** Only a category has a look of its own. */
+  icon?: CategoryIconKey;
+  colour?: CategoryColourKey;
   amount: string;
   percent: number;
 }
@@ -66,11 +71,15 @@ export interface WalletOverview {
   spending: CurrencySpending[];
 }
 
+/** What spending is gathered under: a category, or an account for what has none. */
+type Group = Pick<CategorySpending, "categoryId" | "name" | "icon" | "colour">;
+
 /** One posting to a category: what it adds to the spending or to the income of its month. */
 interface CategoryPosting {
   month: string;
   currency: string;
-  category: AccountInfo;
+  kind: AccountKind;
+  group: Group;
   amount: Decimal;
 }
 
@@ -102,7 +111,7 @@ function overviewOf(ctx: ReportContext): WalletOverview {
     flows: currencyOrder(functional, inTrend).map((currency) => flowOf(currency, months, inTrend)),
     spending: spendingOf(
       functional,
-      inTrend.filter((p) => p.month === month && p.category.kind === "EXPENSE"),
+      inTrend.filter((p) => p.month === month && p.kind === "EXPENSE"),
     ),
   };
 }
@@ -121,15 +130,18 @@ function walletAccounts(ctx: ReportContext, live: ReportContext["entries"]): Wal
 
 /** What was posted to the categories, both sides counted as positive: expenses as posted, income negated. */
 function categoryPostings(ctx: ReportContext, entries: ReportContext["entries"]): CategoryPosting[] {
-  const categories = new Map(ctx.accounts.filter(isCategory).map((a) => [a.id, a]));
-  return entries.flatMap((entry) =>
-    entry.postings.flatMap((posting) => {
-      const category = categories.get(posting.accountId);
-      if (!category) return [];
-      const amount = category.kind === "EXPENSE" ? posting.amount : posting.amount.negated();
-      return [{ month: dateOf(entry.effectiveAt).slice(0, 7), currency: posting.currency.code, category, amount }];
-    }),
-  );
+  const accounts = new Map(ctx.accounts.filter(isCategory).map((a) => [a.id, a]));
+  return entries.flatMap((entry) => {
+    const label = categoryOf(ctx, entry.operationId);
+    return entry.postings.flatMap((posting) => {
+      const account = accounts.get(posting.accountId);
+      if (!account) return [];
+      const group: Group =
+        label && takesLabel(account) ? { categoryId: label.id, name: label.name, icon: label.icon, colour: label.colour } : { categoryId: account.id, name: account.name };
+      const amount = account.kind === "EXPENSE" ? posting.amount : posting.amount.negated();
+      return [{ month: dateOf(entry.effectiveAt).slice(0, 7), currency: posting.currency.code, kind: account.kind, group, amount }];
+    });
+  });
 }
 
 /** The `YYYY-MM` of the trend's months, oldest first, ending in the month of `now`. */
@@ -151,7 +163,7 @@ const total = (amounts: readonly Decimal[]): Decimal => amounts.reduce((sum, amo
 function flowOf(currency: string, months: readonly string[], postings: readonly CategoryPosting[]): CurrencyFlow {
   const trend = months.map((month) => {
     const of = (kind: "EXPENSE" | "INCOME") =>
-      total(postings.filter((p) => p.currency === currency && p.month === month && p.category.kind === kind).map((p) => p.amount)).toFixed();
+      total(postings.filter((p) => p.currency === currency && p.month === month && p.kind === kind).map((p) => p.amount)).toFixed();
     return { month, spent: of("EXPENSE"), earned: of("INCOME") };
   });
   const { spent, earned } = trend.at(-1)!;
@@ -162,12 +174,12 @@ function spendingOf(functional: string, postings: readonly CategoryPosting[]): C
   return currencyOrder(functional, postings).map((currency) => {
     const mine = postings.filter((p) => p.currency === currency);
     const spent = total(mine.map((p) => p.amount));
-    const categories = [...new Set(mine.map((p) => p.category))]
-      .map((category) => ({ category, amount: total(mine.filter((p) => p.category === category).map((p) => p.amount)) }))
-      .sort((a, b) => b.amount.comparedTo(a.amount) || compareText(a.category.name, b.category.name))
-      .map(({ category, amount }) => ({
-        accountId: category.id,
-        name: category.name,
+    const groups = new Map(mine.map((p) => [p.group.categoryId, p.group]));
+    const categories = [...groups.values()]
+      .map((group) => ({ group, amount: total(mine.filter((p) => p.group.categoryId === group.categoryId).map((p) => p.amount)) }))
+      .sort((a, b) => b.amount.comparedTo(a.amount) || compareText(a.group.name, b.group.name))
+      .map(({ group, amount }) => ({
+        ...group,
         amount: amount.toFixed(),
         percent: roundHalfEven(amount.times(d("100")).dividedBy(spent), 0).toNumber(),
       }));

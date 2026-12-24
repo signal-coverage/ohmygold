@@ -1,10 +1,11 @@
 import { z } from "zod";
+import type { CategoryColourKey, CategoryIconKey } from "@/server/application/categories/consts";
 import { parsePostCommand, type OperationType, type PostCommand } from "@/server/application/commands";
 import { LedgerNotFoundError, StoreInvariantError } from "@/server/application/errors";
 import type { AccountInfo, Actor, LedgerTx, OperationRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import type { Figure } from "@/server/application/use-cases/get-wallet-overview";
-import { reportBase } from "@/server/application/use-cases/reports-shared";
+import { categoryOf, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
 import { isCategory, isMoney } from "@/server/application/wallet/accounts";
 import { MOVE_DESCRIPTION } from "@/server/application/wallet/consts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
@@ -24,6 +25,7 @@ export type WalletDraft =
 export interface WalletMovement {
   operationId: string;
   type: OperationType;
+  /** What was typed, or else the category's name. */
   description: string;
   effectiveAt: string;
   /** When it was recorded, only when it takes the place of an earlier version. */
@@ -31,7 +33,11 @@ export interface WalletMovement {
   direction: "OUT" | "IN" | "MOVE";
   accountName: string;
   toAccountName?: string;
+  /** The label's name, or else those of the accounts posted to. */
   categoryName?: string;
+  /** Only for a labelled movement, as is the colour. */
+  categoryIcon?: CategoryIconKey;
+  categoryColour?: CategoryColourKey;
   /** Signed for OUT and IN ("-250"); unsigned for MOVE. */
   amount: string;
   currency: string;
@@ -50,7 +56,7 @@ export interface GetWalletMovementsInput {
   limit?: number;
 }
 
-interface Books {
+interface Books extends Pick<ReportContext, "categories" | "labels"> {
   accounts: ReadonlyMap<string, AccountInfo>;
   functional: string;
 }
@@ -71,8 +77,19 @@ export async function getWalletMovements(deps: UseCaseDeps, input: GetWalletMove
     async (tx) => {
       const ledger = await tx.ledgers.get();
       if (!ledger) throw new LedgerNotFoundError(ledgerId);
-      const [accounts, entries, operations] = await Promise.all([tx.accounts.info(), tx.entries.all(), tx.operations.all()]);
-      const books: Books = { accounts: new Map(accounts.map((a) => [a.id, a])), functional: ledger.functional.code };
+      const [accounts, entries, operations, categories, labels] = await Promise.all([
+        tx.accounts.info(),
+        tx.entries.all(),
+        tx.operations.all(),
+        tx.categories.all(),
+        tx.categories.labels(),
+      ]);
+      const books: Books = {
+        accounts: new Map(accounts.map((a) => [a.id, a])),
+        categories: new Map(categories.map((c) => [c.id, c])),
+        labels,
+        functional: ledger.functional.code,
+      };
 
       const byId = new Map(operations.map((o) => [o.id, o]));
       const live = liveEntries(entries)
@@ -130,13 +147,16 @@ function movementOf(books: Books, { operation, entry }: LiveOperation, keepsDate
   // The stored payload is the validated command without its key; parsing it again gives the typed command back.
   const command = parsePostCommand({ ...(operation.payload as Record<string, unknown>), idempotencyKey: operation.idempotencyKey });
   const draft = draftOf(books, command, operation.description);
+  const figures = figuresOf(books, command, entry);
+  const label = categoryOf(books, operation.id);
   return {
     operationId: operation.id,
     type: command.type,
-    description: operation.description,
+    description: operation.description || (label?.name ?? figures.categoryName ?? ""),
     effectiveAt: entry.effectiveAt.toISOString(),
     ...(operation.supersedesOperationId !== undefined && { editedAt: operation.recordedAt.toISOString() }),
-    ...figuresOf(books, command, entry),
+    ...figures,
+    ...(label && { categoryName: label.name, categoryIcon: label.icon, categoryColour: label.colour }),
     keepsDate,
     ...(draft !== undefined && { draft }),
   };

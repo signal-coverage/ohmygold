@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LedgerNotFoundError, ValidationError } from "@/server/application/errors";
-import type { AccountInfo, Actor, LedgerRecord, OperationRecord } from "@/server/application/ports";
+import type { AccountInfo, Actor, CategoryRecord, LedgerRecord, OperationRecord } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { visibleEntries, visibleRates, type Currency, type ExchangeRate, type PostedEntry, type ValuationPolicy } from "@/server/domain";
 
@@ -47,6 +47,10 @@ export interface ReportContext {
   /** Entries known by `recordedUpTo`, in `seq` order. */
   entries: PostedEntry[];
   operations: ReadonlyMap<string, OperationRecord>;
+  /** By id, deleted ones included. */
+  categories: ReadonlyMap<string, CategoryRecord>;
+  /** operationId -> categoryId. */
+  labels: ReadonlyMap<string, string>;
   rates: ExchangeRate[];
   /** The input's currency, else the member's setting, else the functional currency. */
   display: Currency;
@@ -56,6 +60,12 @@ export interface ReportContext {
   now: Date;
   /** The same frame for a real instant such as `recordedUpTo`. */
   toWall: (instant: Date) => Date;
+}
+
+/** The category an operation is labelled with, deleted ones included. */
+export function categoryOf({ categories, labels }: Pick<ReportContext, "categories" | "labels">, operationId: string): CategoryRecord | undefined {
+  const categoryId = labels.get(operationId);
+  return categoryId === undefined ? undefined : categories.get(categoryId);
 }
 
 /**
@@ -68,10 +78,12 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
     async (tx) => {
       const ledger = await tx.ledgers.get();
       if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
-      const [accounts, entries, operationList, rates, currencies, setting] = await Promise.all([
+      const [accounts, entries, operationList, categoryList, labels, rates, currencies, setting] = await Promise.all([
         tx.accounts.info(),
         tx.entries.all(),
         tx.operations.all(),
+        tx.categories.all(),
+        tx.categories.labels(),
         tx.rates.all(),
         tx.currencies.all(),
         tx.members.displayCurrency(input.actor.userId),
@@ -88,6 +100,8 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
         accounts,
         entries: visible,
         operations,
+        categories: new Map(categoryList.map((c) => [c.id, c])),
+        labels,
         rates: visibleRates(rates, input.recordedUpTo),
         display,
         functional: ledger.functional,

@@ -12,6 +12,9 @@ export const SYSTEM_KEYS = {
   fees: "FEES_AND_TAXES",
   taxes: "TAXES",
   interestIncome: "INTEREST_INCOME",
+  /** Where labelled spending and income are posted: the category is a label on the movement, not an account. */
+  expenses: "EXPENSES",
+  income: "INCOME",
 } as const;
 
 /** System accounts accept any date: a backdated entry must never be refused because the account is "too new". */

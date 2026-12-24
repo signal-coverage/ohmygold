@@ -120,13 +120,26 @@ describe("spending by category", () => {
     expect(region("Gasto por categoría").querySelector("svg circle")!.closest("svg")).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("draws a category as its label says, in the chart and in both lists", async () => {
+    const category = { categoryId: "super", name: "Comida", icon: "health", colour: "sky", amount: "250", percent: 100 } as const;
+    await setup({
+      "wallet.overview": () => overview({ spending: [{ currency: "ARS", total: "250", categories: [category] }] }),
+      "wallet.movements": () => ({ items: [movement({ categoryIcon: category.icon, categoryColour: category.colour })], hasMore: false }),
+    });
+    await loaded();
+    const badge = (name: string) => within(region(name)).getByRole("listitem").querySelector("[aria-hidden]");
+    expect(badge("Gasto por categoría")).toHaveClass("text-sky-600");
+    expect(badge("Movimientos")).toHaveClass("text-sky-600");
+    expect(region("Gasto por categoría").querySelectorAll("svg circle")[1]).toHaveClass("stroke-sky-500");
+  });
+
   it("keeps each currency's spending apart, and leaves out a currency with none", async () => {
     await setup({
       "wallet.overview": () =>
         overview({
           spending: [
             { currency: "ARS", total: "0", categories: [] },
-            { currency: "USD", total: "10", categories: [{ accountId: "ocio", name: "Ocio", amount: "10", percent: 100 }] },
+            { currency: "USD", total: "10", categories: [{ categoryId: "ocio", name: "Ocio", amount: "10", percent: 100 }] },
           ],
         }),
     });

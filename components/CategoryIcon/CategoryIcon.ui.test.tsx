@@ -32,6 +32,13 @@ describe("CategoryIcon", () => {
     expect(drawing(<CategoryIcon name={name} />)).toBe(drawing(<OtherIcon />));
   });
 
+  it("takes its look from the icon and colour given, whatever its name", () => {
+    expect(drawing(<CategoryIcon name="Comida" icon="health" colour="sky" />)).toBe(drawing(<HealthIcon />));
+    expect(drawing(<CategoryIcon icon="health" colour="sky" isMove />)).toBe(drawing(<HealthIcon />));
+    const { container } = render(<CategoryIcon name="Comida" icon="health" colour="sky" />);
+    expect(container.firstElementChild).toHaveClass("bg-sky-500/15", "text-sky-600");
+  });
+
   it("draws a movement between own accounts as a transfer", () => {
     expect(drawing(<CategoryIcon isMove />)).toBe(drawing(<TransferIcon />));
   });
@@ -42,13 +49,13 @@ describe("CategoryIcon", () => {
   });
 
   it("tells the categories of a new wallet apart by colour", () => {
-    expect(new Set(STARTERS.map(([name]) => categoryLook(name).stroke)).size).toBe(STARTERS.length);
+    expect(new Set(STARTERS.map(([name]) => categoryLook({ name }).stroke)).size).toBe(STARTERS.length);
   });
 
   it("keeps the colour of a category of the user's own, so the chart and the list agree", () => {
-    const colours = ["Mascotas", "Regalos", "Viajes", "Educación"].map((name) => categoryLook(name).stroke);
-    expect(colours).toEqual(["Mascotas", "Regalos", "Viajes", "Educación"].map((name) => categoryLook(name).stroke));
+    const colours = ["Mascotas", "Regalos", "Viajes", "Educación"].map((name) => categoryLook({ name }).stroke);
+    expect(colours).toEqual(["Mascotas", "Regalos", "Viajes", "Educación"].map((name) => categoryLook({ name }).stroke));
     expect(new Set(colours).size).toBeGreaterThan(1);
-    expect(colours).not.toContain(categoryLook(undefined).stroke);
+    expect(colours).not.toContain(categoryLook({}).stroke);
   });
 });

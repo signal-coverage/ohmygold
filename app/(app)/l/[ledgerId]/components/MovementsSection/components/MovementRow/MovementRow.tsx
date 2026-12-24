@@ -15,11 +15,11 @@ export function MovementRow({ movement, onRemove }: MovementRowProps) {
   const money = useMoneyText();
   const { canWrite } = useCurrentLedger();
   const { form, startEdit } = useQuickEntry();
-  const { direction, description, categoryName, effectiveAt, editedAt, amount, currency, received, draft } = movement;
+  const { direction, description, categoryName, categoryIcon, categoryColour, effectiveAt, editedAt, amount, currency, received, draft } = movement;
   const isIncome = direction === "IN";
   return (
     <li className={ROW}>
-      <CategoryIcon name={categoryName} isMove={direction === "MOVE"} />
+      <CategoryIcon name={categoryName} icon={categoryIcon} colour={categoryColour} isMove={direction === "MOVE"} />
       <div className={WHAT}>
         <p className={TITLE}>{description}</p>
         <p className={DETAIL}>{placeText(movement)}</p>

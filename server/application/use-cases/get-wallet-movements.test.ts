@@ -4,8 +4,10 @@ import { NotAMemberError, ValidationError } from "@/server/application/errors";
 import type { UnitOfWork } from "@/server/application/ports";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
+import { assignCategory } from "@/server/application/use-cases/assign-category";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { createAccount } from "@/server/application/use-cases/create-account";
+import { createCategory } from "@/server/application/use-cases/create-category";
 import { getWalletMovements } from "@/server/application/use-cases/get-wallet-movements";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 
@@ -22,6 +24,20 @@ async function setup() {
 }
 
 const money = (currency: string, amount: string) => ({ currency, amount });
+
+/** The movements as they read when nothing was typed. The description is blanked as it is read: a command still demands one. */
+async function untitledMovements({ world, ledgerId }: Awaited<ReturnType<typeof setup>>) {
+  const uow: UnitOfWork = {
+    listLedgers: (actor) => world.deps.uow.listLedgers(actor),
+    run: (scope, fn, opts) =>
+      world.deps.uow.run(
+        scope,
+        (tx) => fn({ ...tx, operations: { ...tx.operations, all: async () => (await tx.operations.all()).map((o) => ({ ...o, description: "" })) } }),
+        opts,
+      ),
+  };
+  return (await getWalletMovements({ ...world.deps, uow }, { ledgerId, actor: OWNER })).items;
+}
 
 describe("getWalletMovements", () => {
   it("lists live movements newest first and marks the edited one", async () => {
@@ -57,6 +73,36 @@ describe("getWalletMovements", () => {
     await correct(first.operationId, commands.expense("11", "Comida", "2026-03-05", { description: "first, edited" }));
 
     expect((await items()).map((m) => m.description)).toEqual(["second", "first, edited"]);
+  });
+
+  it("takes name, look and title from the label, renamed or deleted included", async () => {
+    const wallet = await setup();
+    const { world, ledgerId, post, commands, items, run } = wallet;
+    const base = { ledgerId, actor: OWNER };
+    const label = async (operationId: string, type: "EXPENSE" | "TRANSFER", name: string) => {
+      const { id: categoryId } = await createCategory(world.deps, { ...base, type, name, icon: "house", colour: "violet" });
+      await assignCategory(world.deps, { ...base, operationId, categoryId });
+      return categoryId;
+    };
+    const expense = await label((await post(commands.expense("250", "Comida", "2026-03-05", { description: "typed" }))).operationId, "EXPENSE", "Super");
+    await label((await post(commands.transfer("100", "2026-03-04", { description: "typed too" }))).operationId, "TRANSFER", "Ahorro");
+    await post(commands.expense("10", "Salud", "2026-03-03", { description: "unlabelled" }));
+    const look = { categoryIcon: "house", categoryColour: "violet" };
+
+    expect(await untitledMovements(wallet)).toMatchObject([
+      { description: "Super", categoryName: "Super", ...look },
+      { description: "Ahorro", categoryName: "Ahorro", direction: "MOVE", ...look },
+      { description: "Salud", categoryName: "Salud" },
+    ]);
+    const [typed, , unlabelled] = await items();
+    expect(typed).toMatchObject({ description: "typed", categoryName: "Super" });
+    expect(unlabelled).not.toHaveProperty("categoryIcon");
+    expect(unlabelled).not.toHaveProperty("categoryColour");
+
+    await run("write", (tx) => tx.categories.update(expense, { name: "Almacén", colour: "teal" }));
+    expect((await untitledMovements(wallet))[0]).toMatchObject({ description: "Almacén", categoryName: "Almacén", categoryColour: "teal" });
+    await run("write", (tx) => tx.categories.update(expense, { status: "DELETED" }));
+    expect((await untitledMovements(wallet))[0]).toMatchObject({ description: "Almacén", categoryName: "Almacén", categoryIcon: "house" });
   });
 
   it("leaves out an annulled movement and its reversal", async () => {

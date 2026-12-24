@@ -12,9 +12,9 @@ export function Donut({ categories }: DonutProps) {
       <circle {...RING} className={TRACK} />
       {categories.map((category, i) => (
         <circle
-          key={category.accountId}
+          key={category.categoryId}
           {...RING}
-          className={categoryLook(category.name).stroke}
+          className={categoryLook(category).stroke}
           pathLength={RING_LENGTH}
           strokeDasharray={`${arcs[i]!.length} ${RING_LENGTH - arcs[i]!.length}`}
           strokeDashoffset={-arcs[i]!.offset}

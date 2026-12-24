@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SYSTEM_ACCOUNT_SPECS, fxClearingKey } from "@/server/application/system-keys";
+import { SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS, fxClearingKey } from "@/server/application/system-keys";
 import { CHOICES, META_LABELS, SHEETS, SHEET_NAMES, WORKBOOK_SCHEMA_VERSION, columnLabel, escapeCell, sheetLabel, subtypeCode, subtypeLabel, systemKeyOf, systemLabel, unescapeCell, valueLabel } from "@/server/application/workbook/schema";
 
 describe("the format", () => {
@@ -82,6 +82,12 @@ describe("the names the file shows", () => {
     expect(keys.map((key) => systemKeyOf(systemLabel(key)))).toEqual(keys);
     // Anything else is left for the import to refuse.
     expect([systemKeyOf("MINE"), systemLabel("MINE")]).toEqual(["MINE", "MINE"]);
+  });
+
+  it("are Spanish for the accounts that carry labelled spending and income", () => {
+    const keys = [SYSTEM_KEYS.expenses, SYSTEM_KEYS.income];
+    expect(keys.map(systemLabel)).toEqual(["Gastos", "Ingresos"]);
+    expect(keys.map((key) => systemKeyOf(systemLabel(key)))).toEqual(keys);
   });
 
   it("are Spanish for the fields of the Meta sheet", () => {

@@ -1,4 +1,5 @@
-import { FoodIcon, HealthIcon, HouseIcon, IncomeIcon, LeisureIcon, OtherIcon, SalaryIcon, TransferIcon, TransportIcon, UtilitiesIcon } from "@/components/icons";
+import { FoodIcon, HealthIcon, HouseIcon, IncomeIcon, LeisureIcon, OtherIcon, SalaryIcon, TransferIcon, TransportIcon, UtilitiesIcon, type Icon } from "@/components/icons";
+import type { CategoryColourKey, CategoryIconKey } from "@/server/application/categories/consts";
 import type { CategoryColour, CategoryLook } from "./types";
 
 // Whole class names, so Tailwind finds them.
@@ -11,6 +12,33 @@ const PINK: CategoryColour = { badge: "bg-pink-500/15 text-pink-600", stroke: "s
 const EMERALD: CategoryColour = { badge: "bg-emerald-500/15 text-emerald-600", stroke: "stroke-emerald-500" };
 const TEAL: CategoryColour = { badge: "bg-teal-500/15 text-teal-600", stroke: "stroke-teal-500" };
 const NEUTRAL: CategoryColour = { badge: "bg-slate-500/15 text-slate-600", stroke: "stroke-slate-400" };
+
+/** The icons a category can be given. */
+export const ICON_BY_KEY: Readonly<Record<CategoryIconKey, Icon>> = {
+  food: FoodIcon,
+  transport: TransportIcon,
+  utilities: UtilitiesIcon,
+  health: HealthIcon,
+  house: HouseIcon,
+  leisure: LeisureIcon,
+  salary: SalaryIcon,
+  income: IncomeIcon,
+  transfer: TransferIcon,
+  other: OtherIcon,
+};
+
+/** The colours a category can be given. */
+export const COLOUR_BY_KEY: Readonly<Record<CategoryColourKey, CategoryColour>> = {
+  orange: ORANGE,
+  sky: SKY,
+  amber: AMBER,
+  rose: ROSE,
+  violet: VIOLET,
+  pink: PINK,
+  emerald: EMERALD,
+  teal: TEAL,
+  neutral: NEUTRAL,
+};
 
 /** The categories a new wallet starts with, by name. */
 export const STARTER_LOOKS: ReadonlyMap<string, CategoryLook> = new Map([

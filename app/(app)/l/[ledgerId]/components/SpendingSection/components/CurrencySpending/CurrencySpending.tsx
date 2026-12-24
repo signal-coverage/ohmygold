@@ -14,7 +14,7 @@ export function CurrencySpending({ spending: { currency, total, categories } }: 
       <p className={TOTAL}>{money(total, currency)}</p>
       <ul className={LIST}>
         {categories.map((category) => (
-          <CategoryRow key={category.accountId} category={category} currency={currency} />
+          <CategoryRow key={category.categoryId} category={category} currency={currency} />
         ))}
       </ul>
     </div>
