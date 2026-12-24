@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TOAST_API } from "@/components/ui/Toast/hooks";
 import { SYSTEM_ACCOUNTS, account } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
@@ -591,7 +592,8 @@ describe("annulling a movement", () => {
     await loaded();
     await press("Anular Comida");
     await confirm();
-    await press("Cerrar");
+    // Within the dialog: the toasts of earlier tests have a "Cerrar" of their own.
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Cerrar" }));
     await closed();
     await press("Editar Comida");
     reply(REMOVED);
@@ -607,5 +609,121 @@ describe("a ledger that can only be read, on the home", () => {
     await setup({ "wallet.overview": () => overview() }, ledger);
     await loaded();
     expect(screen.queryByRole("button", { name: /^(Saldo inicial|Editar|Anular)/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("saying it was done", () => {
+  const SAVED = { operationId: "new", replayed: false, warnings: [] };
+  const DUPLICATE = { ...SAVED, warnings: [{ operationId: "other", reason: "SAME_ACCOUNT_DATE_AMOUNT_AND_DESCRIPTION" }] };
+  // The toasts of earlier tests share one region, so what is checked is what was asked of the toast.
+  const toasted = () => vi.spyOn(TOAST_API, "success");
+
+  afterEach(() => vi.restoreAllMocks());
+
+  async function fillExpense() {
+    await userEvent.click(panel().getByRole("button", { name: /Pagado con/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Efectivo (ARS)" }));
+    await userEvent.click(panel().getByRole("radio", { name: "Comida" }));
+    await userEvent.type(amountField(), "10");
+  }
+  const save = () => userEvent.click(panel().getByRole("button", { name: "Guardar" }));
+
+  it("says a new movement was saved, and nothing when it was refused", async () => {
+    let isRefused = true;
+    await setup({
+      "wallet.record": () => {
+        if (isRefused) throw apiError("raw server text", { code: "UNPROCESSABLE_CONTENT", appCode: "LOTS_INSUFFICIENT" });
+        return SAVED;
+      },
+    });
+    await loaded();
+    const success = toasted();
+    await fillExpense();
+    await save();
+    await panel().findByRole("alert");
+    expect(success).not.toHaveBeenCalled();
+    isRefused = false;
+    await save();
+    await waitFor(() => expect(success).toHaveBeenCalledExactlyOnceWith("Movimiento guardado"));
+  });
+
+  it("says the changes were saved after an edit", async () => {
+    await setup({ "wallet.record": () => SAVED });
+    await loaded();
+    const success = toasted();
+    await press("Editar Supermercado");
+    await save();
+    await waitFor(() => expect(success).toHaveBeenCalledExactlyOnceWith("Cambios guardados"));
+  });
+
+  it("says a movement was annulled", async () => {
+    await setup({ "wallet.remove": () => ({ reversalOperationId: "reversal", replayed: false }) });
+    await loaded();
+    const success = toasted();
+    await press("Anular Supermercado");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Anular movimiento" }));
+    await waitFor(() => expect(success).toHaveBeenCalledExactlyOnceWith("Movimiento anulado"));
+  });
+
+  it("says an opening balance was saved", async () => {
+    await setup({ "wallet.overview": () => overview({ accounts: [{ ...EFECTIVO, hasMovements: false }] }), "wallet.record": () => SAVED });
+    await loaded();
+    const success = toasted();
+    await press("Saldo inicial");
+    await userEvent.type(within(dialog()).getByRole("textbox", { name: "Importe (ARS)" }), "10");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(success).toHaveBeenCalledExactlyOnceWith("Saldo inicial guardado"));
+  });
+
+  it("warns that what was saved may be a duplicate, until the next save", async () => {
+    let answer = DUPLICATE;
+    await setup({ "wallet.record": () => answer });
+    await loaded();
+    expect(panel().queryByText("Puede que sea un duplicado")).not.toBeInTheDocument();
+    await fillExpense();
+    await save();
+    expect(await panel().findByText("Puede que sea un duplicado")).toBeInTheDocument();
+    expect(panel().getByRole("link", { name: "Abrir Movimientos" })).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
+    answer = SAVED;
+    await fillExpense();
+    await save();
+    await waitFor(() => expect(panel().queryByText("Puede que sea un duplicado")).not.toBeInTheDocument());
+  });
+});
+
+describe("a narrow laptop window", () => {
+  it("lets a movement's title take two lines rather than cutting it", async () => {
+    await setup();
+    await loaded();
+    const title = within(region("Movimientos")).getByText("Supermercado", { selector: "p" });
+    expect(title).toHaveClass("line-clamp-2", "break-words");
+    expect(title).not.toHaveClass("truncate");
+  });
+
+  it("puts a movement's actions on a row of their own, under its figures", async () => {
+    await setup();
+    await loaded();
+    const row = within(region("Movimientos")).getAllByRole("listitem")[0]!;
+    const actions = within(row).getByRole("button", { name: "Editar Supermercado" }).closest("div")!;
+    expect(actions.parentElement).toBe(row);
+    expect(row.lastElementChild).toBe(actions);
+    expect(actions).toHaveClass("w-full");
+    expect(row).toHaveClass("flex-wrap");
+  });
+});
+
+describe("more movements than the home shows", () => {
+  const all = () => within(region("Movimientos")).queryByRole("link", { name: "Ver todos" });
+
+  it("links to the screen that has them all", async () => {
+    await setup({ "wallet.movements": () => ({ items: MOVEMENTS, hasMore: true }) });
+    await loaded();
+    expect(all()).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
+  });
+
+  it("has no link when they are all shown", async () => {
+    await setup();
+    await loaded();
+    expect(all()).not.toBeInTheDocument();
   });
 });

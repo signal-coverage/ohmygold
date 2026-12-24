@@ -19,7 +19,7 @@ export function JournalScreen() {
     <div className={SCREEN}>
       <PageHeader
         title="Movimientos"
-        description="Todo lo registrado, de lo más nuevo a lo más antiguo. Aquí nada se edita ni se borra: un error se anula o se corrige, y ambos quedan."
+        description="Todo lo registrado, de lo más nuevo a lo más antiguo. Nada se borra: si algo se corrige o se edita, el original queda en el historial."
         actions={<TextLink href={newOperationPath}>Nueva operación</TextLink>}
       />
       <FilterBar accounts={accounts.data ?? []} filters={filters} onChange={setFilters} />

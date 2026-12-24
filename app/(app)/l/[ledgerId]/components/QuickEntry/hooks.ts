@@ -1,6 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useRef, useState } from "react";
+import { useToast } from "@/components/ui/Toast";
 import { appCodeOf } from "@/lib/forms/errors";
 import { useForm } from "@/lib/forms/useForm";
 import { wallClock } from "@/lib/format";
@@ -66,6 +67,7 @@ export function useQuickEntryState(): QuickEntryContextValue {
   const [editing, setEditing] = useState<WalletMovement>();
   const [editStarts, setEditStarts] = useState(0);
   const dated = useInstantOfAttempt();
+  const toast = useToast();
   // The same as `editing`, for whoever asks renders later: an annulment is answered after it was asked for.
   const editedId = useRef<string>(undefined);
   const book: Book = { accounts: accounts.data ?? [], currencies, functional: ledger.functionalCurrency };
@@ -86,6 +88,8 @@ export function useQuickEntryState(): QuickEntryContextValue {
       if (request.kind === "INCOME" && appCodeOf(error) === "RATE_NOT_FOUND") form.setField("rateAskedFor", currencyOf(request.accountId, book)?.code ?? null);
       throw error;
     }
+    // Said here: the panel only empties, and the list and the balances take a moment to show the movement.
+    toast.success(editing === undefined ? "Movimiento guardado" : "Cambios guardados");
     edit(undefined);
   }
 
@@ -123,5 +127,8 @@ export function useQuickEntryState(): QuickEntryContextValue {
     if (editedId.current === operationId) fill(EMPTY_VALUES, undefined);
   }
 
-  return { form, tab, setTab, editing, startEdit, cancelEdit, forgetRemoved, book, accounts, editStarts };
+  // Of the last save only: the next one forgets it as it starts.
+  const isDuplicate = (record.data?.warnings.length ?? 0) > 0;
+
+  return { form, tab, setTab, editing, startEdit, cancelEdit, forgetRemoved, book, accounts, editStarts, isDuplicate };
 }

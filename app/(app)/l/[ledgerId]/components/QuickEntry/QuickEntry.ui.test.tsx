@@ -109,6 +109,14 @@ describe("an expense", () => {
     expect(sent()[0]).toMatchObject({ at: "2026-12-20T09:15:00Z", note: "Verdulería" });
   });
 
+  // At 1024 px the panel is 18rem wide, so each of the three columns has little room for a category's name.
+  it("gives a category's name the width of its option, hyphenated as Spanish when a word is longer", async () => {
+    await setup();
+    const option = radio("Comida").closest("label")!;
+    expect(option).toHaveClass("px-0.5");
+    expect(within(option).getByText("Comida")).toHaveClass("hyphens-auto", "break-words");
+  });
+
   it("names the amount's currency after the account", async () => {
     await setup();
     expect(amountField()).toHaveAccessibleName("Importe (ARS)");

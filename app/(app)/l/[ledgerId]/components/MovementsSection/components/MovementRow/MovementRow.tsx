@@ -25,23 +25,23 @@ export function MovementRow({ movement, onRemove }: MovementRowProps) {
         <p className={DETAIL}>{placeText(movement)}</p>
         <p className={DETAIL}>{formatInstant(effectiveAt)}</p>
         {editedAt !== undefined && <Badge>{`Editado ${formatTimestamp(editedAt)}`}</Badge>}
-        {canWrite && (
-          <div className={ACTIONS}>
-            {draft !== undefined && (
-              <Button variant="ghost" size="sm" ariaLabel={`Editar ${description}`} isDisabled={form.isSubmitting} onPress={() => startEdit(movement)}>
-                Editar
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" ariaLabel={`Anular ${description}`} isDisabled={form.isSubmitting} onPress={() => onRemove(movement)}>
-              Anular
-            </Button>
-          </div>
-        )}
       </div>
       <div className={FIGURES}>
         <p className={isIncome ? `${AMOUNT} ${INCOME}` : AMOUNT}>{money(amount, currency, isIncome ? "always" : "auto")}</p>
         {received !== undefined && <p className={DETAIL}>{`Se recibió ${money(received.amount, received.currency)}`}</p>}
       </div>
+      {canWrite && (
+        <div className={ACTIONS}>
+          {draft !== undefined && (
+            <Button variant="ghost" size="sm" ariaLabel={`Editar ${description}`} isDisabled={form.isSubmitting} onPress={() => startEdit(movement)}>
+              Editar
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" ariaLabel={`Anular ${description}`} isDisabled={form.isSubmitting} onPress={() => onRemove(movement)}>
+            Anular
+          </Button>
+        </div>
+      )}
     </li>
   );
 }

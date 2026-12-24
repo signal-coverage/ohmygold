@@ -30,6 +30,12 @@ describe("the journal", () => {
     expect(screen.getByRole("link", { name: "Nueva operación" })).toHaveAttribute("href", `/l/${LEDGER_A}/operations/new`);
   });
 
+  it("says nothing is erased, without denying that a movement can be edited", async () => {
+    await setup([entry(1)]);
+    expect(screen.getByText("Todo lo registrado, de lo más nuevo a lo más antiguo. Nada se borra: si algo se corrige o se edita, el original queda en el historial.")).toBeInTheDocument();
+    expect(screen.queryByText(/nada se edita/i)).not.toBeInTheDocument();
+  });
+
   it("lists operations as they come, newest first, with every movement and its sign", async () => {
     await setup([entry(2), entry(1)]);
     await screen.findByText("Lunch 2");

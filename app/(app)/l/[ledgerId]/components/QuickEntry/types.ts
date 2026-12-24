@@ -83,6 +83,8 @@ export interface QuickEntryContextValue extends QuickEntryState {
   accounts: QueryStateProps<readonly Account[]>["query"];
   /** How many edits have been started: the panel shows itself at each. */
   editStarts: number;
+  /** Whether what was saved last looks like a movement already there. */
+  isDuplicate: boolean;
 }
 
 export interface QuickEntryProviderProps {

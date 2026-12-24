@@ -1,12 +1,12 @@
 "use client";
 
+import { DuplicateWarning } from "@/components/DuplicateWarning";
 import { OperationForm } from "@/components/OperationForm";
 import { PageHeader } from "@/components/PageHeader";
 import { QueryState } from "@/components/QueryState";
 import { TextLink } from "@/components/TextLink";
 import { Alert } from "@/components/ui/Alert";
 import { holdingAccounts } from "@/lib/accounts/options";
-import { DuplicateWarning } from "../DuplicateWarning";
 import { OperationTypePicker } from "../OperationTypePicker";
 import { useNewOperation } from "./hooks";
 import { SCREEN } from "./styles";
