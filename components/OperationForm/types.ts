@@ -81,8 +81,10 @@ export interface OperationFormProps {
    * checked, the caller's fields included: nothing is recorded anew. Reject to keep the form open with the reason.
    */
   onRelabel?: (categoryId: string) => Promise<unknown>;
-  /** Fields of the caller's, above the operation's own. */
-  header?: ReactNode;
+  /** `submitLabel` while saving would only relabel. */
+  relabelSubmitLabel?: string;
+  /** Fields of the caller's, above the operation's own. A function is told whether saving would only relabel. */
+  header?: ReactNode | ((isRelabel: boolean) => ReactNode);
   /** Checks the caller's fields on submit; false stops it. */
   validateHeader?: () => boolean;
   actions?: ReactNode;

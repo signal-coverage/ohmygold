@@ -42,6 +42,29 @@ describe("OperationForm", () => {
     expect(validateHeader).not.toHaveBeenCalled();
   });
 
+  it("tells its caller, and renames its button, while saving would only relabel", async () => {
+    await renderInLedger(
+      <OperationForm
+        type="EXPENSE"
+        accounts={ACCOUNTS}
+        categories={CATEGORIES}
+        original={ORIGINAL}
+        submitLabel="Guardar"
+        relabelSubmitLabel="Guardar categoría"
+        onSubmit={async () => {}}
+        onRelabel={async () => {}}
+        header={(isRelabel) => <p>{isRelabel ? "Relabelling" : "Correcting"}</p>}
+      />,
+    );
+    expect(screen.getByText("Correcting")).toBeInTheDocument();
+    await choose("Categoría", "Groceries");
+    expect(screen.getByText("Relabelling")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar categoría" })).toBeInTheDocument();
+    await quickUser().type(screen.getByLabelText("Importe (ARS)"), "0");
+    expect(screen.getByText("Correcting")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeInTheDocument();
+  });
+
   it("records the operation when something else changed too", async () => {
     const { onSubmit, onRelabel, validateHeader } = await correct(async () => {
       await choose("Categoría", "Groceries");

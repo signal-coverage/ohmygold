@@ -13,7 +13,8 @@ import { useOperationForm } from "./hooks";
 import type { OperationFormProps } from "./types";
 
 /** Records one operation, or replaces one when given an `original`. Give it a `key` per type: each starts afresh. */
-export function OperationForm({ type, accounts, categories, original, submitLabel, onSubmit, onRelabel, header, validateHeader, actions }: OperationFormProps) {
+export function OperationForm(props: OperationFormProps) {
+  const { type, accounts, categories, original, submitLabel, relabelSubmitLabel = submitLabel, onSubmit, onRelabel, header, validateHeader, actions } = props;
   const { form, book, readOnlyReason, unsupported, isRelabel, journalPath, missingRate, overriddenBase } = useOperationForm({ type, accounts, categories, original, onSubmit, onRelabel });
   const { values, errors, setField } = form;
   const Fields = FIELDS[type];
@@ -32,8 +33,8 @@ export function OperationForm({ type, accounts, categories, original, submitLabe
   if (unsupported !== undefined) return <Alert tone="info" title={unsupported} />;
 
   return (
-    <Form label="Operación" submitLabel={submitLabel} onSubmit={submit} isSubmitting={form.isSubmitting} readOnlyReason={readOnlyReason} error={errorContent()} actions={actions}>
-      {header}
+    <Form label="Operación" submitLabel={isRelabel ? relabelSubmitLabel : submitLabel} onSubmit={submit} isSubmitting={form.isSubmitting} readOnlyReason={readOnlyReason} error={errorContent()} actions={actions}>
+      {typeof header === "function" ? header(isRelabel) : header}
       <Fields form={form} book={book} />
       <DateTimeField label="Cuándo" value={values.at} onChange={(at) => setField("at", at)} errorMessage={errors.at} isRequired />
       <TextField
@@ -43,7 +44,7 @@ export function OperationForm({ type, accounts, categories, original, submitLabe
         errorMessage={errors.description}
         isRequired={!isNoted}
       />
-      {overriddenBase !== undefined && <RateOverrideField form={form} book={book} base={overriddenBase} />}
+      {overriddenBase !== undefined && <RateOverrideField form={form} book={book} base={overriddenBase} isRelabel={isRelabel} />}
     </Form>
   );
 }

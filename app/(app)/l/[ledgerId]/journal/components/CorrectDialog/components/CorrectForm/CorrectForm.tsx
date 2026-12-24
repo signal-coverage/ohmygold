@@ -26,19 +26,26 @@ export function CorrectForm({ item, accounts, categories, onDone }: CorrectFormP
       categories={categories}
       original={{ values: original.values, effectiveAt: item.effectiveAt, bookedValue: original.bookedValue }}
       submitLabel="Guardar corrección"
+      relabelSubmitLabel="Guardar categoría"
       onSubmit={save}
       onRelabel={relabel}
       validateHeader={hasReason}
-      header={
+      header={(isRelabel) => (
         <>
-          <p>La original se anula y esta toma su lugar. Las dos quedan en Movimientos.</p>
-          <TextField label="¿Por qué se corrige?" value={reason} onChange={changeReason} errorMessage={reasonError} isRequired />
-          {isReasonLost && <Alert tone="info" title="La sección Movimientos no muestra el motivo original, así que escríbalo de nuevo abajo." />}
+          {isRelabel ? (
+            <p>Solo cambia la categoría: no se anula nada ni hace falta un motivo.</p>
+          ) : (
+            <>
+              <p>La original se anula y esta toma su lugar. Las dos quedan en Movimientos.</p>
+              <TextField label="¿Por qué se corrige?" value={reason} onChange={changeReason} errorMessage={reasonError} isRequired />
+              {isReasonLost && <Alert tone="info" title="La sección Movimientos no muestra el motivo original, así que escríbalo de nuevo abajo." />}
+            </>
+          )}
           {firstOpenDay !== undefined && (
             <Checkbox label={`Si su fecha está bloqueada, moverla al primer día abierto, ${firstOpenDay}`} isSelected={redateIfLocked} onChange={setRedate} />
           )}
         </>
-      }
+      )}
       actions={
         <Button variant="ghost" onPress={onDone}>
           Cancelar

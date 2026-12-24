@@ -312,15 +312,31 @@ describe("correcting", () => {
   describe("when only the category changes", () => {
     const user = quickUser();
     const LOCKED = "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar.";
-    const save = (dialog: Awaited<ReturnType<typeof openDialog>>) => user.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    type Dialog = Awaited<ReturnType<typeof openDialog>>;
+    const saveCategory = (dialog: Dialog) => user.click(dialog.getByRole("button", { name: "Guardar categoría" }));
+    const saveCorrection = (dialog: Dialog) => user.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    function expectRelabelWording(dialog: Dialog) {
+      expect(dialog.getByText("Solo cambia la categoría: no se anula nada ni hace falta un motivo.")).toBeInTheDocument();
+      expect(dialog.queryByText(/^La original se anula/)).not.toBeInTheDocument();
+      expect(dialog.queryByLabelText("¿Por qué se corrige?")).not.toBeInTheDocument();
+      expect(dialog.queryByRole("button", { name: "Guardar corrección" })).not.toBeInTheDocument();
+    }
+    function expectCorrectionWording(dialog: Dialog) {
+      expect(dialog.getByText("La original se anula y esta toma su lugar. Las dos quedan en Movimientos.")).toBeInTheDocument();
+      expect(dialog.getByLabelText("¿Por qué se corrige?")).toBeRequired();
+      expect(dialog.queryByText(/^Solo cambia la categoría/)).not.toBeInTheDocument();
+      expect(dialog.queryByRole("button", { name: "Guardar categoría" })).not.toBeInTheDocument();
+    }
 
     it("assigns instead of correcting, without asking why", async () => {
       const success = vi.spyOn(TOAST_API, "success");
       const { inputsOf } = await setup([spent()], { "category.assign": () => undefined });
       const dialog = await openDialog("Corregir", "Lunch 1");
+      expectCorrectionWording(dialog);
       await choose("Categoría", GROCERIES.name);
+      expectRelabelWording(dialog);
       const before = inputsOf("operation.journal").length;
-      await save(dialog);
+      await saveCategory(dialog);
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(inputsOf("category.assign")).toEqual([{ ledgerId: LEDGER_A, operationId: entry(1).operationId, categoryId: GROCERIES.id }]);
       expect(inputsOf("operation.correct")).toHaveLength(0);
@@ -328,12 +344,31 @@ describe("correcting", () => {
       await waitFor(() => expect(inputsOf("operation.journal").length).toBeGreaterThan(before));
     });
 
+    it("goes back to a correction, and asks why, once something else changes too", async () => {
+      const { inputsOf } = await setup([spent()]);
+      const dialog = await openDialog("Corregir", "Lunch 1");
+      await choose("Categoría", GROCERIES.name);
+      expectRelabelWording(dialog);
+      await user.type(dialog.getByLabelText("Importe (ARS)"), "0");
+      expectCorrectionWording(dialog);
+      await saveCorrection(dialog);
+      expect(await dialog.findByText("Indique qué estaba mal.")).toBeInTheDocument();
+      expect(inputsOf("operation.correct")).toHaveLength(0);
+      expect(inputsOf("category.assign")).toHaveLength(0);
+    });
+
     it("does not ask again for the reason of a rate given for the operation", async () => {
       const dollars = posting(BANK_USD, "-4", { functionalAmount: "-6000", rate: "1500", rateSource: "MANUAL", rateOrigin: "USER_OVERRIDE" });
       const { inputsOf } = await setup([spent({ postings: [posting(SPENDING, "6000"), dollars] })], { "category.assign": () => undefined });
       const dialog = await openDialog("Corregir", "Lunch 1");
+      const lostReason = /^La sección Movimientos no muestra el motivo original/;
+      expect(dialog.getByText(lostReason)).toBeInTheDocument();
+      expect(dialog.getByLabelText("Motivo de este tipo de cambio")).toBeRequired();
       await choose("Categoría", GROCERIES.name);
-      await save(dialog);
+      expectRelabelWording(dialog);
+      expect(dialog.queryByText(lostReason)).not.toBeInTheDocument();
+      expect(dialog.queryByLabelText("Motivo de este tipo de cambio")).not.toBeInTheDocument();
+      await saveCategory(dialog);
       await waitFor(() => expect(inputsOf("category.assign")).toHaveLength(1));
       expect(inputsOf("operation.correct")).toHaveLength(0);
     });
@@ -342,7 +377,7 @@ describe("correcting", () => {
       await setup([spent()], { "category.assign": reject("CATEGORY_LOCKED", LOCKED) });
       const dialog = await openDialog("Corregir", "Lunch 1");
       await choose("Categoría", GROCERIES.name);
-      await save(dialog);
+      await saveCategory(dialog);
       expect(await dialog.findByRole("alert")).toHaveTextContent(LOCKED);
       expect(selectTrigger("Categoría")).toHaveTextContent(GROCERIES.name);
     });
@@ -351,11 +386,13 @@ describe("correcting", () => {
       const { inputsOf } = await setup([spent()], { "operation.correct": () => ({}) }, { ledger: { lockedThrough: "2026-12-15" } });
       const dialog = await openDialog("Corregir", "Lunch 1");
       await choose("Categoría", GROCERIES.name);
+      expectRelabelWording(dialog);
       await user.click(dialog.getByRole("checkbox", { name: /^Si su fecha está bloqueada/ }));
-      await save(dialog);
+      expectCorrectionWording(dialog);
+      await saveCorrection(dialog);
       expect(await dialog.findByText("Indique qué estaba mal.")).toBeInTheDocument();
       await user.type(dialog.getByLabelText("¿Por qué se corrige?"), "Wrong day");
-      await save(dialog);
+      await saveCorrection(dialog);
       await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
       expect(inputsOf("operation.correct")[0]).toMatchObject({ redateIfLocked: true, categoryId: GROCERIES.id, reason: "Wrong day" });
       expect(inputsOf("category.assign")).toHaveLength(0);
