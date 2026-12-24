@@ -22,7 +22,7 @@ export function useOperationForm({ type, accounts, original, onSubmit }: Pick<Op
   );
   const form = useForm({
     schema: commandSchema(type, book),
-    initial: { ...emptyValues(book), ...original?.values },
+    initial: { ...emptyValues(), ...original?.values },
     resetOnSuccess: true,
     onSubmit: (body, { idempotencyKey }) => onSubmit({ ...body, idempotencyKey }),
   });

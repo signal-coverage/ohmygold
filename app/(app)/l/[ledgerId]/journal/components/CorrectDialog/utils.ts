@@ -34,7 +34,6 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
     description: item.description,
     ...(overridden && { overrideBase: overridden.currency, overrideRate: typed(overridden.rate) }),
   };
-  const fee = (): Partial<OperationValues> => (expenses[0] ? { hasFee: true, feeAmount: typed(expenses[0].amount), feeCategoryId: expenses[0].accountId } : {});
   const [first] = held;
   if (first === undefined) return undefined;
 
@@ -49,18 +48,18 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
       const to = held.find((p) => !isCredit(p));
       const from = held.find(isCredit);
       if (to === undefined || from === undefined) return undefined;
-      return { type: "TRANSFER", values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: typed(to.amount), ...fee() } };
+      return { type: "TRANSFER", values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: typed(to.amount) } };
     }
     case "CONVERSION": {
       const to = held.find((p) => !isCredit(p));
       const from = held.find(isCredit);
-      // A fee leaves the same account in a movement of its own; the clearing account holds the converted amount alone.
+      // The clearing account holds the converted amount at its executed value; the account it left holds it at carrying cost.
       const cleared = item.postings.find((p) => !isOwn(p) && kindOf(p) === "ASSET" && !isCredit(p));
       if (to === undefined || from === undefined || cleared === undefined) return undefined;
       const isBetweenForeign = from.currency !== functional && to.currency !== functional;
       return {
         type: "CONVERSION",
-        values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: typed(cleared.amount), toAmount: typed(to.amount), ...fee() },
+        values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: typed(cleared.amount), toAmount: typed(to.amount) },
         // The journal marks a stated value and one from the rate table alike, and the latter must not be sent for other amounts.
         ...(isBetweenForeign && { bookedValue: cleared.functionalAmount }),
       };

@@ -38,7 +38,7 @@ export async function setupRichLedger() {
   for (const [amount, rate] of [["1", "1000"], ["2", "1100.5"], ["3", "1300"], ["4", "1400"], ["5", "1500.25"], ["6", "1600"]] as const) {
     await post(commands.income({ ...at("10:00"), incomeLines: [{ accountId: ids.salary, amount: usdc(amount) }], rateOverrides: [{ base: "USDC", quote: "ARS", rate, reason: "payslip" }] }));
   }
-  await post(commands.transfer({ ...at("11:00"), fromAccountId: ids.bank, toAccountId: wallet, amount: usdc("18.5"), fee: { amount: usdc("0.25"), expenseAccountId: ids.food } }));
+  await post(commands.transfer({ ...at("11:00"), fromAccountId: ids.bank, toAccountId: wallet, amount: usdc("18.5") }));
   await post(commands.expenseUsdc("9.5", { ...at("11:30"), assetAccountId: wallet, lines: [{ accountId: bakery, amount: usdc("9.5") }] }));
   await post(commands.conversion({ ...at("11:40") }));
   await post(commands.conversion({ ...at("11:50"), fromAccountId: wallet, toAccountId: usd, from: usdc("4"), to: { currency: "USD", amount: "3.99" } }));

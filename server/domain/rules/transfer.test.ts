@@ -4,7 +4,7 @@ import { d } from "@/server/domain/money/decimal";
 import { Money } from "@/server/domain/money/money";
 import { planTransfer } from "@/server/domain/rules/transfer";
 import { InvalidOperationError } from "@/server/domain/rules/types";
-import { ARS, USD, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
+import { ARS, USDC, at, makeContext } from "@/server/domain/testing/fixtures";
 
 const lot = (id: string, qty: string, cost: string, when: string): Lot =>
   newLot({ accountId: "bank-usdc", id, currency: "USDC", acquiredAt: at(when), qty: d(qty), costFunctional: d(cost), sourcePostingRef: "p" });
@@ -42,27 +42,17 @@ describe("planTransfer", () => {
     expect(rateCalls).toEqual([]);
   });
 
-  it("consumes the fee first and values the transfer from the next lots", () => {
+  it("takes lots oldest first and keeps the cost of each in the destination", () => {
     const lots = [lot("A", "10", "10000.00", "2026-01-01T00:00:00Z"), lot("B", "1000", "1200000.00", "2026-02-01T00:00:00Z")];
-    const { ctx } = makeContext({ rates: { "USDC/ARS": "1250" }, lots });
-    const entry = planTransfer(ctx, {
-      fromAccountId: "bank-usdc",
-      toAccountId: "wallet-usdc-2",
-      amount: Money.of("100", USDC),
-      fee: { amount: Money.of("1", USDC), expenseAccountId: "expense-fees" },
-    });
-    const by = (id: string) => entry.postings.filter((p) => p.accountId === id);
-    expect(by("expense-fees").map((p) => p.functionalAmount.toString())).toEqual(["1250"]);
-    expect(by("sys-fx-gain").map((p) => p.functionalAmount.toString())).toEqual(["-250"]);
-    expect(by("wallet-usdc-2").map((p) => p.functionalAmount.toString())).toEqual(["118200"]);
+    const { ctx } = makeContext({ lots });
+    const entry = planTransfer(ctx, { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: Money.of("100", USDC) });
     expect(entry.consumptions.map((c) => [c.lotId, c.qty.toString(), c.costFunctional.toString()])).toEqual([
-      ["A", "1", "1000"],
-      ["A", "9", "9000"],
-      ["B", "91", "109200"],
+      ["A", "10", "10000"],
+      ["B", "90", "108000"],
     ]);
     expect(entry.lotsCreated.map((l) => [l.accountId, l.qtyInitial.toString(), l.costRemainingFunctional.toString()])).toEqual([
-      ["wallet-usdc-2", "9", "9000"],
-      ["wallet-usdc-2", "91", "109200"],
+      ["wallet-usdc-2", "10", "10000"],
+      ["wallet-usdc-2", "90", "108000"],
     ]);
   });
 
@@ -82,30 +72,11 @@ describe("planTransfer", () => {
     expect(() => planTransfer(ctx, { fromAccountId: "income-salary", toAccountId: "bank-usdc", amount: Money.of("1", USDC) })).toThrow(InvalidOperationError);
   });
 
-  it("rejects moving more than the source account holds, fee included", () => {
+  it("rejects moving more than the source account holds", () => {
     const elsewhere = [lot("A", "1000", "1200000.00", "2026-01-01T00:00:00Z")];
     const empty = makeContext({ lots: elsewhere }).ctx;
     expect(() => planTransfer(empty, { fromAccountId: "wallet-usdc-2", toAccountId: "bank-usdc", amount: Money.of("1", USDC) })).toThrow(InsufficientLotsError);
-    const tight = makeContext({ lots: [lot("T", "100", "120000.00", "2026-01-01T00:00:00Z")], rates: { "USDC/ARS": "1200" } }).ctx;
-    expect(() =>
-      planTransfer(tight, {
-        fromAccountId: "bank-usdc",
-        toAccountId: "wallet-usdc-2",
-        amount: Money.of("100", USDC),
-        fee: { amount: Money.of("1", USDC), expenseAccountId: "expense-fees" },
-      }),
-    ).toThrow(InsufficientLotsError);
-  });
-
-  it("rejects a fee in a currency other than the transferred one", () => {
-    const { ctx } = makeContext({ lots: [lot("A", "1000", "1200000.00", "2026-01-01T00:00:00Z")] });
-    expect(() =>
-      planTransfer(ctx, {
-        fromAccountId: "bank-usdc",
-        toAccountId: "wallet-usdc-2",
-        amount: Money.of("10", USDC),
-        fee: { amount: Money.of("1", USD), expenseAccountId: "expense-fees" },
-      }),
-    ).toThrow(InvalidOperationError);
+    const tight = makeContext({ lots: [lot("T", "100", "120000.00", "2026-01-01T00:00:00Z")] }).ctx;
+    expect(() => planTransfer(tight, { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: Money.of("101", USDC) })).toThrow(InsufficientLotsError);
   });
 });

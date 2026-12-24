@@ -87,18 +87,22 @@ describe("NewOperationScreen", () => {
     expect(screen.getByLabelText("Importe (USD)")).toBeEnabled();
   });
 
-  it("transfers only to another account in the same currency, with an optional fee", async () => {
+  it("transfers only to another account in the same currency", async () => {
     const { commands } = await setup("Transferencia");
     await choose("Desde", "Bank (ARS)");
     expect(await optionsOf("Hacia")).toEqual(["Cash (ARS)"]);
     await choose("Hacia", "Cash (ARS)");
     await type("Importe (ARS)", "50");
     await type("Descripción", "ATM");
-    await userEvent.click(screen.getByRole("checkbox", { name: "Hubo una comisión" }));
-    await type("Comisión (ARS)", "2");
     await record();
     await waitFor(() => expect(commands()).toHaveLength(1));
-    expect(commands()[0]).toMatchObject({ type: "TRANSFER", fromAccountId: BANK_ARS.id, toAccountId: CASH_ARS.id, fee: { amount: { currency: "ARS", amount: "2" } } });
+    expect(commands()[0]).toMatchObject({ type: "TRANSFER", fromAccountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: { currency: "ARS", amount: "50" } });
+  });
+
+  it.each(["Transferencia", "Conversión"])("offers no fee on the %s form", async (tab) => {
+    await setup(tab);
+    expect(screen.getByLabelText("Descripción")).toBeInTheDocument();
+    expect(screen.queryByText(/comisión/i)).not.toBeInTheDocument();
   });
 
   it("converts with both amounts, each required", async () => {

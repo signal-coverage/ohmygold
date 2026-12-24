@@ -27,9 +27,6 @@ export interface OperationValues {
   toAmount: string;
   /** What a conversion between two foreign currencies was worth in the ledger's own. */
   executed: string;
-  hasFee: boolean;
-  feeAmount: string;
-  feeCategoryId: string | null;
   costKind: string | null;
   cost: string;
   direction: string | null;

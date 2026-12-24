@@ -118,8 +118,8 @@ describe("getWalletMovements", () => {
   it("signs money that enters or leaves and leaves a move unsigned", async () => {
     const { post, commands, items, id } = await setup();
     await post(commands.opening("Banco", "1000"));
-    await post(commands.income("500", "2026-03-02", { deductionLines: [{ accountId: id("Impuestos"), amount: money("ARS", "50") }] }));
-    await post(commands.transfer("100", "2026-03-03", { fee: { amount: money("ARS", "3"), expenseAccountId: id("Comisiones") } }));
+    await post(commands.income("500", "2026-03-02", { deductionLines: [{ accountId: id("Redondeo"), amount: money("ARS", "50") }] }));
+    await post(commands.transfer("100", "2026-03-03"));
     await post(commands.buyUsd("500", "0.5", "2026-03-04"));
     await post(commands.adjustment("DECREASE", "5", "2026-03-06"));
 
@@ -168,11 +168,7 @@ describe("getWalletMovements", () => {
     // Labelled, so only its second line keeps the panel from saving it as one.
     await post(commands.expense("3", "Comida", "2026-03-01", { lines, description: "two lines under one label" }));
     await post(commands.expense("6", "Comida", "2026-03-08", { description: "with no label", categoryId: undefined }));
-    const onTaxes = [{ accountId: id("Impuestos"), amount: money("ARS", "7") }];
-    await post(commands.expense("7", "Comida", "2026-03-09", { lines: onTaxes, description: "labelled, on an account of its own" }));
-    await post(commands.income("500", "2026-03-02", { description: "with a deduction", deductionLines: [{ accountId: id("Impuestos"), amount: money("ARS", "50") }] }));
-    await post(commands.transfer("100", "2026-03-03", { description: "with a fee", fee: { amount: money("ARS", "3"), expenseAccountId: id("Comisiones") } }));
-    await post(commands.buyUsd("500", "0.5", "2026-03-04", { description: "bought with a fee", fee: { amount: money("ARS", "3"), expenseAccountId: id("Comisiones") } }));
+    await post(commands.income("500", "2026-03-02", { description: "with a deduction", deductionLines: [{ accountId: food, amount: money("ARS", "50") }] }));
     await post({
       type: "CONVERSION",
       fromAccountId: id("Dólares"),

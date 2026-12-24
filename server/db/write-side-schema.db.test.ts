@@ -71,9 +71,9 @@ describe("system accounts", () => {
   it("allows one account per system key and ledger", async () => {
     const a = await newWorld();
     const b = await newWorld();
-    await insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "FEES" });
-    await expectSqlError(insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "FEES" }), SQLSTATE.uniqueViolation);
-    await insertAccount(b.ledgerId, b.currencyId, { isSystem: true, systemKey: "FEES" });
+    await insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "ROUNDING" });
+    await expectSqlError(insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "ROUNDING" }), SQLSTATE.uniqueViolation);
+    await insertAccount(b.ledgerId, b.currencyId, { isSystem: true, systemKey: "ROUNDING" });
   });
 });
 

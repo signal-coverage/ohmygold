@@ -102,23 +102,6 @@ describe("planConversion", () => {
     expect(entry.lotsCreated).toEqual([]);
   });
 
-  it("values a fee in the converted currency at the executed rate, without a table lookup", () => {
-    const { ctx, rateCalls } = makeContext({ rates: {}, lots: [lotA()] });
-    const entry = planConversion(ctx, {
-      fromAccountId: "bank-usdc",
-      toAccountId: "bank-usd",
-      from: Money.of("990", USDC),
-      to: Money.of("988", USD),
-      executedFunctional: Money.of("1188000.00", ARS),
-      fee: { amount: Money.of("10", USDC), expenseAccountId: "expense-fees" },
-    });
-    expect(entry.postings.find((p) => p.accountId === "expense-fees")?.functionalAmount.toString()).toBe("12000");
-    expect(entry.postings.find((p) => p.accountId === "sys-fx-gain")).toBeUndefined();
-    expect(rateCalls).toEqual([]);
-    expect(entry.consumptions.map((c) => c.qty.toString())).toEqual(["990", "10"]);
-    expect(entry.lotsAfter.find((l) => l.id === "A")?.costRemainingFunctional.isZero()).toBe(true);
-  });
-
   it("leaves zero functional cost when the whole native balance is converted (R20 invariant)", () => {
     const { ctx } = makeContext({ lots: [lotA()] });
     const entry = planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS) });
@@ -138,24 +121,10 @@ describe("planConversion", () => {
     ).toThrow(InvalidOperationError);
   });
 
-  it("converts into the functional currency with a fee and no rate table entry", () => {
+  it("converts into the functional currency with no rate table entry", () => {
     const { ctx, rateCalls } = makeContext({ rates: {}, lots: [lotA()] });
-    const entry = planConversion(ctx, {
-      fromAccountId: "bank-usdc",
-      toAccountId: "bank-ars",
-      from: Money.of("990", USDC),
-      to: Money.of("1237500.00", ARS),
-      fee: { amount: Money.of("10", USDC), expenseAccountId: "expense-fees" },
-    });
-    expect(entry.postings.find((p) => p.accountId === "expense-fees")?.functionalAmount.toString()).toBe("12500");
+    planConversion(ctx, { fromAccountId: "bank-usdc", toAccountId: "bank-ars", from: Money.of("990", USDC), to: Money.of("1237500.00", ARS) });
     expect(rateCalls).toEqual([]);
-  });
-
-  it("rejects a fee in a currency other than the one converted from", () => {
-    const { ctx } = makeContext({ lots: [lotA()] });
-    expect(() =>
-      planConversion(ctx, { ...usdcToUsd, executedFunctional: Money.of("1250000.00", ARS), fee: { amount: Money.of("1", USD), expenseAccountId: "expense-fees" } }),
-    ).toThrow(InvalidOperationError);
   });
 
   it("rejects converting more than the source account holds", () => {

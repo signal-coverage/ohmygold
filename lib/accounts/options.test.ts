@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accountOptions, categoriesOf, holdingAccounts } from "@/lib/accounts/options";
-import { ACCOUNTS, BANK_ARS, BANK_USD, FEES, FOOD, INTEREST, SALARY, TAXES, account } from "@/lib/testing/accounts";
-import { SYSTEM_KEYS } from "@/server/application/system-keys";
+import { ACCOUNTS, BANK_ARS, BANK_USD, FOOD, SALARY, account } from "@/lib/testing/accounts";
 
 const names = (list: { name: string }[]) => list.map((a) => a.name);
 
@@ -12,13 +11,9 @@ describe("account pickers", () => {
     expect(names(holdingAccounts(ACCOUNTS, ["ASSET", "LIABILITY"]))).toContain("Card");
   });
 
-  it("offers fees, taxes and interest as categories but no bookkeeping account", () => {
-    expect(categoriesOf(ACCOUNTS, "EXPENSE")).toEqual([FOOD, FEES, TAXES]);
-    expect(categoriesOf(ACCOUNTS, "INCOME")).toEqual([SALARY, INTEREST]);
-  });
-
-  it("uses the keys the server gives those accounts", () => {
-    expect([FEES.systemKey, TAXES.systemKey, INTEREST.systemKey]).toEqual([SYSTEM_KEYS.fees, SYSTEM_KEYS.taxes, SYSTEM_KEYS.interestIncome]);
+  it("offers no system account as a category", () => {
+    expect(categoriesOf(ACCOUNTS, "EXPENSE")).toEqual([FOOD]);
+    expect(categoriesOf(ACCOUNTS, "INCOME")).toEqual([SALARY]);
   });
 
   it("labels an account with its parents and its currency", () => {

@@ -91,13 +91,4 @@ describe("createLedger", () => {
     expect(results.map((r) => r.created).sort()).toEqual([false, true]);
     expect(state.ledgers.size).toBe(1);
   });
-
-  it("seeds a Fees account and a separate Taxes account", async () => {
-    const { deps, unitOfWork } = testWorld();
-    const params = input();
-    await createLedger(deps, params);
-    const accounts = await unitOfWork.run({ ledgerId: params.ledgerId, actor: OWNER, mode: "read" }, (tx) => tx.accounts.info());
-    expect(accounts.find((a) => a.systemKey === "FEES_AND_TAXES")).toMatchObject({ name: "Comisiones", kind: "EXPENSE", isSystem: true });
-    expect(accounts.find((a) => a.systemKey === "TAXES")).toMatchObject({ name: "Impuestos", kind: "EXPENSE", subtype: "TAXES", isSystem: true });
-  });
 });

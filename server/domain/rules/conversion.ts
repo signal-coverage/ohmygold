@@ -1,4 +1,3 @@
-import { valuePosting } from "@/server/domain/ledger/valuation";
 import type { PlannedPosting } from "@/server/domain/ledger/types";
 import { newLot } from "@/server/domain/lots/lots";
 import { type Decimal, roundHalfEven } from "@/server/domain/money/decimal";
@@ -15,12 +14,11 @@ import {
   spotRates,
 } from "@/server/domain/rules/helpers";
 import { InvalidOperationError, type PlannedEntry, type PostingContext } from "@/server/domain/rules/types";
-import type { LotConsumption } from "@/server/domain/lots/lots";
 
 /**
  * Conversion between two currencies (R1, R20, spec section 8). With V the executed functional value and C the
  * carrying cost of the out leg: Cr asset(from) at C, Dr FX Clearing(from) at V, Dr asset(to) at V (a new lot),
- * Cr FX Clearing(to) at V, and C - V to Realized FX (credit = gain). An optional fee is disposed of afterwards.
+ * Cr FX Clearing(to) at V, and C - V to Realized FX (credit = gain).
  */
 export function planConversion(
   ctx: PostingContext,
@@ -30,7 +28,6 @@ export function planConversion(
     from: Money;
     to: Money;
     executedFunctional?: Money;
-    fee?: { amount: Money; expenseAccountId: string };
   },
 ): PlannedEntry {
   const from = requireAccount(ctx, p.fromAccountId, ["ASSET"]);
@@ -42,9 +39,6 @@ export function planConversion(
   }
   requirePositive(p.from, "El importe convertido");
   requirePositive(p.to, "El importe recibido");
-  if (p.fee && p.fee.amount.currency.code !== fromCurrency.code) {
-    throw new InvalidOperationError("La comisión de una conversión debe estar en la moneda de origen");
-  }
 
   const functionalCode = ctx.functional.code;
   const rateOf = spotRates(ctx);
@@ -59,26 +53,7 @@ export function planConversion(
   ];
   if (disposal.fxPosting) postings.push(disposal.fxPosting);
 
-  let lots = disposal.lots;
-  let feeDisposal: ReturnType<typeof disposeAtCost> | undefined;
-  if (p.fee) {
-    requireAccount(ctx, p.fee.expenseAccountId, ["EXPENSE"]);
-    requirePositive(p.fee.amount, "El importe de la comisión");
-    // R5: the fee is valued at the rate this conversion actually executed at, not at a table rate.
-    const feeRate =
-      fromCurrency.code === functionalCode
-        ? identityRate(ctx.effectiveAt)
-        : impliedRate(executed, p.from.amount, ctx.effectiveAt, "EXECUTED");
-    const expense = valuePosting({ accountId: p.fee.expenseAccountId, amount: p.fee.amount, functional: ctx.functional, rate: feeRate });
-    feeDisposal = disposeAtCost(ctx, lots, from.id, p.fee.amount, expense.functionalAmount);
-    postings.push(expense, feeDisposal.creditPosting);
-    if (feeDisposal.fxPosting) postings.push(feeDisposal.fxPosting);
-    lots = feeDisposal.lots;
-  }
-  const consumptions: LotConsumption[] = [
-    ...consumptionsFor(postings, disposal.creditPosting, disposal.consumptions),
-    ...(feeDisposal ? consumptionsFor(postings, feeDisposal.creditPosting, feeDisposal.consumptions) : []),
-  ];
+  const consumptions = consumptionsFor(postings, disposal.creditPosting, disposal.consumptions);
 
   const lotsCreated =
     toCurrency.code === functionalCode
@@ -94,7 +69,7 @@ export function planConversion(
             sourcePostingRef: "posting#2",
           }),
         ];
-  return finishEntry(ctx, postings, lotsCreated, consumptions, [...lots, ...lotsCreated]);
+  return finishEntry(ctx, postings, lotsCreated, consumptions, [...disposal.lots, ...lotsCreated]);
 }
 
 /** V: the functional leg when there is one, else the stated executed value, else spot value of the out leg (looked up only then). */

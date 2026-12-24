@@ -26,7 +26,6 @@ export function planOperation(
     return Money.of(input.amount, currency);
   };
   const lineOf = (line: { accountId: string; amount: MoneyInput }) => ({ accountId: line.accountId, amount: money(line.amount) });
-  const feeOf = (fee: { amount: MoneyInput; expenseAccountId: string }) => ({ amount: money(fee.amount), expenseAccountId: fee.expenseAccountId });
   const withOverrides = applyOverrides(ctx, command);
 
   switch (command.type) {
@@ -51,7 +50,6 @@ export function planOperation(
         fromAccountId: command.fromAccountId,
         toAccountId: command.toAccountId,
         amount: money(command.amount),
-        ...(command.fee && { fee: feeOf(command.fee) }),
       });
     case "CONVERSION":
       return planConversion(withOverrides, {
@@ -60,7 +58,6 @@ export function planOperation(
         from: money(command.from),
         to: money(command.to),
         ...(command.executedFunctional && { executedFunctional: money(command.executedFunctional) }),
-        ...(command.fee && { fee: feeOf(command.fee) }),
       });
     case "ADJUSTMENT":
       return planAdjustment(withOverrides, {

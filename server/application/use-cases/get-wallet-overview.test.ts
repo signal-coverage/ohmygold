@@ -121,14 +121,6 @@ describe("getWalletOverview", () => {
     ]);
   });
 
-  it("keeps a fee under its own account, whatever the category of the movement that paid it", async () => {
-    const { commands, overview, newCategory, postUnder, id } = await setup();
-    const savings = await newCategory("Ahorro", "TRANSFER");
-    await postUnder(savings, commands.transfer("100", "2026-03-04", { fee: { amount: { currency: "ARS", amount: "3" }, expenseAccountId: id("Comisiones") } }));
-
-    expect((await overview()).spending[0]!.categories).toEqual([{ categoryId: id("Comisiones"), name: "Comisiones", amount: "3", percent: 100 }]);
-  });
-
   it("counts what is posted to the books' own expense and income accounts, under its category", async () => {
     const { commands, overview, newCategory, postUnder } = await setup();
     const supermarket = await newCategory("Super");
@@ -142,17 +134,17 @@ describe("getWalletOverview", () => {
     expect(o.flows[0]).toMatchObject({ spent: "30", earned: "500" });
   });
 
-  it("counts fees as spending but not an adjustment", async () => {
-    const { post, commands, overview, id } = await setup();
+  it("counts neither a move nor an adjustment as spending", async () => {
+    const { post, commands, overview } = await setup();
     await post(commands.opening("Banco", "1000"));
     await post(commands.adjustment("DECREASE", "5", "2026-03-03"));
-    await post(commands.transfer("100", "2026-03-04", { fee: { amount: { currency: "ARS", amount: "3" }, expenseAccountId: id("Comisiones") } }));
+    await post(commands.transfer("100", "2026-03-04"));
 
     const o = await overview();
 
-    expect(o.flows[0]).toMatchObject({ spent: "3", earned: "0" });
-    expect(o.spending[0]!.categories).toEqual([{ categoryId: id("Comisiones"), name: "Comisiones", amount: "3", percent: 100 }]);
-    expect(balanceOf(o, "Banco")?.balance).toBe("892");
+    expect(o.flows[0]).toMatchObject({ spent: "0", earned: "0" });
+    expect(o.spending[0]!.categories).toEqual([]);
+    expect(balanceOf(o, "Banco")?.balance).toBe("895");
     expect(balanceOf(o, "Efectivo")?.balance).toBe("100");
   });
 

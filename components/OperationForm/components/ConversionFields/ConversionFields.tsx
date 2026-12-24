@@ -2,7 +2,6 @@ import type { OperationFieldsProps } from "../../types";
 import { currencyOf, destinations, mainAccounts, needsExecutedValue } from "../../utils";
 import { AccountPicker } from "../AccountPicker";
 import { AmountPicker } from "../AmountPicker";
-import { FeeFields } from "../FeeFields";
 import { OriginalValue } from "../OriginalValue";
 
 export function ConversionFields({ form, book }: OperationFieldsProps) {
@@ -25,7 +24,6 @@ export function ConversionFields({ form, book }: OperationFieldsProps) {
         />
       )}
       {isValueNeeded && book.originalValue !== undefined && <OriginalValue form={form} book={book} value={book.originalValue} />}
-      <FeeFields form={form} book={book} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ACCOUNTS, BANK_ARS, CASH_ARS, FEES, FOOD, SALARY, account, type TestAccount } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, CASH_ARS, FOOD, SALARY, UNRECONCILED, account, type TestAccount } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
@@ -32,10 +32,10 @@ describe("AccountsScreen", () => {
   });
 
   it("labels system accounts and gives them no close button", async () => {
-    await setup([FEES, FOOD]);
-    const fees = (await screen.findByText("Fees")).closest("li")!;
-    expect(within(fees).getByText("Sistema")).toBeInTheDocument();
-    expect(within(fees).queryByRole("button")).not.toBeInTheDocument();
+    await setup([UNRECONCILED, FOOD]);
+    const system = (await screen.findByText("Unreconciled Difference")).closest("li")!;
+    expect(within(system).getByText("Sistema")).toBeInTheDocument();
+    expect(within(system).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cerrar Food" })).toBeInTheDocument();
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commandSchema, emptyValues, rateNeeded } from "@/components/OperationForm/utils";
 import type { Book, OperationType, OperationValues } from "@/components/OperationForm/types";
-import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CARD_ARS, CASH_ARS, FEES, FOOD, SALARY, WALLET_USD } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CARD_ARS, CASH_ARS, FOOD, SALARY, WALLET_USD } from "@/lib/testing/accounts";
 import { parsePostCommand, requireUuidAccountIds } from "@/server/application/commands";
 
 const book: Book = {
@@ -14,7 +14,7 @@ const book: Book = {
   functional: { code: "ARS", scale: 2 },
 };
 const AT = { date: "2026-12-23", time: "10:00" };
-const values = (over: Partial<OperationValues>): OperationValues => ({ ...emptyValues(book), at: AT, description: "Thing", ...over });
+const values = (over: Partial<OperationValues>): OperationValues => ({ ...emptyValues(), at: AT, description: "Thing", ...over });
 const run = (type: OperationType, over: Partial<OperationValues>, in_: Book = book) => commandSchema(type, in_).safeParse(values(over));
 
 /** The command, after proving the server's own schema takes it as it is. */
@@ -51,22 +51,18 @@ describe("commands", () => {
     });
   });
 
-  it("transfer, with and without a fee", () => {
-    const move = { accountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: "50" };
-    const plain = { ...common, type: "TRANSFER", fromAccountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: ars("50") };
-    expect(command("TRANSFER", { ...move, feeAmount: "9" })).toEqual(plain);
-    expect(command("TRANSFER", { ...move, hasFee: true, feeAmount: "1,5" })).toEqual({ ...plain, fee: { amount: ars("1.5"), expenseAccountId: FEES.id } });
+  it("transfer", () => {
+    expect(command("TRANSFER", { accountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: "50" })).toEqual({ ...common, type: "TRANSFER", fromAccountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: ars("50") });
   });
 
-  it("conversion: each side in its own currency, the fee in the one given up", () => {
-    expect(command("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_ARS.id, amount: "10", toAmount: "13000", hasFee: true, feeAmount: "1", executed: "77" })).toEqual({
+  it("conversion: each side in its own currency", () => {
+    expect(command("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_ARS.id, amount: "10", toAmount: "13000", executed: "77" })).toEqual({
       ...common,
       type: "CONVERSION",
       fromAccountId: BANK_USD.id,
       toAccountId: BANK_ARS.id,
       from: usd("10"),
       to: ars("13000"),
-      fee: { amount: usd("1"), expenseAccountId: FEES.id },
     });
   });
 
@@ -127,10 +123,6 @@ describe("problems", () => {
     expect(problems("OPENING_BALANCE", opening)).toHaveProperty("costKind");
     expect(problems("OPENING_BALANCE", { ...opening, costKind: "EXPLICIT" })).toHaveProperty("cost");
   });
-
-  it("asks a fee for its amount", () => {
-    expect(problems("TRANSFER", { accountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: "1", hasFee: true })).toEqual({ feeAmount: "Ingrese un importe." });
-  });
 });
 
 describe("rates", () => {
@@ -141,7 +133,6 @@ describe("rates", () => {
     expect(needed("EXPENSE", spend)).toBe("USD");
     expect(needed("EXPENSE", { accountId: BANK_ARS.id })).toBeUndefined();
     expect(needed("TRANSFER", { accountId: BANK_USD.id })).toBeUndefined();
-    expect(needed("TRANSFER", { accountId: BANK_USD.id, hasFee: true })).toBe("USD");
     expect(needed("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_ARS.id })).toBeUndefined();
     expect(needed("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_EUR.id })).toBe("USD");
     expect(needed("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_EUR.id, executed: "5" })).toBeUndefined();

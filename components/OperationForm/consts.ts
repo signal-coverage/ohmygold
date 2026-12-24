@@ -11,6 +11,3 @@ export const DIRECTION_OPTIONS = [
 ] as const satisfies readonly SelectOption[];
 
 export const RATE_CODES: ReadonlySet<string> = new Set(["RATE_STALE", "RATE_NOT_FOUND"]);
-
-/** The system account a fee goes to unless another is chosen. */
-export const FEES_KEY = "FEES_AND_TAXES";

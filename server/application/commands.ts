@@ -26,8 +26,6 @@ const rateOverride = z.strictObject({
   reason: z.string().trim().min(1, "un tipo de cambio propio necesita un motivo"),
 });
 
-const fee = z.strictObject({ amount: money, expenseAccountId: accountId });
-
 const note = z.string().trim().max(500);
 
 const common = {
@@ -51,7 +49,7 @@ export const postCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...common, type: z.literal("OPENING_BALANCE"), accountId, amount: money, cost: openingCost.optional() }),
   z.strictObject({ ...categorized, type: z.literal("INCOME"), assetAccountId: accountId, incomeLines: lines, deductionLines: lines.optional() }),
   z.strictObject({ ...categorized, type: z.literal("EXPENSE"), assetAccountId: accountId, lines }),
-  z.strictObject({ ...categorized, type: z.literal("TRANSFER"), fromAccountId: accountId, toAccountId: accountId, amount: money, fee: fee.optional() }),
+  z.strictObject({ ...categorized, type: z.literal("TRANSFER"), fromAccountId: accountId, toAccountId: accountId, amount: money }),
   z.strictObject({
     ...categorized,
     type: z.literal("CONVERSION"),
@@ -60,7 +58,6 @@ export const postCommandSchema = z.discriminatedUnion("type", [
     from: money,
     to: money,
     executedFunctional: money.optional(),
-    fee: fee.optional(),
   }),
   z.strictObject({
     ...common,
@@ -96,7 +93,7 @@ function accountRefs(command: PostCommand): [path: string, id: string][] {
       return [["assetAccountId", command.assetAccountId], ...lines("lines", command.lines)];
     case "TRANSFER":
     case "CONVERSION":
-      return [["fromAccountId", command.fromAccountId], ["toAccountId", command.toAccountId], ...(command.fee ? ([["fee.expenseAccountId", command.fee.expenseAccountId]] as [string, string][]) : [])];
+      return [["fromAccountId", command.fromAccountId], ["toAccountId", command.toAccountId]];
   }
 }
 

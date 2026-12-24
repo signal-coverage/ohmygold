@@ -182,7 +182,6 @@ const SUBTYPE_LABELS: Readonly<Record<string, string>> = {
   PAYABLE: "A pagar",
   CUSTOM: "Otro",
   SYSTEM: "Sistema",
-  TAXES: "Impuestos",
 };
 const SUBTYPE_CODES: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(SUBTYPE_LABELS).map(([code, label]) => [label, code]));
 
@@ -193,9 +192,6 @@ const SYSTEM_LABELS: Readonly<Record<string, string>> = {
   [SYSTEM_KEYS.realizedFxLoss]: "Pérdida por diferencia de cambio",
   [SYSTEM_KEYS.rounding]: "Redondeo",
   [SYSTEM_KEYS.unreconciledDifference]: "Diferencia sin conciliar",
-  [SYSTEM_KEYS.fees]: "Comisiones",
-  [SYSTEM_KEYS.taxes]: "Impuestos",
-  [SYSTEM_KEYS.interestIncome]: "Intereses ganados",
   [SYSTEM_KEYS.expenses]: "Gastos",
   [SYSTEM_KEYS.income]: "Ingresos",
 };

@@ -18,7 +18,6 @@ export function assignKeys(prefix: KeyPrefix, ids: readonly string[]): ReadonlyM
 /** The same command with every account reference replaced: ids to keys on export, keys to ids on import. */
 export function mapAccountRefs(command: PostCommand, map: (ref: string) => string): PostCommand {
   const lines = <L extends { accountId: string }>(list: readonly L[]): L[] => list.map((l) => ({ ...l, accountId: map(l.accountId) }));
-  const fee = <F extends { expenseAccountId: string }>(value: F | undefined) => (value === undefined ? {} : { fee: { ...value, expenseAccountId: map(value.expenseAccountId) } });
   switch (command.type) {
     case "OPENING_BALANCE":
     case "ADJUSTMENT":
@@ -34,6 +33,6 @@ export function mapAccountRefs(command: PostCommand, map: (ref: string) => strin
       return { ...command, assetAccountId: map(command.assetAccountId), lines: lines(command.lines) };
     case "TRANSFER":
     case "CONVERSION":
-      return { ...command, fromAccountId: map(command.fromAccountId), toAccountId: map(command.toAccountId), ...fee(command.fee) };
+      return { ...command, fromAccountId: map(command.fromAccountId), toAccountId: map(command.toAccountId) };
   }
 }

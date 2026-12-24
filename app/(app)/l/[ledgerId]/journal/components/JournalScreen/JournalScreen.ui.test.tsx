@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FEES, FOOD, UNRECONCILED } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FOOD, UNRECONCILED, account } from "@/lib/testing/accounts";
 import { entry, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
@@ -347,7 +347,8 @@ describe("correcting", () => {
   });
 
   it("says when an operation has more lines than the form can hold", async () => {
-    await setup([entry(1, { postings: [posting(FOOD, "60"), posting(FEES, "40"), posting(BANK_ARS, "-100")] })]);
+    const leisure = account(40, { name: "Leisure", kind: "EXPENSE" });
+    await setup([entry(1, { postings: [posting(FOOD, "60"), posting(leisure, "40"), posting(BANK_ARS, "-100")] })], { "account.list": () => [...ACCOUNTS, leisure] });
     const dialog = await openDialog("Corregir", "Lunch 1");
     expect(dialog.getByText(/varias categorías/)).toBeInTheDocument();
     expect(dialog.queryByRole("form")).not.toBeInTheDocument();

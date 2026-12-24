@@ -26,12 +26,9 @@ export const FX_GAIN = system(21, "REALIZED_FX_GAIN", "Realized FX Gain", "INCOM
 export const FX_LOSS = system(22, "REALIZED_FX_LOSS", "Realized FX Loss", "EXPENSE");
 export const ROUNDING = system(23, "ROUNDING", "Rounding", "EXPENSE");
 export const UNRECONCILED = system(24, "UNRECONCILED_DIFFERENCE", "Unreconciled Difference", "EXPENSE");
-export const FEES = system(25, "FEES_AND_TAXES", "Fees", "EXPENSE");
-export const TAXES = system(26, "TAXES", "Taxes", "EXPENSE");
-export const INTEREST = system(27, "INTEREST_INCOME", "Interest Income", "INCOME");
 export const CLEARING_USD = system(28, "FX_CLEARING:USD", "FX Clearing USD", "ASSET", { currency: "USD" });
 export const CLEARING_ARS = system(29, "FX_CLEARING:ARS", "FX Clearing ARS", "ASSET", { currency: "ARS" });
 export const CLEARING_EUR = system(30, "FX_CLEARING:EUR", "FX Clearing EUR", "ASSET", { currency: "EUR" });
 
-export const SYSTEM_ACCOUNTS = [OPENING, FX_GAIN, FX_LOSS, ROUNDING, UNRECONCILED, FEES, TAXES, INTEREST, CLEARING_USD, CLEARING_ARS, CLEARING_EUR];
+export const SYSTEM_ACCOUNTS = [OPENING, FX_GAIN, FX_LOSS, ROUNDING, UNRECONCILED, CLEARING_USD, CLEARING_ARS, CLEARING_EUR];
 export const ACCOUNTS = [BANK_ARS, CASH_ARS, BANK_USD, WALLET_USD, CARD_ARS, SALARY, FOOD, BANK_EUR, ...SYSTEM_ACCOUNTS];

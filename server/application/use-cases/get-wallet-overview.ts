@@ -3,7 +3,7 @@ import type { CategoryColourKey, CategoryIconKey } from "@/server/application/ca
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { categoryOf, entriesAsOf, readReport, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
-import { isCategory, isMoney, takesLabel } from "@/server/application/wallet/accounts";
+import { isCategory, isMoney } from "@/server/application/wallet/accounts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
 import { compareText, computeBalances, d, dateOf, roundHalfEven, type AccountKind, type Decimal } from "@/server/domain";
 
@@ -137,7 +137,7 @@ function categoryPostings(ctx: ReportContext, entries: ReportContext["entries"])
       const account = accounts.get(posting.accountId);
       if (!account) return [];
       const group: Group =
-        label && takesLabel(account) ? { categoryId: label.id, name: label.name, icon: label.icon, colour: label.colour } : { categoryId: account.id, name: account.name };
+        label ? { categoryId: label.id, name: label.name, icon: label.icon, colour: label.colour } : { categoryId: account.id, name: account.name };
       const amount = account.kind === "EXPENSE" ? posting.amount : posting.amount.negated();
       return [{ month: dateOf(entry.effectiveAt).slice(0, 7), currency: posting.currency.code, kind: account.kind, group, amount }];
     });

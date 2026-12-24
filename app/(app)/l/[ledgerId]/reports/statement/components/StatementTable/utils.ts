@@ -3,7 +3,7 @@ import type { Measure, Statement, StatementRow } from "./types";
 export function statementRows({ opening, lines }: Statement): StatementRow[] {
   return [
     { key: "opening", balance: opening },
-    // One entry can move the same account twice, as a transfer and its fee do.
+    // One entry can move the same account twice, as an expense with two lines on one category does.
     ...lines.map((line, index) => ({ key: `${line.entryId}-${index}`, line, balance: { native: line.runningNative, functional: line.runningFunctional } })),
   ];
 }

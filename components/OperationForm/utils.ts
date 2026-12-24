@@ -2,10 +2,10 @@ import { categoriesOf, holdingAccounts } from "@/lib/accounts/options";
 import type { Account } from "@/lib/accounts/types";
 import { formSchema, type Checker, type Scaled } from "@/lib/forms/checker";
 import { nowLocal } from "@/lib/format";
-import { COST_OPTIONS, DIRECTION_OPTIONS, FEES_KEY } from "./consts";
+import { COST_OPTIONS, DIRECTION_OPTIONS } from "./consts";
 import type { Book, OperationBody, OperationType, OperationValues } from "./types";
 
-export function emptyValues(book: Pick<Book, "accounts">): OperationValues {
+export function emptyValues(): OperationValues {
   return {
     at: nowLocal(),
     description: "",
@@ -15,9 +15,6 @@ export function emptyValues(book: Pick<Book, "accounts">): OperationValues {
     amount: "",
     toAmount: "",
     executed: "",
-    hasFee: false,
-    feeAmount: "",
-    feeCategoryId: book.accounts.find((a) => a.systemKey === FEES_KEY)?.id ?? null,
     costKind: null,
     cost: "",
     direction: null,
@@ -60,7 +57,7 @@ export function rateNeeded(type: OperationType, values: OperationValues, book: B
   const isLookedUp = {
     INCOME: true,
     EXPENSE: true,
-    TRANSFER: values.hasFee,
+    TRANSFER: false,
     CONVERSION: needsExecutedValue(values, book) && values.executed.trim() === "",
     OPENING_BALANCE: values.costKind === "ASSUMED_AT_MARKET",
     ADJUSTMENT: values.direction === "INCREASE",
@@ -76,7 +73,7 @@ export function commandSchema(type: OperationType, book: Book) {
     const accountId = check.choice("accountId", values.accountId, ids(mainAccounts(type, book)), "Elija una cuenta.");
     // Without an account the submit has already failed; this only lets the amount be checked too.
     const currency = currencyOf(values.accountId, book) ?? { code: "esta moneda", scale: 18 };
-    const money = (field: "amount" | "feeAmount") => ({ currency: currency.code, amount: check.positiveAmount(field, values[field], currency) });
+    const money = () => ({ currency: currency.code, amount: check.positiveAmount("amount", values.amount, currency) });
     const inFunctional = (field: "cost" | "executed") => ({ currency: book.functional.code, amount: check.positiveAmount(field, values[field], book.functional) });
     const category = (kind: "INCOME" | "EXPENSE") => check.choice("categoryId", values.categoryId, ids(categoriesOf(book.accounts, kind)), "Elija una categoría.");
 
@@ -85,16 +82,15 @@ export function commandSchema(type: OperationType, book: Book) {
       description: check.text("description", values.description, "Describa la operación."),
       ...overrideOf(type, values, book, check),
     };
-    const fee = () => values.hasFee && { fee: { amount: money("feeAmount"), expenseAccountId: check.choice("feeCategoryId", values.feeCategoryId, ids(categoriesOf(book.accounts, "EXPENSE")), "Elija una categoría.") } };
 
     switch (type) {
       case "INCOME":
-        return { ...common, type, assetAccountId: accountId, incomeLines: [{ accountId: category("INCOME"), amount: money("amount") }] };
+        return { ...common, type, assetAccountId: accountId, incomeLines: [{ accountId: category("INCOME"), amount: money() }] };
       case "EXPENSE":
-        return { ...common, type, assetAccountId: accountId, lines: [{ accountId: category("EXPENSE"), amount: money("amount") }] };
+        return { ...common, type, assetAccountId: accountId, lines: [{ accountId: category("EXPENSE"), amount: money() }] };
       case "TRANSFER": {
         const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(type, values.accountId, book)), "Elija otra cuenta en la misma moneda.");
-        return { ...common, type, fromAccountId: accountId, toAccountId, amount: money("amount"), ...fee() };
+        return { ...common, type, fromAccountId: accountId, toAccountId, amount: money() };
       }
       case "CONVERSION": {
         const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(type, values.accountId, book)), "Elija una cuenta en otra moneda.");
@@ -105,21 +101,20 @@ export function commandSchema(type: OperationType, book: Book) {
           type,
           fromAccountId: accountId,
           toAccountId,
-          from: money("amount"),
+          from: money(),
           to: { currency: received.code, amount: check.positiveAmount("toAmount", values.toAmount, received) },
           ...(isStated && { executedFunctional: inFunctional("executed") }),
-          ...fee(),
         };
       }
       case "OPENING_BALANCE":
-        return { ...common, type, accountId, amount: money("amount"), ...(isForeign(currencyOf(values.accountId, book), book) && { cost: openingCost(values, check, () => inFunctional("cost")) }) };
+        return { ...common, type, accountId, amount: money(), ...(isForeign(currencyOf(values.accountId, book), book) && { cost: openingCost(values, check, () => inFunctional("cost")) }) };
       case "ADJUSTMENT":
         return {
           ...common,
           type,
           accountId,
           direction: check.choice("direction", values.direction, DIRECTION_OPTIONS.map((o) => o.value), "Indique si el saldo sube o baja.") as "INCREASE" | "DECREASE",
-          amount: money("amount"),
+          amount: money(),
           reason: check.text("reason", values.reason, "Indique por qué se ajusta el saldo."),
         };
     }

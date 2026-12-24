@@ -74,9 +74,6 @@ describe("the names the file shows", () => {
       "Pérdida por diferencia de cambio",
       "Redondeo",
       "Diferencia sin conciliar",
-      "Comisiones",
-      "Impuestos",
-      "Intereses ganados",
       "Gastos",
       "Ingresos",
       "Cambio de moneda ARS",
@@ -115,7 +112,6 @@ describe("the names the file shows", () => {
     ["PAYABLE", "A pagar"],
     ["CUSTOM", "Otro"],
     ["SYSTEM", "Sistema"],
-    ["TAXES", "Impuestos"],
   ])("write the subtype %s as %j and read it back", (code, label) => {
     expect(subtypeLabel(code)).toBe(label);
     expect(subtypeCode(label)).toBe(code);

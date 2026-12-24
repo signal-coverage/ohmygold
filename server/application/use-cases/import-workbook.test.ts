@@ -190,11 +190,11 @@ const REJECTED: Case[] = [
   ["a duplicate rate key", (f) => { f.rates[1]!.key = f.rates[0]!.key; return { ...f.rates[1]!.at, column: "Key" }; }, /ya se usó/],
   ["an unknown parent", (f) => { const a = named(f.categories, "A bakery"); a.parent = "CAT-99"; return { ...a.at, column: "Parent" }; }, /CAT-99/],
   ["a parent of another kind", (f) => { const a = named(f.categories, "A bakery"); a.parent = named(f.categories, "Salary").key; return { ...a.at, column: "Parent" }; }, /misma clase/],
-  ["a system parent", (f) => { const a = named(f.categories, "A bakery"); a.parent = named(f.categories, "Comisiones").key; return { ...a.at, column: "Parent" }; }, /sistema/],
+  ["a system parent", (f) => { const a = named(f.categories, "A bakery"); a.parent = named(f.categories, "Gastos").key; return { ...a.at, column: "Parent" }; }, /sistema/],
   ["accounts that are each other's parent", (f) => { const [a, b] = [named(f.categories, "A bakery"), named(f.categories, "Food")]; b.parent = a.key; return { sheet: "Categories", column: "Parent" }; }, /vuelve a sí misma/],
   ["an unknown system key", (f) => { named(f.accounts, "Wallet").systemKey = "MINE"; return { ...named(f.accounts, "Wallet").at, column: "System" }; }, /MINE/],
-  ["a system key used twice", (f) => { const a = named(f.categories, "Impuestos"); a.systemKey = named(f.categories, "Comisiones").systemKey!; return { ...a.at, column: "System" }; }, /ya se usó/],
-  ["a system account of the wrong kind", (f) => { const a = named(f.categories, "Comisiones"); a.kind = "INCOME"; return { ...a.at, column: "Kind" }; }, /Gasto/],
+  ["a system key used twice", (f) => { const a = named(f.categories, "Ingresos"); a.systemKey = named(f.categories, "Gastos").systemKey!; return { ...a.at, column: "System" }; }, /ya se usó/],
+  ["a system account of the wrong kind", (f) => { const a = named(f.categories, "Gastos"); a.kind = "INCOME"; return { ...a.at, column: "Kind" }; }, /Gasto/],
   ["an account in an unknown currency", (f) => { const a = named(f.accounts, "Wallet"); a.currency = "ZZZ"; return { ...a.at, column: "Currency" }; }, /ZZZ/],
   ["an account name that is too long", (f) => { const a = named(f.accounts, "Wallet"); a.name = "x".repeat(121); return { ...a.at, column: "Name" }; }, /120/],
   ["text the database cannot store", (f) => { const a = named(f.accounts, "Wallet"); a.name = "a\u0000b"; return { ...a.at, column: "Name" }; }, /carácter/],
@@ -239,7 +239,7 @@ const REJECTED: Case[] = [
   ["a journal total that was changed", (f) => { const j = f.journal.find((x) => x.accountKey === named(f.accounts, "Wallet").key)!; j.functional = `${j.functional}1`; return { ...j.at }; }, /Wallet/],
   ["a journal total that is off by thousands, quoted as people write it", (f) => { const j = f.journal.find((x) => x.accountKey === named(f.accounts, "Cash ARS").key)!; j.native = "1234567.5"; return { ...j.at, column: "Native" }; }, /Control indica 1\.234\.567,5 \(/],
   ["a journal total that is missing", (f) => { const key = named(f.categories, "Salary").key; f.journal = f.journal.filter((j) => j.accountKey !== key); return { sheet: "Journal" }; }, /Salary/],
-  ["a journal total for an account that did not move", (f) => { f.journal.push({ at: { sheet: "Journal", row: 90 }, accountKey: named(f.categories, "Impuestos").key, currency: "ARS", native: "5", functional: "5" }); return { sheet: "Journal", row: 90 }; }, /Impuestos/],
+  ["a journal total for an account that did not move", (f) => { f.journal.push({ at: { sheet: "Journal", row: 90 }, accountKey: named(f.categories, "Ingresos").key, currency: "ARS", native: "5", functional: "5" }); return { sheet: "Journal", row: 90 }; }, /Ingresos/],
   ["a journal total for an unknown account", (f) => { f.journal[0]!.accountKey = "ACC-99"; return { ...f.journal[0]!.at, column: "AccountKey" }; }, /ACC-99/],
 ];
 
@@ -278,8 +278,8 @@ describe("importWorkbook refuses", () => {
     ["a closed account that still holds money", (f) => void (named(f.accounts, "Wallet").status = "CLOSED"), "Cuentas", "Estado", /está Cerrada/],
     ["an unknown parent", (f) => void (named(f.categories, "A bakery").parent = "CAT-99"), "Categorías", "Cuenta superior", /ninguna fila de Cuentas ni de Categorías/],
     ["a type that differs from the payload", (f) => void (f.operations[0]!.type = "INCOME"), "Operaciones", "Tipo", /no coincide con la columna Datos/],
-    ["a system account of the wrong kind", (f) => void (named(f.categories, "Comisiones").kind = "INCOME"), "Categorías", "Tipo", /la cuenta de sistema "Comisiones" es Gasto/],
-    ["a system value used twice", (f) => void (named(f.categories, "Impuestos").systemKey = named(f.categories, "Comisiones").systemKey!), "Categorías", "Sistema", /la clave de sistema "Comisiones" ya se usó/],
+    ["a system account of the wrong kind", (f) => void (named(f.categories, "Gastos").kind = "INCOME"), "Categorías", "Tipo", /la cuenta de sistema "Gastos" es Gasto/],
+    ["a system value used twice", (f) => void (named(f.categories, "Ingresos").systemKey = named(f.categories, "Gastos").systemKey!), "Categorías", "Sistema", /la clave de sistema "Gastos" ya se usó/],
   ])("names sheets, columns and values as the file shows them: %s", async (_title, damage, sheet, column, message) => {
     const { data, doImport } = await setup();
     const file = structuredClone(data);

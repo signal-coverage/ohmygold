@@ -32,19 +32,7 @@ function expectEveryConsumptionPointsAtItsPosting(entry: PlannedEntry): void {
 }
 
 describe("lot consumptions name the posting they belong to", () => {
-  it("transfer with a fee: the fee lots point at the fee credit, the moved lots at the source posting", () => {
-    const { ctx } = makeContext({ rates: RATES, lots: LOTS });
-    const entry = planTransfer(ctx, {
-      fromAccountId: "bank-usdc",
-      toAccountId: "wallet-usdc-2",
-      amount: Money.of("100", USDC),
-      fee: { amount: Money.of("1", USDC), expenseAccountId: "expense-fees" },
-    });
-    expectEveryConsumptionPointsAtItsPosting(entry);
-    expect(new Set(entry.consumptions.map((c) => c.postingRef)).size).toBe(2);
-  });
-
-  it("transfer without a fee", () => {
+  it("transfer", () => {
     const { ctx } = makeContext({ rates: RATES, lots: LOTS });
     expectEveryConsumptionPointsAtItsPosting(
       planTransfer(ctx, { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: Money.of("100", USDC) }),
@@ -58,17 +46,11 @@ describe("lot consumptions name the posting they belong to", () => {
     );
   });
 
-  it("conversion with a fee", () => {
+  it("conversion", () => {
     const { ctx } = makeContext({ rates: RATES, lots: LOTS });
-    const entry = planConversion(ctx, {
-      fromAccountId: "bank-usdc",
-      toAccountId: "bank-ars",
-      from: Money.of("100", USDC),
-      to: Money.of("125000", ARS),
-      fee: { amount: Money.of("1", USDC), expenseAccountId: "expense-fees" },
-    });
-    expectEveryConsumptionPointsAtItsPosting(entry);
-    expect(new Set(entry.consumptions.map((c) => c.postingRef)).size).toBe(2);
+    expectEveryConsumptionPointsAtItsPosting(
+      planConversion(ctx, { fromAccountId: "bank-usdc", toAccountId: "bank-ars", from: Money.of("100", USDC), to: Money.of("125000", ARS) }),
+    );
   });
 
   it("adjustment decrease", () => {

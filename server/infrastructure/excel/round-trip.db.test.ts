@@ -51,7 +51,7 @@ async function richLedger() {
   }
   const sale = await post(commands.sellUsdc("400", "492000.00", at("11:00")));
   await post(commands.expense("7.75", { ...at("11:30"), assetAccountId: ids.wallet, lines: [{ accountId: bakery, amount: usdc("7.75") }] }));
-  await post(commands.transfer("100", { ...at("12:00"), fee: { amount: usdc("0.5"), expenseAccountId: ids.food } }));
+  await post(commands.transfer("100", at("12:00")));
   await post(commands.sellUsdc("50", "0", { ...at("12:30"), toAccountId: usd, to: { currency: "USD", amount: "49.9" } }));
   const lunch = await post(commands.expense("5", at("13:00")));
   await reverseOperation(deps, { ledgerId, actor, operationId: sale.operationId, idempotencyKey: "undo-sale", reason: "sold at the wrong price" });

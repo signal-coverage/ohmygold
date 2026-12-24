@@ -6,7 +6,7 @@ import type { AccountInfo, Actor, LedgerTx, OperationRecord } from "@/server/app
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import type { Figure } from "@/server/application/use-cases/get-wallet-overview";
 import { categoryOf, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
-import { isCategory, isMoney, takesLabel } from "@/server/application/wallet/accounts";
+import { isCategory, isMoney } from "@/server/application/wallet/accounts";
 import { UNTITLED_MOVE } from "@/server/application/wallet/consts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
 import { reversalDateFor, type LotActivity } from "@/server/application/wallet/reversal-date";
@@ -166,10 +166,7 @@ function movementOf(books: Books, { operation, entry }: LiveOperation, keepsDate
 
 type Figures = Pick<WalletMovement, "direction" | "accountName" | "toAccountName" | "categoryName" | "amount" | "currency" | "received">;
 
-/**
- * A move shows what left the one account for the other, its fee aside (that is spending of its own). Anything else shows
- * what the account gained or lost.
- */
+/** A move shows what left the one account for the other. Anything else shows what the account gained or lost. */
 function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figures {
   const name = (id: string) => accountOf(books, id).name;
   const move = (fromId: string, toId: string, sent: Figure): Figures => ({
@@ -209,9 +206,8 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
 }
 
 /**
- * For a labelled movement only. The panel holds one line and no deductions, or a move with no fee, between accounts it
- * offers, with the functional currency on at least one side of an exchange. A line on fees, taxes or interest stays where
- * it is: saving from the panel would move it.
+ * For a labelled movement only. The panel holds one line and no deductions, or a move, between accounts it offers, with the
+ * functional currency on at least one side of an exchange.
  */
 function draftOf(books: Books, command: PostCommand, categoryId: string, note: string): WalletDraft | undefined {
   const holdsMoney = (id: string) => isMoney(accountOf(books, id));
@@ -219,8 +215,7 @@ function draftOf(books: Books, command: PostCommand, categoryId: string, note: s
   const categorized = (kind: "EXPENSE" | "INCOME", accountId: string, lines: readonly { accountId: string; amount: Figure }[]): WalletDraft | undefined => {
     const [line, ...rest] = lines;
     if (!line || rest.length > 0) return undefined;
-    const posted = accountOf(books, line.accountId);
-    if (!holdsMoney(accountId) || !isCategory(posted) || !takesLabel(posted)) return undefined;
+    if (!holdsMoney(accountId) || !isCategory(accountOf(books, line.accountId))) return undefined;
     return { kind, accountId, categoryId, amount: line.amount.amount, note };
   };
   const moved = (accountId: string, toAccountId: string, amount: string, received: string): WalletDraft | undefined =>
@@ -232,10 +227,10 @@ function draftOf(books: Books, command: PostCommand, categoryId: string, note: s
     case "INCOME":
       return command.deductionLines ? undefined : categorized("INCOME", command.assetAccountId, command.incomeLines);
     case "TRANSFER":
-      return command.fee ? undefined : moved(command.fromAccountId, command.toAccountId, command.amount.amount, "");
+      return moved(command.fromAccountId, command.toAccountId, command.amount.amount, "");
     case "CONVERSION": {
       const exchangesFunctional = command.from.currency === books.functional || command.to.currency === books.functional;
-      return command.fee || !exchangesFunctional ? undefined : moved(command.fromAccountId, command.toAccountId, command.from.amount, command.to.amount);
+      return !exchangesFunctional ? undefined : moved(command.fromAccountId, command.toAccountId, command.from.amount, command.to.amount);
     }
     default:
       return undefined;

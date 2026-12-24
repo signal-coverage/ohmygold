@@ -11,7 +11,7 @@ const VALID = {
   OPENING_BALANCE: { type: "OPENING_BALANCE", accountId: "bank-usdc", amount: usdc("100"), cost: { kind: "EXPLICIT", functional: ars("120000") } },
   INCOME: { type: "INCOME", assetAccountId: "bank-usdc", incomeLines: [{ accountId: "income-salary", amount: usdc("1000") }] },
   EXPENSE: { type: "EXPENSE", assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: usdc("10") }] },
-  TRANSFER: { type: "TRANSFER", fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: usdc("5"), fee: { amount: usdc("0.5"), expenseAccountId: "expense-fees" } },
+  TRANSFER: { type: "TRANSFER", fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: usdc("5") },
   CONVERSION: { type: "CONVERSION", fromAccountId: "bank-usdc", toAccountId: "bank-usd", from: usdc("1000"), to: { currency: "USD", amount: "998" }, executedFunctional: ars("1250000") },
   ADJUSTMENT: { type: "ADJUSTMENT", accountId: "bank-ars", direction: "INCREASE", amount: ars("50"), reason: "cash count" },
 } as const;
@@ -61,6 +61,13 @@ describe("parsePostCommand", () => {
 
   it("reports every problem, not only the first", () => {
     expect(issuesOf({ ...META, ...VALID.ADJUSTMENT, description: "", reason: "" }).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("refuses a fee on a transfer and on a conversion", () => {
+    const common = { idempotencyKey: "k", effectiveAt: "2026-03-10T12:00:00.000Z", description: "x", fromAccountId: "a", toAccountId: "b" };
+    const fee = { amount: { currency: "ARS", amount: "1" }, expenseAccountId: "c" };
+    expect(() => parsePostCommand({ ...common, type: "TRANSFER", amount: { currency: "ARS", amount: "10" }, fee })).toThrow(ValidationError);
+    expect(() => parsePostCommand({ ...common, type: "CONVERSION", from: { currency: "ARS", amount: "10" }, to: { currency: "USD", amount: "1" }, fee })).toThrow(ValidationError);
   });
 
   it("requires a reason for every rate override", () => {

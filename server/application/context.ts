@@ -27,13 +27,11 @@ export function currencyCodesOf(command: PostCommand): string[] {
       break;
     case "TRANSFER":
       add(command.amount);
-      add(command.fee?.amount);
       break;
     case "CONVERSION":
       add(command.from);
       add(command.to);
       add(command.executedFunctional);
-      add(command.fee?.amount);
       break;
     case "ADJUSTMENT":
       add(command.amount);

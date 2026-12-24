@@ -29,7 +29,7 @@ async function roundTrip(prepare: (world: World) => Promise<Record<string, unkno
     originalAt: item!.effectiveAt,
   };
   // What the journal does not tell is left for the person to type.
-  const typed = { ...emptyValues(book), ...original.values, reason: "found cash", ...(original.values.overrideBase && { overrideReason: "typed again" }) };
+  const typed = { ...emptyValues(), ...original.values, reason: "found cash", ...(original.values.overrideBase && { overrideReason: "typed again" }) };
   const rebuilt = commandSchema(original.type as OperationType, book).parse(typed);
   return { command, rebuilt: { ...rebuilt, idempotencyKey: command.idempotencyKey }, original };
 }
@@ -62,13 +62,12 @@ describe("originalValues", () => {
       },
     ],
     ["transfer", async (w) => w.commands.transfer()],
-    ["transfer with a fee", async (w) => w.commands.transfer({ fee: { amount: ars("2"), expenseAccountId: w.ids.food } })],
     ["conversion into a foreign currency", async (w) => w.commands.conversion()],
     [
-      "conversion out of a foreign currency with a fee",
+      "conversion out of a foreign currency",
       async (w) => {
         await fund(w);
-        return w.commands.conversion({ fromAccountId: w.ids.bank, toAccountId: w.ids.cash, from: usdc("4"), to: ars("5200"), fee: { amount: usdc("1"), expenseAccountId: w.ids.food } });
+        return w.commands.conversion({ fromAccountId: w.ids.bank, toAccountId: w.ids.cash, from: usdc("4"), to: ars("5200") });
       },
     ],
     ["conversion between two foreign currencies valued from the table", (w) => swap(w)],

@@ -8,7 +8,6 @@ const byKey = new Map<string, string>([
   [SYSTEM_KEYS.realizedFxLoss, "a-loss"],
   [SYSTEM_KEYS.rounding, "a-round"],
   [SYSTEM_KEYS.unreconciledDifference, "a-unrec"],
-  [SYSTEM_KEYS.fees, "a-fees"],
   [fxClearingKey("USDC"), "a-fx-usdc"],
 ]);
 
@@ -30,7 +29,6 @@ describe("system account keys", () => {
       realizedFxLoss: "a-loss",
       rounding: "a-round",
       unreconciledDifference: "a-unrec",
-      fees: "a-fees",
     });
     expect(system.fxClearing("USDC")).toBe("a-fx-usdc");
   });
@@ -50,13 +48,15 @@ describe("system account keys", () => {
       [SYSTEM_KEYS.realizedFxLoss]: "EXPENSE",
       [SYSTEM_KEYS.rounding]: "EXPENSE",
       [SYSTEM_KEYS.unreconciledDifference]: "EXPENSE",
-      [SYSTEM_KEYS.fees]: "EXPENSE",
-      [SYSTEM_KEYS.taxes]: "EXPENSE",
-      [SYSTEM_KEYS.interestIncome]: "INCOME",
       [SYSTEM_KEYS.expenses]: "EXPENSE",
       [SYSTEM_KEYS.income]: "INCOME",
     });
     expect(SYSTEM_ACCOUNT_SPECS.every((spec) => spec.currency === undefined)).toBe(true);
+  });
+
+  it("seeds no fee, tax or interest account", () => {
+    const names = SYSTEM_ACCOUNT_SPECS.map((s) => s.name);
+    for (const name of ["Comisiones", "Impuestos", "Intereses ganados"]) expect(names).not.toContain(name);
   });
 
   it("seeds an account for every key, once", () => {

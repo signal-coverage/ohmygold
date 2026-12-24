@@ -32,12 +32,12 @@ describe("mapAccountRefs", () => {
     ],
     [{ ...common, type: "EXPENSE", assetAccountId: "a", lines: [{ accountId: "b", amount: ars("2") }] }, { assetAccountId: "A", lines: [{ accountId: "B", amount: ars("2") }] }],
     [
-      { ...common, type: "TRANSFER", fromAccountId: "a", toAccountId: "b", amount: ars("2"), fee: { amount: ars("1"), expenseAccountId: "c" } },
-      { fromAccountId: "A", toAccountId: "B", fee: { amount: ars("1"), expenseAccountId: "C" } },
+      { ...common, type: "TRANSFER", fromAccountId: "a", toAccountId: "b", amount: ars("2") },
+      { fromAccountId: "A", toAccountId: "B" },
     ],
     [
-      { ...common, type: "CONVERSION", fromAccountId: "a", toAccountId: "b", from: ars("2"), to: { currency: "USD", amount: "1" }, fee: { amount: ars("1"), expenseAccountId: "c" } },
-      { fromAccountId: "A", toAccountId: "B", fee: { amount: ars("1"), expenseAccountId: "C" } },
+      { ...common, type: "CONVERSION", fromAccountId: "a", toAccountId: "b", from: ars("2"), to: { currency: "USD", amount: "1" } },
+      { fromAccountId: "A", toAccountId: "B" },
     ],
   ])("maps every account of a command and nothing else (%#)", (input, expected) => {
     const command = parsePostCommand(input);
@@ -45,7 +45,7 @@ describe("mapAccountRefs", () => {
   });
 
   it("adds no optional part the command does not have", () => {
-    const mapped = mapAccountRefs(parsePostCommand({ ...common, type: "TRANSFER", fromAccountId: "a", toAccountId: "b", amount: ars("2") }), upper);
-    expect("fee" in mapped).toBe(false);
+    const mapped = mapAccountRefs(parsePostCommand({ ...common, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "b", amount: ars("2") }] }), upper);
+    expect("deductionLines" in mapped).toBe(false);
   });
 });
