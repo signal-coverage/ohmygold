@@ -3,6 +3,7 @@ import { ForbiddenError, IdempotencyConflictError, NotAMemberError, StoreInvaria
 import type {
   Assertion,
   AuditRecord,
+  CategoryRecord,
   Clock,
   ImportRecord,
   LedgerRecord,
@@ -43,6 +44,8 @@ export interface LedgerData {
   audit: readonly AuditRecord[];
   assertions: readonly Assertion[];
   imports: readonly ImportRecord[];
+  categories: readonly CategoryRecord[];
+  labels: readonly { operationId: string; categoryId: string }[];
 }
 
 export interface MemoryState {
@@ -186,6 +189,8 @@ function createTx(
           audit: [],
           assertions: [],
           imports: [],
+          categories: [],
+          labels: [],
         };
       },
       async bumpSeq() {
@@ -474,6 +479,40 @@ function createTx(
       },
       async byFileHash(fileHash) {
         return [...(holder.data?.imports ?? []), ...memberImports()].filter((r) => r.fileHash === fileHash).sort(byImportDate);
+      },
+    },
+
+    categories: {
+      async all() {
+        return data().categories.map((c) => ({ ...c }));
+      },
+      async get(id) {
+        const found = data().categories.find((c) => c.id === id);
+        return found ? { ...found } : null;
+      },
+      async create({ id, type, name, icon, colour }) {
+        const { categories } = data();
+        invariant(!categories.some((c) => c.id === id), `category ${id} already exists`);
+        edit({ categories: [...categories, { id, type, name, icon, colour, status: "ACTIVE" }] });
+      },
+      async update(id, patch) {
+        const { categories } = data();
+        invariant(categories.some((c) => c.id === id), `category ${id} does not exist`);
+        const changes = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+        edit({ categories: categories.map((c) => (c.id === id ? { ...c, ...changes } : c)) });
+      },
+      async labels() {
+        return new Map(data().labels.map((l) => [l.operationId, l.categoryId] as const));
+      },
+      async labelOf(operationId) {
+        return data().labels.find((l) => l.operationId === operationId)?.categoryId ?? null;
+      },
+      async label(operationId, categoryId) {
+        const { labels, operations, categories } = data();
+        invariant(operations.some((o) => o.id === operationId), `operation ${operationId} does not exist`);
+        invariant(categories.some((c) => c.id === categoryId), `category ${categoryId} does not exist`);
+        const others = labels.filter((l) => l.operationId !== operationId);
+        edit({ labels: [...others, { operationId, categoryId }] });
       },
     },
   };

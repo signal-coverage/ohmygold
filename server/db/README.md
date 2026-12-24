@@ -53,6 +53,7 @@ Never run `prisma db update` on a hardened database: it reconciles to the contra
 | `import_lookup` | `import_record`: index on `fileHash`, policy `member_imports` (SELECT the records of any ledger the user is a member of, so an import into a new ledger can warn about a repeated file) | None |
 | `access_control` | `@@rls` + policies on 13 tables, `@@index([userId])` | Role `ohmygold_app` (first step). Grants (last step): SELECT/INSERT, plus column-limited UPDATE on mutable tables |
 | `drop_timezone` | Drops `Ledger.timezone` (destructive) | Replaces `ledger_stamp_operation()` (`effectiveDate = (effectiveAt AT TIME ZONE 'UTC')::date`) and `ledger_guard_ledger()` (no timezone to freeze) |
+| `categories` | `Category` and `MovementCategory` (the category of an operation), `@@rls` + policies | Grants for both: SELECT/INSERT, plus UPDATE on `category` (`name`, `icon`, `colour`, `status`) and `movement_category` (`categoryId`) |
 
 `migrations.db.test.ts` pins this matrix: the exact table list, the exact trigger list, RLS enabled everywhere, and that `ohmygold_app` holds only SELECT/INSERT (plus column UPDATE, never on append-only tables). **A new table or trigger fails that test until you add it there**, which is the point: a new table also needs a `GRANT` and a policy.
 

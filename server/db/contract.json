@@ -16,6 +16,10 @@
       "model": "BalanceAssertion",
       "namespace": "public"
     },
+    "category": {
+      "model": "Category",
+      "namespace": "public"
+    },
     "currency": {
       "model": "Currency",
       "namespace": "public"
@@ -46,6 +50,10 @@
     },
     "lot_consumption": {
       "model": "LotConsumption",
+      "namespace": "public"
+    },
+    "movement_category": {
+      "model": "MovementCategory",
       "namespace": "public"
     },
     "operation": {
@@ -96,6 +104,40 @@
               {
                 "name": "CLOSED",
                 "value": "CLOSED"
+              }
+            ]
+          },
+          "CategoryStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "ACTIVE",
+                "value": "ACTIVE"
+              },
+              {
+                "name": "DELETED",
+                "value": "DELETED"
+              }
+            ]
+          },
+          "CategoryType": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "EXPENSE",
+                "value": "EXPENSE"
+              },
+              {
+                "name": "INCOME",
+                "value": "INCOME"
+              },
+              {
+                "name": "TRANSFER",
+                "value": "TRANSFER"
+              },
+              {
+                "name": "CONVERSION",
+                "value": "CONVERSION"
               }
             ]
           },
@@ -751,6 +793,156 @@
               },
               "namespaceId": "public",
               "table": "balance_assertion"
+            }
+          },
+          "Category": {
+            "fields": {
+              "colour": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "createdBy": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "icon": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "ledgerId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "name": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "CategoryStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              },
+              "type": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "CategoryType",
+                  "namespaceId": "public",
+                  "plane": "domain"
+                }
+              }
+            },
+            "relations": {
+              "ledger": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "ledgerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Ledger",
+                  "namespace": "public"
+                }
+              },
+              "movements": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "ledgerId",
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ledgerId",
+                    "categoryId"
+                  ]
+                },
+                "to": {
+                  "model": "MovementCategory",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "colour": {
+                  "column": "colour"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "createdBy": {
+                  "column": "createdBy"
+                },
+                "icon": {
+                  "column": "icon"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "ledgerId": {
+                  "column": "ledgerId"
+                },
+                "name": {
+                  "column": "name"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "type": {
+                  "column": "type"
+                }
+              },
+              "namespaceId": "public",
+              "table": "category"
             }
           },
           "Currency": {
@@ -1665,6 +1857,21 @@
                   "namespace": "public"
                 }
               },
+              "categories": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ledgerId"
+                  ]
+                },
+                "to": {
+                  "model": "Category",
+                  "namespace": "public"
+                }
+              },
               "entries": {
                 "cardinality": "1:N",
                 "on": {
@@ -1753,6 +1960,21 @@
                 },
                 "to": {
                   "model": "LedgerMember",
+                  "namespace": "public"
+                }
+              },
+              "movementCategories": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ledgerId"
+                  ]
+                },
+                "to": {
+                  "model": "MovementCategory",
                   "namespace": "public"
                 }
               },
@@ -2397,6 +2619,123 @@
               "table": "lot_consumption"
             }
           },
+          "MovementCategory": {
+            "fields": {
+              "categoryId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "createdBy": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ledgerId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              },
+              "operationId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/uuid@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "category": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "ledgerId",
+                    "categoryId"
+                  ],
+                  "targetFields": [
+                    "ledgerId",
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Category",
+                  "namespace": "public"
+                }
+              },
+              "ledger": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "ledgerId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Ledger",
+                  "namespace": "public"
+                }
+              },
+              "operation": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "ledgerId",
+                    "operationId"
+                  ],
+                  "targetFields": [
+                    "ledgerId",
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Operation",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "categoryId": {
+                  "column": "categoryId"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "createdBy": {
+                  "column": "createdBy"
+                },
+                "ledgerId": {
+                  "column": "ledgerId"
+                },
+                "operationId": {
+                  "column": "operationId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "movement_category"
+            }
+          },
           "Operation": {
             "fields": {
               "createdAt": {
@@ -2539,6 +2878,23 @@
               }
             },
             "relations": {
+              "categories": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "ledgerId",
+                    "id"
+                  ],
+                  "targetFields": [
+                    "ledgerId",
+                    "operationId"
+                  ]
+                },
+                "to": {
+                  "model": "MovementCategory",
+                  "namespace": "public"
+                }
+              },
               "entries": {
                 "cardinality": "1:N",
                 "on": {
@@ -3061,6 +3417,20 @@
               "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
               "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
             },
+            "category_isolation": {
+              "kind": "policy",
+              "name": "category_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "category_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "category",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
             "currency_isolation": {
               "kind": "policy",
               "name": "currency_isolation_cc661880",
@@ -3199,6 +3569,20 @@
               "tableName": "ledger",
               "using": "EXISTS (SELECT 1 FROM public.ledger_member m WHERE m.\"ledgerId\" = ledger.id AND m.\"userId\" = current_setting('app.user_id', true))"
             },
+            "movement_category_isolation": {
+              "kind": "policy",
+              "name": "movement_category_isolation_e315beec",
+              "namespaceId": "public",
+              "operation": "all",
+              "permissive": true,
+              "prefix": "movement_category_isolation",
+              "roles": [
+                "ohmygold_app"
+              ],
+              "tableName": "movement_category",
+              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
+              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
+            },
             "operation_isolation": {
               "kind": "policy",
               "name": "operation_isolation_e315beec",
@@ -3257,6 +3641,11 @@
               "namespaceId": "public",
               "tableName": "balance_assertion"
             },
+            "category": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "category"
+            },
             "currency": {
               "kind": "rls",
               "namespaceId": "public",
@@ -3296,6 +3685,11 @@
               "kind": "rls",
               "namespaceId": "public",
               "tableName": "lot_consumption"
+            },
+            "movement_category": {
+              "kind": "rls",
+              "namespaceId": "public",
+              "tableName": "movement_category"
             },
             "operation": {
               "kind": "rls",
@@ -3805,6 +4199,135 @@
                 ]
               },
               "uniques": []
+            },
+            "category": {
+              "checks": [
+                {
+                  "expression": "\"status\" IN ('ACTIVE', 'DELETED')",
+                  "name": "category_status_check_18712dfb",
+                  "prefix": "category_status_check"
+                },
+                {
+                  "expression": "\"type\" IN ('EXPENSE', 'INCOME', 'TRANSFER', 'CONVERSION')",
+                  "name": "category_type_check_de266f05",
+                  "prefix": "category_type_check"
+                }
+              ],
+              "columns": {
+                "colour": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "createdBy": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "icon": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "ledgerId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "name": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "status": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "default": {
+                    "kind": "literal",
+                    "value": "ACTIVE"
+                  },
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "CategoryStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "type": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "CategoryType",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "category_ledgerId_idx_71c79e76"
+                  },
+                  "onDelete": "restrict",
+                  "source": {
+                    "columns": [
+                      "ledgerId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "category"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ledger"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "ledgerId"
+                  ],
+                  "name": "category_ledgerId_idx_71c79e76",
+                  "prefix": "category_ledgerId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "ledgerId",
+                    "id"
+                  ]
+                }
+              ]
             },
             "currency": {
               "checks": [
@@ -5222,6 +5745,142 @@
                 }
               ]
             },
+            "movement_category": {
+              "columns": {
+                "categoryId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "createdBy": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "ledgerId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                },
+                "operationId": {
+                  "codecId": "pg/uuid@1",
+                  "dataType": "pg/uuid",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "movement_category_ledgerId_categoryId_idx_abdbe9da"
+                  },
+                  "onDelete": "restrict",
+                  "source": {
+                    "columns": [
+                      "ledgerId",
+                      "categoryId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "movement_category"
+                  },
+                  "target": {
+                    "columns": [
+                      "ledgerId",
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "category"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "movement_category_ledgerId_idx_71c79e76"
+                  },
+                  "onDelete": "restrict",
+                  "source": {
+                    "columns": [
+                      "ledgerId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "movement_category"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ledger"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "movement_category_ledgerId_operationId_idx_78d5843a"
+                  },
+                  "onDelete": "restrict",
+                  "source": {
+                    "columns": [
+                      "ledgerId",
+                      "operationId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "movement_category"
+                  },
+                  "target": {
+                    "columns": [
+                      "ledgerId",
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "operation"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "ledgerId",
+                    "categoryId"
+                  ],
+                  "name": "movement_category_ledgerId_categoryId_idx_abdbe9da",
+                  "prefix": "movement_category_ledgerId_categoryId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "ledgerId"
+                  ],
+                  "name": "movement_category_ledgerId_idx_71c79e76",
+                  "prefix": "movement_category_ledgerId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "ledgerId",
+                    "operationId"
+                  ],
+                  "name": "movement_category_ledgerId_operationId_idx_78d5843a",
+                  "prefix": "movement_category_ledgerId_operationId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "operationId"
+                ]
+              },
+              "uniques": []
+            },
             "operation": {
               "checks": [
                 {
@@ -5800,6 +6459,22 @@
                 "CLOSED"
               ]
             },
+            "CategoryStatus": {
+              "kind": "valueSet",
+              "values": [
+                "ACTIVE",
+                "DELETED"
+              ]
+            },
+            "CategoryType": {
+              "kind": "valueSet",
+              "values": [
+                "EXPENSE",
+                "INCOME",
+                "TRANSFER",
+                "CONVERSION"
+              ]
+            },
             "CurrencyKind": {
               "kind": "valueSet",
               "values": [
@@ -5851,10 +6526,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "22fa6a9d4dec1c7936446c849c97d6cbb2ebdebb4f82b6c6852a3ddd08b9264b"
+    "storageHash": "09ebc9caf8645130b3a8a6d107fdf68652a4713671a2119ff693b86a1a32d31d"
   },
   "execution": {
-    "executionHash": "90ded9676b23fbd9652fd089c6db0adf8fd25251c26a443395f7bc4c6bce528d",
+    "executionHash": "a951f424d3e2af1ce08ed0e2060e3ef2f1388ed7d62cbd479178928c3f155270",
     "mutations": {
       "defaults": [
         {
@@ -5886,6 +6561,17 @@
           },
           "ref": {
             "entry": "balance_assertion",
+            "field": "id",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv7",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "category",
             "field": "id",
             "namespace": "public"
           }

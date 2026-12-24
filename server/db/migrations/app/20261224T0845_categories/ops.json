@@ -1,0 +1,759 @@
+[
+  {
+    "id": "table.category",
+    "label": "Create table \"category\"",
+    "summary": "Creates table \"category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"category\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"category\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"category\"",
+        "sql": "CREATE TABLE \"public\".\"category\" (\n  \"colour\" text NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"icon\" text NOT NULL,\n  \"id\" uuid NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"name\" text NOT NULL,\n  \"status\" text DEFAULT 'ACTIVE' NOT NULL,\n  \"type\" text NOT NULL,\n  PRIMARY KEY (\"id\"),\n  CONSTRAINT \"category_status_check_18712dfb\" CHECK (\"status\" IN ('ACTIVE', 'DELETED')),\n  CONSTRAINT \"category_type_check_de266f05\" CHECK (\"type\" IN ('EXPENSE', 'INCOME', 'TRANSFER', 'CONVERSION'))\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"category\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"category\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"category\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.movement_category",
+    "label": "Create table \"movement_category\"",
+    "summary": "Creates table \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"movement_category\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"movement_category\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"movement_category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"movement_category\"",
+        "sql": "CREATE TABLE \"public\".\"movement_category\" (\n  \"categoryId\" uuid NOT NULL,\n  \"createdAt\" timestamptz(3) DEFAULT (now()) NOT NULL,\n  \"createdBy\" text NOT NULL,\n  \"ledgerId\" uuid NOT NULL,\n  \"operationId\" uuid NOT NULL,\n  PRIMARY KEY (\"operationId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"movement_category\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"movement_category\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"movement_category\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.category.category_ledgerId_id_key",
+    "label": "Add unique constraint on \"category\" (ledgerId, id)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "category_ledgerId_id_key",
+        "table": "category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"category_ledgerId_id_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "category_ledgerId_id_key",
+          "public",
+          "\"public\".\"category\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"category_ledgerId_id_key\" on \"category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"category_ledgerId_id_key\"",
+        "sql": "ALTER TABLE \"public\".\"category\" ADD CONSTRAINT \"category_ledgerId_id_key\" UNIQUE (\"ledgerId\", \"id\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"category_ledgerId_id_key\" exists on (ledgerId, id)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "category_ledgerId_id_key",
+          "public",
+          "\"public\".\"category\"",
+          "u",
+          "[\"ledgerId\",\"id\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.category.category_ledgerId_idx_71c79e76",
+    "label": "Create index \"category_ledgerId_idx_71c79e76\" on \"category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "category_ledgerId_idx_71c79e76",
+        "table": "category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"category_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"category_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"category_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"category_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"category_ledgerId_idx_71c79e76\" ON \"public\".\"category\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"category_ledgerId_idx_71c79e76\" exists on \"category\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"category_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"category\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.movement_category.movement_category_ledgerId_categoryId_idx_abdbe9da",
+    "label": "Create index \"movement_category_ledgerId_categoryId_idx_abdbe9da\" on \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "movement_category_ledgerId_categoryId_idx_abdbe9da",
+        "table": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"movement_category_ledgerId_categoryId_idx_abdbe9da\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"movement_category_ledgerId_categoryId_idx_abdbe9da\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"movement_category_ledgerId_categoryId_idx_abdbe9da\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"movement_category_ledgerId_categoryId_idx_abdbe9da\"",
+        "sql": "CREATE INDEX \"movement_category_ledgerId_categoryId_idx_abdbe9da\" ON \"public\".\"movement_category\" (\"ledgerId\", \"categoryId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"movement_category_ledgerId_categoryId_idx_abdbe9da\" exists on \"movement_category\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"movement_category_ledgerId_categoryId_idx_abdbe9da\"",
+          "i",
+          "I",
+          "\"public\".\"movement_category\"",
+          "btree",
+          "[\"ledgerId\",\"categoryId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.movement_category.movement_category_ledgerId_idx_71c79e76",
+    "label": "Create index \"movement_category_ledgerId_idx_71c79e76\" on \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "movement_category_ledgerId_idx_71c79e76",
+        "table": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"movement_category_ledgerId_idx_71c79e76\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"movement_category_ledgerId_idx_71c79e76\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"movement_category_ledgerId_idx_71c79e76\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"movement_category_ledgerId_idx_71c79e76\"",
+        "sql": "CREATE INDEX \"movement_category_ledgerId_idx_71c79e76\" ON \"public\".\"movement_category\" (\"ledgerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"movement_category_ledgerId_idx_71c79e76\" exists on \"movement_category\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"movement_category_ledgerId_idx_71c79e76\"",
+          "i",
+          "I",
+          "\"public\".\"movement_category\"",
+          "btree",
+          "[\"ledgerId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.movement_category.movement_category_ledgerId_operationId_idx_78d5843a",
+    "label": "Create index \"movement_category_ledgerId_operationId_idx_78d5843a\" on \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "movement_category_ledgerId_operationId_idx_78d5843a",
+        "table": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"movement_category_ledgerId_operationId_idx_78d5843a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"movement_category_ledgerId_operationId_idx_78d5843a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"movement_category_ledgerId_operationId_idx_78d5843a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"movement_category_ledgerId_operationId_idx_78d5843a\"",
+        "sql": "CREATE INDEX \"movement_category_ledgerId_operationId_idx_78d5843a\" ON \"public\".\"movement_category\" (\"ledgerId\", \"operationId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"movement_category_ledgerId_operationId_idx_78d5843a\" exists on \"movement_category\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"movement_category_ledgerId_operationId_idx_78d5843a\"",
+          "i",
+          "I",
+          "\"public\".\"movement_category\"",
+          "btree",
+          "[\"ledgerId\",\"operationId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.category.category_ledgerId_fkey",
+    "label": "Add foreign key \"category_ledgerId_fkey\" on \"category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "category_ledgerId_fkey",
+        "table": "category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"category_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "category_ledgerId_fkey",
+          "public",
+          "\"public\".\"category\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"category_ledgerId_fkey\" on \"category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"category_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"category\"\nADD CONSTRAINT \"category_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"category_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "category_ledgerId_fkey",
+          "public",
+          "\"public\".\"category\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.movement_category.movement_category_ledgerId_categoryId_fkey",
+    "label": "Add foreign key \"movement_category_ledgerId_categoryId_fkey\" on \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "movement_category_ledgerId_categoryId_fkey",
+        "table": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"movement_category_ledgerId_categoryId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "movement_category_ledgerId_categoryId_fkey",
+          "public",
+          "\"public\".\"movement_category\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"movement_category_ledgerId_categoryId_fkey\" on \"movement_category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"movement_category_ledgerId_categoryId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"movement_category\"\nADD CONSTRAINT \"movement_category_ledgerId_categoryId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"categoryId\")\nREFERENCES \"public\".\"category\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"movement_category_ledgerId_categoryId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "movement_category_ledgerId_categoryId_fkey",
+          "public",
+          "\"public\".\"movement_category\"",
+          "f",
+          "[\"ledgerId\",\"categoryId\"]",
+          "\"public\".\"category\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.movement_category.movement_category_ledgerId_fkey",
+    "label": "Add foreign key \"movement_category_ledgerId_fkey\" on \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "movement_category_ledgerId_fkey",
+        "table": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"movement_category_ledgerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "movement_category_ledgerId_fkey",
+          "public",
+          "\"public\".\"movement_category\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"movement_category_ledgerId_fkey\" on \"movement_category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"movement_category_ledgerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"movement_category\"\nADD CONSTRAINT \"movement_category_ledgerId_fkey\"\nFOREIGN KEY (\"ledgerId\")\nREFERENCES \"public\".\"ledger\" (\"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"movement_category_ledgerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "movement_category_ledgerId_fkey",
+          "public",
+          "\"public\".\"movement_category\"",
+          "f",
+          "[\"ledgerId\"]",
+          "\"public\".\"ledger\"",
+          "[\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.movement_category.movement_category_ledgerId_operationId_fkey",
+    "label": "Add foreign key \"movement_category_ledgerId_operationId_fkey\" on \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "movement_category_ledgerId_operationId_fkey",
+        "table": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"movement_category_ledgerId_operationId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "movement_category_ledgerId_operationId_fkey",
+          "public",
+          "\"public\".\"movement_category\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"movement_category_ledgerId_operationId_fkey\" on \"movement_category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"movement_category_ledgerId_operationId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"movement_category\"\nADD CONSTRAINT \"movement_category_ledgerId_operationId_fkey\"\nFOREIGN KEY (\"ledgerId\", \"operationId\")\nREFERENCES \"public\".\"operation\" (\"ledgerId\", \"id\")\nON DELETE RESTRICT"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"movement_category_ledgerId_operationId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "movement_category_ledgerId_operationId_fkey",
+          "public",
+          "\"public\".\"movement_category\"",
+          "f",
+          "[\"ledgerId\",\"operationId\"]",
+          "\"public\".\"operation\"",
+          "[\"ledgerId\",\"id\"]",
+          "r",
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.category",
+    "label": "Enable row-level security on \"category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"category\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "category"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"category\"",
+        "sql": "ALTER TABLE \"public\".\"category\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"category\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "category"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.movement_category",
+    "label": "Enable row-level security on \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"movement_category\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "movement_category"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"movement_category\"",
+        "sql": "ALTER TABLE \"public\".\"movement_category\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"movement_category\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "movement_category"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.category.category_isolation_e315beec",
+    "label": "Create RLS policy \"category_isolation_e315beec\" on \"category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "category_isolation_e315beec",
+        "table": "category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"category_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "category",
+          "category_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"category_isolation_e315beec\" on \"category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"category_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"category_isolation_e315beec\" ON \"public\".\"category\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"category_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "category",
+          "category_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.movement_category.movement_category_isolation_e315beec",
+    "label": "Create RLS policy \"movement_category_isolation_e315beec\" on \"movement_category\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "movement_category_isolation_e315beec",
+        "table": "movement_category"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"movement_category_isolation_e315beec\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "movement_category",
+          "movement_category_isolation_e315beec"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "RLS policy \"movement_category_isolation_e315beec\" on \"movement_category\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"movement_category_isolation_e315beec\"",
+        "sql": "CREATE POLICY \"movement_category_isolation_e315beec\" ON \"public\".\"movement_category\" AS PERMISSIVE FOR ALL TO ohmygold_app USING (\"ledgerId\"::text = current_setting('app.ledger_id', true)) WITH CHECK (\"ledgerId\"::text = current_setting('app.ledger_id', true))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"movement_category_isolation_e315beec\" exists with the planned command, roles and permissiveness",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3 AND \"cmd\" = $4 AND \"permissive\" = $5 AND (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT policy_role::text COLLATE \"C\" AS role_name FROM unnest(\"roles\") AS policy_role) AS actual_roles) = (SELECT coalesce(jsonb_agg(role_name ORDER BY role_name), '[]'::jsonb) FROM (SELECT DISTINCT (CASE expected_role WHEN 'current_user' THEN current_user::text WHEN 'current_role' THEN current_role::text WHEN 'session_user' THEN session_user::text ELSE expected_role END) COLLATE \"C\" AS role_name FROM jsonb_array_elements_text(($6)::jsonb) AS expected_role) AS expected_roles))) AS \"result\"",
+        "params": [
+          "public",
+          "movement_category",
+          "movement_category_isolation_e315beec",
+          "ALL",
+          "PERMISSIVE",
+          "[\"ohmygold_app\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "grant.ohmygold_app.categories",
+    "label": "Grant the application role its privileges on categories",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "category"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "SELECT and INSERT",
+        "sql": "GRANT SELECT, INSERT ON category, movement_category TO ohmygold_app"
+      },
+      {
+        "description": "UPDATE on category limited to its mutable columns",
+        "sql": "GRANT UPDATE (name, icon, colour, status) ON category TO ohmygold_app"
+      },
+      {
+        "description": "UPDATE on movement_category limited to the category",
+        "sql": "GRANT UPDATE (\"categoryId\") ON movement_category TO ohmygold_app"
+      }
+    ],
+    "postcheck": []
+  }
+]

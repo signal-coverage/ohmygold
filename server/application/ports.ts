@@ -1,3 +1,4 @@
+import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
 import type { Account, AccountKind, Currency, Decimal, ExchangeRate, Lot, LotTake, PostedEntry } from "@/server/domain";
 
 // The write side's boundary with persistence. Use cases depend on these types only; `server/infrastructure`
@@ -237,6 +238,16 @@ export interface Assertion {
   evidenceRef?: string;
 }
 
+/** A label on movements. A deleted one is kept, so the history can still name it. */
+export interface CategoryRecord {
+  id: string;
+  type: CategoryType;
+  name: string;
+  icon: CategoryIconKey;
+  colour: CategoryColourKey;
+  status: "ACTIVE" | "DELETED";
+}
+
 export interface LedgerTx {
   ledgers: {
     /** The scope's ledger, or null when it does not exist. */
@@ -329,5 +340,17 @@ export interface LedgerTx {
     list(): Promise<ImportRecord[]>;
     /** Imports of the file into any ledger the actor is a member of (not just the scope's), oldest first. */
     byFileHash(fileHash: string): Promise<ImportRecord[]>;
+  };
+  categories: {
+    /** Every category, deleted ones included, oldest first. */
+    all(): Promise<CategoryRecord[]>;
+    get(id: string): Promise<CategoryRecord | null>;
+    create(category: Omit<CategoryRecord, "status">): Promise<void>;
+    update(id: string, patch: Partial<Pick<CategoryRecord, "name" | "icon" | "colour" | "status">>): Promise<void>;
+    /** operationId -> categoryId. */
+    labels(): Promise<ReadonlyMap<string, string>>;
+    labelOf(operationId: string): Promise<string | null>;
+    /** Sets or replaces the category of an operation. */
+    label(operationId: string, categoryId: string): Promise<void>;
   };
 }
