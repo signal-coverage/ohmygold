@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { parsePostCommand } from "@/server/application/commands";
+import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
 import { NotAMemberError } from "@/server/application/errors";
 import type { RunOptions, UnitOfWork } from "@/server/application/ports";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { archiveLedger } from "@/server/application/use-cases/archive-ledger";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
+import { createCategory } from "@/server/application/use-cases/create-category";
+import { deleteCategory } from "@/server/application/use-cases/delete-category";
 import { exportLedger } from "@/server/application/use-cases/export-ledger";
+import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 import { mapAccountRefs } from "@/server/application/workbook/keys";
 import type { OperationRow } from "@/server/application/workbook/model";
@@ -37,7 +41,7 @@ describe("exportLedger", () => {
     const head = await run("read", (tx) => tx.audit.head());
     const { data, filename } = await doExport();
     expect(data.meta).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       exportCode: expect.stringMatching(/^[0-9a-f-]{36}$/),
       functionalCurrency: "ARS",
       ruleVersion: RULE_VERSION,
@@ -58,7 +62,7 @@ describe("exportLedger", () => {
     expect((await doExport()).filename).toBe("ohmygold-ledger-2026-03-11.xlsx");
   });
 
-  it("splits accounts and categories, parents before children, with la clave de sistemas and status", async () => {
+  it("lists every account, income and expense ones included, parents before children, with system keys and status", async () => {
     const { doExport, run, ids } = await setup();
     const child = randomUUID();
     await run("write", async (tx) => {
@@ -66,18 +70,44 @@ describe("exportLedger", () => {
       await tx.accounts.update(ids.savings, { status: "CLOSED" });
     });
     const { data } = await doExport();
-    expect(new Set(data.accounts.map((a) => a.kind))).toEqual(new Set(["ASSET", "EQUITY"]));
-    expect(new Set(data.categories.map((a) => a.kind))).toEqual(new Set(["INCOME", "EXPENSE"]));
+    expect(new Set(data.accounts.map((a) => a.kind))).toEqual(new Set(["ASSET", "EQUITY", "INCOME", "EXPENSE"]));
     expect(data.accounts.map((a) => a.key)).toEqual(data.accounts.map((_, i) => `CTA-${i + 1}`));
-    expect(data.categories.map((a) => a.key)).toEqual(data.categories.map((_, i) => `CAT-${i + 1}`));
+    expect(data.categories).toEqual([]);
     expect(data.accounts.find((a) => a.name === "Saldos iniciales")).toMatchObject({ systemKey: "OPENING_BALANCES" });
     expect(data.accounts.find((a) => a.name === "Savings ARS")).toMatchObject({ status: "CLOSED", currency: "ARS", openedAt: "2026-01-01" });
 
-    const food = data.categories.findIndex((a) => a.name === "Food");
-    const bakery = data.categories.findIndex((a) => a.name === "Bakery");
-    expect(data.categories[bakery]).toMatchObject({ parent: data.categories[food]!.key });
+    const food = data.accounts.findIndex((a) => a.name === "Food");
+    const bakery = data.accounts.findIndex((a) => a.name === "Bakery");
+    expect(data.accounts[bakery]).toMatchObject({ parent: data.accounts[food]!.key });
     expect(food).toBeLessThan(bakery);
-    expect("systemKey" in data.categories[food]!).toBe(false);
+    expect("systemKey" in data.accounts[food]!).toBe(false);
+  });
+
+  it("lists categories with their type and names each movement's", async () => {
+    const { doExport, world, ledgerId, commands } = await setup();
+    const category = async (type: CategoryType, name: string, icon: CategoryIconKey, colour: CategoryColourKey) =>
+      (await createCategory(world.deps, { ledgerId, actor: OWNER, type, name, icon, colour })).id;
+    const pay = await category("INCOME", "Sueldo", "salary", "emerald");
+    const trips = await category("EXPENSE", "Viajes", "transport", "sky");
+    const food = await category("EXPENSE", "Comida", "food", "orange");
+    const record = (command: unknown, categoryId: string) => postOperation(world.deps, { ledgerId, actor: OWNER, command, categoryId });
+    const at = { effectiveAt: "2026-03-11T12:00:00.000Z" };
+    await record(commands.expenseArs("10", at), food);
+    await record(commands.income(at), pay);
+    const annulled = await record(commands.expenseArs("20", at), trips);
+    await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: annulled.operationId, idempotencyKey: "undo-trip", reason: "cancelled" });
+    await deleteCategory(world.deps, { ledgerId, actor: OWNER, categoryId: trips });
+
+    const { data } = await doExport();
+    const at2 = (row: number) => ({ sheet: "Categories", row });
+    expect(data.categories).toEqual([
+      { at: at2(2), key: "CAT-1", type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", status: "ACTIVE" },
+      { at: at2(3), key: "CAT-2", type: "EXPENSE", name: "Viajes", icon: "transport", colour: "sky", status: "DELETED" },
+      { at: at2(4), key: "CAT-3", type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald", status: "ACTIVE" },
+    ]);
+    // The annulled movement keeps naming its category; the reversal row carries none.
+    expect(data.operations.map((o) => o.category)).toEqual([...Array<undefined>(8).fill(undefined), "CAT-1", "CAT-3", "CAT-2", undefined]);
+    expect(data.operations.at(-1)).toMatchObject({ type: "REVERSAL", reverses: "OP-11" });
   });
 
   it("exports rates with the links between them", async () => {
@@ -125,7 +155,7 @@ describe("exportLedger", () => {
     expect(exportCode).toBeTruthy();
     expect(JSON.stringify({ ...data, meta })).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
 
-    const accountKeys = new Set([...data.accounts, ...data.categories].map((a) => a.key));
+    const accountKeys = new Set(data.accounts.map((a) => a.key));
     for (const row of data.operations.filter((o) => o.type !== "REVERSAL")) {
       mapAccountRefs(commandOf(row), (key) => {
         expect(accountKeys).toContain(key);
@@ -180,7 +210,7 @@ describe("exportLedger", () => {
       const names = new Map((await tx.accounts.info()).map((a) => [a.id, a.name]));
       return new Map([...computeBalances(await tx.entries.all())].map(([id, b]) => [names.get(id)!, b]));
     });
-    const nameOf = new Map([...data.accounts, ...data.categories].map((a) => [a.key, a.name]));
+    const nameOf = new Map(data.accounts.map((a) => [a.key, a.name]));
     const totals = new Map<string, { native: string; functional: string }>();
     for (const row of data.journal) {
       const name = nameOf.get(row.accountKey)!;
@@ -189,7 +219,7 @@ describe("exportLedger", () => {
     }
     expect(Object.fromEntries(totals)).toEqual(Object.fromEntries([...balances].map(([name, b]) => [name, { native: b.native.toFixed(), functional: b.functional.toFixed() }])));
 
-    const food = data.categories.find((a) => a.name === "Food")!.key;
+    const food = data.accounts.find((a) => a.name === "Food")!.key;
     expect(data.journal.filter((r) => r.accountKey === food).map(({ currency, native, functional }) => ({ currency, native, functional }))).toEqual([
       { currency: "ARS", native: "300", functional: "300" },
       { currency: "USDC", native: "0", functional: "0" },

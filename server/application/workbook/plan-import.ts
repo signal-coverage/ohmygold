@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CATEGORY_NAME_MAX, categoryNameKey, isCategoryType, normalizeCategoryName } from "@/server/application/categories/consts";
 import { commandPayload, parsePostCommand, type PostCommand } from "@/server/application/commands";
 import { currencyCodesOf } from "@/server/application/context";
 import { ValidationError } from "@/server/application/errors";
@@ -7,7 +8,7 @@ import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import { collectIssues, type Issues } from "@/server/application/workbook/issues";
 import { mapAccountRefs } from "@/server/application/workbook/keys";
 import { ambiguityOf } from "@/server/application/workbook/parse-rows";
-import type { AccountRow, OperationRow, RateRow, RowPlace, WorkbookData } from "@/server/application/workbook/model";
+import type { AccountRow, CategoryRow, OperationRow, RateRow, RowPlace, WorkbookData } from "@/server/application/workbook/model";
 import { META_LABELS, columnLabel, sheetLabel, systemLabel, valueLabel } from "@/server/application/workbook/schema";
 import { RULE_VERSION, d, type Currency, type Decimal } from "@/server/domain";
 
@@ -20,8 +21,9 @@ export type PlannedOperation = { row: OperationRow } & (
 export interface ImportPlan {
   /** The file's version of the accounts every ledger owns, by system key. */
   system: ReadonlyMap<string, AccountRow>;
-  /** Every other account and category, parents first. */
+  /** Every other account, parents first. */
   accounts: readonly AccountRow[];
+  categories: readonly CategoryRow[];
   /** A rate comes after the one it corrects. */
   rates: readonly RateRow[];
   operations: readonly PlannedOperation[];
@@ -45,18 +47,19 @@ function planAll(data: WorkbookData, catalog: readonly Currency[], issues: Issue
   const currencies = checkCurrencies(data, catalog, issues);
   checkMeta(data, currencies, issues);
   const { system, accounts, known } = planAccounts(data, currencies, issues);
+  const categories = planCategories(data.categories, issues);
   const rates = planRates(data.rates, currencies, issues);
-  const operations = planOperations(data.operations, known, currencies, issues);
+  const operations = planOperations(data.operations, { accounts: known, categories, currencies }, issues);
   for (const { at, accountKey, currency } of data.journal) {
     if (!known.has(accountKey)) issues.add({ ...at, column: "AccountKey", message: unknownAccount(accountKey) });
     if (!currencies.has(currency)) issues.add({ ...at, column: "Currency", message: unknownCurrency(currency) });
   }
-  return { system, accounts, rates, operations };
+  return { system, accounts, categories: data.categories, rates, operations };
 }
 
 const MAX_TEXT_IN_MESSAGE = 64;
 const quoted = (text: string): string => `"${text.length <= MAX_TEXT_IN_MESSAGE ? text : `${text.slice(0, MAX_TEXT_IN_MESSAGE)}…`}"`;
-const unknownAccount = (key: string): string => `ninguna fila de ${sheetLabel("Accounts")} ni de ${sheetLabel("Categories")} tiene la clave ${quoted(key)}`;
+const unknownAccount = (key: string): string => `ninguna fila de ${sheetLabel("Accounts")} tiene la clave ${quoted(key)}`;
 const unknownCurrency = (code: string): string => `la moneda ${quoted(code)} no está en la hoja ${sheetLabel("Currencies")}`;
 
 /** Text columns take neither NUL nor half a surrogate pair. */
@@ -139,7 +142,7 @@ function systemSpecs(currencies: ReadonlySet<string>): ReadonlyMap<string, Syste
 }
 
 function planAccounts(data: WorkbookData, currencies: ReadonlySet<string>, issues: Issues): { system: Map<string, AccountRow>; accounts: AccountRow[]; known: ReadonlySet<string> } {
-  const rows = [...data.accounts, ...data.categories];
+  const rows = data.accounts;
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const specs = systemSpecs(currencies);
   const system = new Map<string, AccountRow>();
@@ -180,6 +183,25 @@ function planAccounts(data: WorkbookData, currencies: ReadonlySet<string>, issue
   return { system, accounts: linkedFirst(own, (r) => r.parent, "Parent", issues), known: new Set(byKey.keys()) };
 }
 
+/** `key -> row`. A name is unique among the categories in use of one type, as it is for a user. */
+function planCategories(rows: readonly CategoryRow[], issues: Issues): ReadonlyMap<string, CategoryRow> {
+  const uniqueKey = uniqueness(issues, "la clave");
+  const names = new Map<string, CategoryRow>();
+  for (const row of rows) {
+    const { at, key, type, status } = row;
+    uniqueKey(at, "Key", key);
+    if (!isStorable(key)) issues.add({ ...at, column: "Key", message: NOT_STORABLE });
+    const name = normalizeCategoryName(row.name);
+    checkText(issues, at, "Name", name, CATEGORY_NAME_MAX);
+    if (status !== "ACTIVE") continue;
+    const id = JSON.stringify([type, categoryNameKey(name)]);
+    const first = names.get(id);
+    if (first === undefined) names.set(id, row);
+    else issues.add({ ...at, column: "Name", message: `ya hay una categoría activa de tipo ${valueLabel(type)} con este nombre en ${sheetLabel(first.at.sheet)} fila ${first.at.row}` });
+  }
+  return new Map(rows.map((r) => [r.key, r]));
+}
+
 function planRates(rows: readonly RateRow[], currencies: ReadonlySet<string>, issues: Issues): RateRow[] {
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const uniqueKey = uniqueness(issues, "la clave");
@@ -212,7 +234,14 @@ const reversalSchema = z.strictObject({
   effectiveAt: z.iso.datetime(),
 });
 
-function planOperations(rows: readonly OperationRow[], accounts: ReadonlySet<string>, currencies: ReadonlySet<string>, issues: Issues): PlannedOperation[] {
+/** What an operation may name. */
+interface Known {
+  accounts: ReadonlySet<string>;
+  categories: ReadonlyMap<string, CategoryRow>;
+  currencies: ReadonlySet<string>;
+}
+
+function planOperations(rows: readonly OperationRow[], known: Known, issues: Issues): PlannedOperation[] {
   const all = new Map(rows.map((r) => [r.key, r]));
   const uniqueKey = uniqueness(issues, "la clave");
   const uniqueRef = uniqueness(issues, "la referencia");
@@ -242,7 +271,7 @@ function planOperations(rows: readonly OperationRow[], accounts: ReadonlySet<str
     let planned: PlannedOperation | undefined;
     if (row.type === "REVERSAL") {
       planned = planReversalRow(row, report);
-      for (const [column, value] of [["ExternalRef", row.externalRef], ["EvidenceRef", row.evidenceRef], ["Supersedes", row.supersedes], ["LotOrder", row.lotOrder]] as const) {
+      for (const [column, value] of [["ExternalRef", row.externalRef], ["EvidenceRef", row.evidenceRef], ["Supersedes", row.supersedes], ["Category", row.category], ["LotOrder", row.lotOrder]] as const) {
         if (value !== undefined) report(column, `debe quedar vacío en una ${valueLabel("REVERSAL")}`);
       }
       const target = row.reverses === undefined ? undefined : linked("Reverses", row.reverses);
@@ -252,7 +281,8 @@ function planOperations(rows: readonly OperationRow[], accounts: ReadonlySet<str
       else if (target && earlier) report("Reverses", `${quoted(target.key)} ya se anuló en la fila ${earlier.at.row}`);
       else if (target) reversed.set(target.key, row);
     } else {
-      planned = planCommandRow(row, accounts, currencies, report);
+      planned = planCommandRow(row, known, report);
+      checkCategory(row, known.categories, report);
       if (row.reverses !== undefined) report("Reverses", `solo una ${valueLabel("REVERSAL")} anula otra operación`);
       if (row.externalRef !== undefined) uniqueRef(at, "ExternalRef", row.externalRef.trim());
       const target = row.supersedes === undefined ? undefined : linked("Supersedes", row.supersedes);
@@ -291,7 +321,16 @@ function planReversalRow(row: OperationRow, report: Report): PlannedOperation | 
   return { kind: "REVERSAL", row, reverses: reversesOperationId, reason, effectiveAt: new Date(effectiveAt) };
 }
 
-function planCommandRow(row: OperationRow, accounts: ReadonlySet<string>, currencies: ReadonlySet<string>, report: Report): PlannedOperation | undefined {
+/** The rules of `requireCategory`, told at the cell; a deleted category is judged by the live movements under it, after posting. */
+function checkCategory({ type, category }: OperationRow, categories: ReadonlyMap<string, CategoryRow>, report: Report): void {
+  if (category === undefined) return;
+  const found = categories.get(category);
+  if (!found) report("Category", `ninguna fila de ${sheetLabel("Categories")} tiene la clave ${quoted(category)}`);
+  else if (!isCategoryType(type)) report("Category", `una operación de tipo ${valueLabel(type)} no lleva categoría; deje la celda vacía`);
+  else if (found.type !== type) report("Category", `${quoted(category)} es una categoría de tipo ${valueLabel(found.type)}; este movimiento es de tipo ${valueLabel(type)}`);
+}
+
+function planCommandRow(row: OperationRow, { accounts, currencies }: Known, report: Report): PlannedOperation | undefined {
   if ("idempotencyKey" in row.payload) {
     report("Payload", "idempotencyKey: no forma parte del formato");
     return undefined;

@@ -1,7 +1,8 @@
+import { CATEGORY_COLOURS, CATEGORY_COLOUR_LABELS, CATEGORY_ICONS, CATEGORY_ICON_LABELS, CATEGORY_TYPES } from "@/server/application/categories/consts";
 import { SYSTEM_KEYS, fxClearingKey } from "@/server/application/system-keys";
 
 /** Version of the workbook layout (sheets and columns), independent of the posting rules' version. */
-export const WORKBOOK_SCHEMA_VERSION = 2;
+export const WORKBOOK_SCHEMA_VERSION = 3;
 
 /** File names end in this; no other spreadsheet format is read or written. */
 export const WORKBOOK_EXTENSION = ".xlsx";
@@ -24,14 +25,15 @@ export interface SheetSpec {
 const ACCOUNT_COLUMNS = ["Key", "Parent", "Name", "Kind", "Subtype", "Currency", "OpenedAt", "Status", "System"] as const;
 
 /**
- * The single source of the layout, shared by the writer and the reader. `Accounts` holds ASSET, LIABILITY and EQUITY
- * accounts, `Categories` INCOME and EXPENSE ones (a category is an account); `System` is the system key, blank otherwise.
+ * The single source of the layout, shared by the writer and the reader. `Accounts` holds every account, income and
+ * expense ones included; `System` is the system key, blank otherwise. `Categories` holds the labels of the movements,
+ * which `Operations` names in its `Category` column.
  */
 export const SHEETS: Readonly<Record<SheetName, SheetSpec>> = {
   Meta: { columns: ["Field", "Value"] },
   Currencies: { columns: ["Code", "Kind", "Scale"] },
   Accounts: { columns: ACCOUNT_COLUMNS },
-  Categories: { columns: ACCOUNT_COLUMNS },
+  Categories: { columns: ["Key", "Type", "Name", "Icon", "Colour", "Status"] },
   Rates: { columns: ["Key", "Base", "Quote", "Rate", "EffectiveAt", "Source", "SourceType", "Supersedes"] },
   Operations: {
     columns: [
@@ -45,6 +47,7 @@ export const SHEETS: Readonly<Record<SheetName, SheetSpec>> = {
       "Supersedes",
       "RuleVersion",
       "Payload",
+      "Category",
       "OriginalRecordedAt",
       "OriginalCreatedBy",
       "LotOrder",
@@ -77,8 +80,8 @@ export function unescapeCell(text: string): string {
 /** Columns that only take one of a few values: the writer offers them as dropdowns and the reader checks them. */
 export const CHOICES = {
   Currencies: { Kind: ["FIAT", "CRYPTO"] },
-  Accounts: { Kind: ["ASSET", "LIABILITY", "EQUITY"], Status: ["OPEN", "CLOSED"] },
-  Categories: { Kind: ["INCOME", "EXPENSE"], Status: ["OPEN", "CLOSED"] },
+  Accounts: { Kind: ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"], Status: ["OPEN", "CLOSED"] },
+  Categories: { Type: CATEGORY_TYPES, Icon: CATEGORY_ICONS, Colour: CATEGORY_COLOURS, Status: ["ACTIVE", "DELETED"] },
   Rates: { SourceType: ["MANUAL", "IMPORTED", "API"] },
   Operations: { Type: ["OPENING_BALANCE", "INCOME", "EXPENSE", "TRANSFER", "CONVERSION", "ADJUSTMENT", "REVERSAL"] },
 } as const;
@@ -127,6 +130,9 @@ const COLUMN_LABELS: Readonly<Record<string, string>> = {
   Reverses: "Anula",
   RuleVersion: "Versión de reglas",
   Payload: "Datos",
+  Category: "Categoría",
+  Icon: "Icono",
+  Colour: "Color",
   OriginalRecordedAt: "Registro original",
   OriginalCreatedBy: "Autor original",
   LotOrder: "Orden de lotes",
@@ -168,6 +174,10 @@ const VALUE_LABELS: Readonly<Record<string, string>> = {
   CONVERSION: "Conversión",
   ADJUSTMENT: "Ajuste",
   REVERSAL: "Anulación",
+  ACTIVE: "Activa",
+  DELETED: "Eliminada",
+  ...CATEGORY_ICON_LABELS,
+  ...CATEGORY_COLOUR_LABELS,
 };
 
 /** The subtypes the application itself offers or seeds; any other one is the user's own text and is not translated. */
@@ -214,7 +224,6 @@ export const systemKeyOf = (text: string): string => (text.startsWith(CLEARING_L
 /** Columns that hold a code from the `Currencies` sheet. */
 export const CURRENCY_COLUMNS: Readonly<Partial<Record<SheetName, readonly string[]>>> = {
   Accounts: ["Currency"],
-  Categories: ["Currency"],
   Rates: ["Base", "Quote"],
   Journal: ["Currency"],
 };

@@ -1,3 +1,4 @@
+import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
 import type { AccountKind, ExchangeRate } from "@/server/domain";
 import type { OperationType } from "@/server/application/commands";
 import type { SheetName } from "@/server/application/workbook/schema";
@@ -45,6 +46,18 @@ export interface AccountRow {
   systemKey?: string;
 }
 
+/** A label movements are filed under. It is not an account: nothing posts to it. */
+export interface CategoryRow {
+  at: RowPlace;
+  key: string;
+  type: CategoryType;
+  name: string;
+  icon: CategoryIconKey;
+  colour: CategoryColourKey;
+  /** A deleted one is kept while a movement that is no longer in effect names it. */
+  status: "ACTIVE" | "DELETED";
+}
+
 export interface RateRow {
   at: RowPlace;
   key: string;
@@ -74,6 +87,8 @@ export interface OperationRow {
   ruleVersion: number;
   /** The validated command without its idempotency key, with local keys for ids and every rate it used made explicit. */
   payload: Record<string, unknown>;
+  /** Key of the movement's current category. A REVERSAL row carries none: it takes its original's. */
+  category?: string;
   originalRecordedAt?: string;
   originalCreatedBy?: string;
   /**
@@ -99,10 +114,9 @@ export interface JournalRow {
 export interface WorkbookData {
   meta: WorkbookMeta;
   currencies: CurrencyRow[];
-  /** ASSET, LIABILITY and EQUITY. */
+  /** Every account, income and expense ones included. */
   accounts: AccountRow[];
-  /** INCOME and EXPENSE. */
-  categories: AccountRow[];
+  categories: CategoryRow[];
   rates: RateRow[];
   /** In the order they must be replayed. */
   operations: OperationRow[];

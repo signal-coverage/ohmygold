@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { normalizeCategoryName } from "@/server/application/categories/consts";
 import { currencyCodesOf } from "@/server/application/context";
 import { OutOfOrderLotActivityError, StoreInvariantError, ValidationError } from "@/server/application/errors";
 import type { Actor, Ids, LedgerRecord, LedgerTx } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
+import { liveMovementsByCategory } from "@/server/application/use-cases/categories-shared";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { postInTx } from "@/server/application/use-cases/post-in-tx";
 import { replayStore } from "@/server/application/use-cases/replay-store";
@@ -14,7 +16,7 @@ import type { AccountRow, JournalRow, OperationRow, WorkbookData } from "@/serve
 import { planImport, type ImportPlan, type PlannedOperation } from "@/server/application/workbook/plan-import";
 import { columnLabel, sheetLabel, systemLabel, valueLabel } from "@/server/application/workbook/schema";
 import { accountTotals, type AccountTotal } from "@/server/application/workbook/totals";
-import { DomainError, d, type Lot } from "@/server/domain";
+import { DomainError, d, type Lot, type PostedEntry } from "@/server/domain";
 import { figureText } from "@/server/domain/money/number-format";
 
 /** What a preview and an import both take. */
@@ -72,20 +74,28 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
 
   const store = replayStore(tx);
   const accountIds = await createAccounts(store, deps.ids, plan);
+  const categoryIds = await createCategories(store, deps.ids, plan);
   await createRates(store, deps.ids, plan);
 
-  const refused = await postAll(store, deps, { ledger, plan, accountIds });
+  const refused = await postAll(store, deps, { ledger, plan, accountIds, categoryIds });
   if (refused) return { issues: [refused], summary, balances: [] };
 
-  const totals = accountTotals(await tx.entries.all());
+  const entries = await tx.entries.all();
+  const totals = accountTotals(entries);
   const names = await accountNames(tx, accountIds);
   const balances = totals.map((t) => ({ accountKey: names.keyOf(t.accountId), currency: t.currency, native: t.native.toFixed(), functional: t.functional.toFixed() }));
   const result = { summary: { ...summary, entries: data.operations.length }, balances };
 
-  const differences = [...journalIssues(data.journal, balances, names.label), ...closedAccountIssues(plan, accountIds, totals, await store.lots.all())];
+  const differences = [
+    ...journalIssues(data.journal, balances, names.label),
+    ...closedAccountIssues(plan, accountIds, totals, await store.lots.all()),
+    ...deletedCategoryIssues(plan, categoryIds, entries, await tx.categories.labels()),
+  ];
   if (differences.length > 0) return { ...result, issues: collectIssues((found) => differences.forEach((i) => found.add(i))).issues };
 
   for (const row of plan.accounts) if (row.status === "CLOSED") await tx.accounts.update(idOf(accountIds, row.key), { status: "CLOSED" });
+  // Only now: the movements no longer in effect under them had to be posted first, and a deleted one takes none.
+  for (const row of plan.categories) if (row.status === "DELETED") await tx.categories.update(idOf(categoryIds, row.key), { status: "DELETED" });
   await tx.imports.add({ id: deps.ids.newId(), exportCode, fileHash, importedAt: deps.clock.now(), resultingLedgerId: ledgerId, createdBy: actor.userId });
   await tx.audit.append({
     actorId: actor.userId,
@@ -117,6 +127,17 @@ async function createAccounts(tx: LedgerTx, ids: Ids, plan: ImportPlan): Promise
     if (!plan.system.has(systemKey)) await tx.accounts.create({ id: ids.newId(), kind, name, subtype, systemKey, openedAt: SYSTEM_ACCOUNT_OPENED_AT });
   }
   for (const row of plan.accounts) await create(row, row.parent === undefined ? {} : { parentId: idOf(idByKey, row.parent) });
+  return idByKey;
+}
+
+/** `key -> id` of every category of the file, all in use: see where the deleted ones are marked. */
+async function createCategories(tx: LedgerTx, ids: Ids, plan: ImportPlan): Promise<Map<string, string>> {
+  const idByKey = new Map<string, string>();
+  for (const { key, type, name, icon, colour } of plan.categories) {
+    const id = ids.newId();
+    await tx.categories.create({ id, type, name: normalizeCategoryName(name), icon, colour });
+    idByKey.set(key, id);
+  }
   return idByKey;
 }
 
@@ -159,8 +180,12 @@ function lotIdSource(ids: Ids) {
 }
 
 /** Posts the operations in file order. Stops at the first the rules refuse: what follows was meant to build on it. */
-async function postAll(tx: LedgerTx, deps: UseCaseDeps, input: { ledger: LedgerRecord; plan: ImportPlan; accountIds: ReadonlyMap<string, string> }): Promise<WorkbookIssue | undefined> {
-  const { ledger, plan, accountIds } = input;
+async function postAll(
+  tx: LedgerTx,
+  deps: UseCaseDeps,
+  input: { ledger: LedgerRecord; plan: ImportPlan; accountIds: ReadonlyMap<string, string>; categoryIds: ReadonlyMap<string, string> },
+): Promise<WorkbookIssue | undefined> {
+  const { ledger, plan, accountIds, categoryIds } = input;
   const operationIds = new Map<string, string>();
   const keys = new Map([...accountIds].map(([key, id]) => [id, key]));
   const lotIdsFor = lotIdSource(deps.ids);
@@ -188,6 +213,7 @@ async function postAll(tx: LedgerTx, deps: UseCaseDeps, input: { ledger: LedgerR
         const { operationId, entryId } = await postInTx(tx, deps, {
           ledger,
           command: mapAccountRefs(planned.command, (key) => idOf(accountIds, key)),
+          ...(row.category !== undefined && { categoryId: idOf(categoryIds, row.category) }),
           ...(row.supersedes !== undefined && { supersedes: { operationId: idOf(operationIds, row.supersedes) } }),
           original,
           lotIds,
@@ -247,6 +273,14 @@ function journalIssues(journal: readonly JournalRow[], balances: readonly Import
     .filter((b) => !listed.has(id(b)) && !(d(b.native).isZero() && d(b.functional).isZero()))
     .map((b): WorkbookIssue => ({ sheet: "Journal", message: `${label(b.accountKey)} en ${b.currency}: ${sheetLabel("Journal")} no tiene fila, las operaciones dan ${say(b)}` }));
   return [...wrong, ...missing];
+}
+
+/** Deleting needs no live movement under the category, as it does for a user. */
+function deletedCategoryIssues(plan: ImportPlan, categoryIds: ReadonlyMap<string, string>, entries: readonly PostedEntry[], labels: ReadonlyMap<string, string>): WorkbookIssue[] {
+  const movements = liveMovementsByCategory(entries, labels);
+  return plan.categories
+    .filter((row) => row.status === "DELETED" && movements.has(idOf(categoryIds, row.key)))
+    .map((row) => ({ ...row.at, column: "Status", message: `la categoría "${row.name}" está ${valueLabel("DELETED")} pero todavía tiene movimientos vigentes` }));
 }
 
 /** Closing needs an empty account, as it does for a user. */

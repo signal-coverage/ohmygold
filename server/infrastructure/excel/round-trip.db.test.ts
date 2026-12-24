@@ -1,10 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CategoryType } from "@/server/application/categories/consts";
 import type { LedgerTx } from "@/server/application/ports";
 import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
+import { assignCategory } from "@/server/application/use-cases/assign-category";
 import { closeAccount } from "@/server/application/use-cases/close-account";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { createAccount } from "@/server/application/use-cases/create-account";
+import { createCategory } from "@/server/application/use-cases/create-category";
+import { deleteCategory } from "@/server/application/use-cases/delete-category";
 import { exportLedger } from "@/server/application/use-cases/export-ledger";
 import { getNetWorthBridge } from "@/server/application/use-cases/get-net-worth-bridge";
 import { importWorkbook } from "@/server/application/use-cases/import-workbook";
@@ -31,7 +35,10 @@ afterAll(async () => {
   await db.close();
 });
 
-/** Lots with ties and partial draws, a conversion each way, a reversal, corrections, a nested category and a closed account. */
+/**
+ * Lots with ties and partial draws, a conversion each way, a reversal, corrections, a nested account, a closed one, and
+ * movements under categories, one of them deleted since its only movement was reversed.
+ */
 async function richLedger() {
   const { deps, clock } = realDeps(db);
   const base = await bootstrapLedger(deps);
@@ -45,16 +52,23 @@ async function richLedger() {
   await closeAccount(deps, { ledgerId, actor, accountId: spare });
   await addExchangeRate(deps, { ledgerId, actor, base: "USD", quote: "ARS", rate: "1190.123456789", effectiveAt: new Date("2026-03-09T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" });
 
-  await post(commands.income("1000", { ...at("10:00"), description: '=HYPERLINK("http://evil.example","pay")', externalRef: "-7" }));
+  const category = async (type: CategoryType, name: string) => (await createCategory(deps, { ledgerId, actor, type, name, icon: "other", colour: "neutral" })).id;
+  const [food, pay, saving, exchange, abandoned] = [await category("EXPENSE", "Comida"), await category("INCOME", "Sueldo"), await category("TRANSFER", "Ahorro"), await category("CONVERSION", "Cambios"), await category("CONVERSION", "Ventas")];
+  const file = (operation: { operationId: string }, categoryId: string) => assignCategory(deps, { ledgerId, actor, operationId: operation.operationId, categoryId });
+
+  await file(await post(commands.income("1000", { ...at("10:00"), description: '=HYPERLINK("http://evil.example","pay")', externalRef: "-7" })), pay);
   for (const [amount, rate] of [["1.5", "900"], ["2.5", "1000.5"], ["3.123456", "1100.25"], ["4", "1300"], ["5", "1500"]] as const) {
     await post(commands.income(amount, { ...at("10:30"), assetAccountId: ids.wallet, rateOverrides: [{ base: "USDC", quote: "ARS", rate, reason: "payslip" }] }));
   }
   const sale = await post(commands.sellUsdc("400", "492000.00", at("11:00")));
   await post(commands.expense("7.75", { ...at("11:30"), assetAccountId: ids.wallet, lines: [{ accountId: bakery, amount: usdc("7.75") }] }));
-  await post(commands.transfer("100", at("12:00")));
-  await post(commands.sellUsdc("50", "0", { ...at("12:30"), toAccountId: usd, to: { currency: "USD", amount: "49.9" } }));
+  await file(await post(commands.transfer("100", at("12:00"))), saving);
+  await file(await post(commands.sellUsdc("50", "0", { ...at("12:30"), toAccountId: usd, to: { currency: "USD", amount: "49.9" } })), exchange);
   const lunch = await post(commands.expense("5", at("13:00")));
+  await file(lunch, food);
+  await file(sale, abandoned);
   await reverseOperation(deps, { ledgerId, actor, operationId: sale.operationId, idempotencyKey: "undo-sale", reason: "sold at the wrong price" });
+  await deleteCategory(deps, { ledgerId, actor, categoryId: abandoned });
   clock.set(new Date("2026-03-11T15:00:00.000Z"));
   const fixed = await correctOperation(deps, { ledgerId, actor, operationId: lunch.operationId, reason: "it was 6", replacement: commands.expense("6", { effectiveAt: "2026-03-11T14:00:00.000Z" }) });
   clock.set(new Date("2026-03-12T15:00:00.000Z"));
@@ -76,7 +90,11 @@ const booksOf = (tx: LedgerTx) =>
     const seqs = new Map(entries.map((e) => [e.operationId, e.seq]));
     const seqOfPosting = new Map(entries.flatMap((e) => e.postings.map((p) => [p.id, e.seq] as const)));
     const place = new Map(lots.map((l, i) => [l.id, i]));
+    const [categories, labels] = [await tx.categories.all(), await tx.categories.labels()];
+    const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
     return {
+      categories: categories.map((c) => [c.name, c.type, c.icon, c.colour, c.status]).sort(),
+      labels: entries.map((e) => [e.seq, categoryNames.get(labels.get(e.operationId) ?? "")] as const).sort((a, b) => a[0] - b[0]),
       accounts: info.map((a) => [a.name, a.kind, a.subtype, a.currency, a.status, a.openedAt, a.systemKey, a.parentId && names.get(a.parentId)]),
       balances: Object.fromEntries([...computeBalances(entries)].map(([id, b]) => [names.get(id), [b.native.toFixed(), b.functional.toFixed()]])),
       lots: lots.map((l) => [names.get(l.accountId), l.acquiredAt, l.heldSince, l.qtyInitial.toFixed(), l.qtyRemaining.toFixed(), l.costRemainingFunctional.toFixed(), l.voided, seqOfPosting.get(l.sourcePostingRef)]),
@@ -103,6 +121,10 @@ describe("export, write, read and import on the real database", () => {
     const original = await books(source);
     expect(original.operations.filter((o) => o[1] === "REVERSAL")).toHaveLength(3);
     expect(original.operations.filter((o) => o[7] !== undefined)).toHaveLength(2);
+    expect(original.categories).toContainEqual(["Ventas", "CONVERSION", "other", "neutral", "DELETED"]);
+    // Both corrections and every reversal keep their movement's category.
+    expect(original.labels.filter(([, name]) => name === "Comida")).toHaveLength(5);
+    expect(original.labels.filter(([, name]) => name === "Ventas")).toHaveLength(2);
     expect(await books(copy)).toEqual(original);
     expect(await runIntegrityCheck(deps, { ledgerId: copy, actor: OWNER })).toMatchObject({ findings: [], checkedEntries: data.operations.length });
 

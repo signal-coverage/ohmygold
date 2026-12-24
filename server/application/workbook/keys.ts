@@ -1,6 +1,6 @@
 import type { PostCommand } from "@/server/application/commands";
 
-/** Accounts, categories, rates and operations. Accounts and categories share one namespace: payloads refer to both. */
+/** Accounts, categories, rates and operations. */
 export type KeyPrefix = "ACC" | "CAT" | "RATE" | "OP";
 
 /** What the file shows. Keys are otherwise free text: the import never reads anything into a prefix. */

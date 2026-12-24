@@ -50,6 +50,12 @@ describe("writeWorkbook", () => {
     expect(valueOf(workbook, "Accounts", "System", 2)).toBe("Saldos iniciales");
   });
 
+  it("writes the categories and names each movement's", () => {
+    expect([1, 2, 3, 4, 5, 6].map((column) => workbook.getWorksheet("Categorías")!.getRow(3).getCell(column).value)).toEqual(["CAT-2", "Transferencia", "Old", "Otros", "Gris", "Eliminada"]);
+    expect(valueOf(workbook, "Operations", "Category", 2)).toBe("CAT-1");
+    expect(validationOf(workbook, "Categories", "Status")).toMatchObject({ type: "list", formulae: ['"Activa,Eliminada"'], errorTitle: "Estado" });
+  });
+
   it("stores every cell as text, amounts and rates digit for digit", () => {
     for (const sheet of workbook.worksheets) {
       sheet.eachRow((row) => row.eachCell((cell) => expect(typeof cell.value, `${sheet.name}!${cell.address}`).toBe("string")));
@@ -79,7 +85,7 @@ describe("writeWorkbook", () => {
   });
 
   it("offers dropdowns in an export too", () => {
-    expect(validationOf(workbook, "Accounts", "Kind")).toMatchObject({ type: "list", formulae: ['"Activo,Pasivo,Capital"'], errorTitle: "Tipo" });
+    expect(validationOf(workbook, "Accounts", "Kind")).toMatchObject({ type: "list", formulae: ['"Activo,Pasivo,Capital,Ingreso,Gasto"'], errorTitle: "Tipo" });
     expect(validationOf(workbook, "Accounts", "Currency")).toMatchObject({ type: "list", formulae: ["Monedas!$A$2:$A$3"] });
   });
 
@@ -116,8 +122,10 @@ describe("the template", () => {
     const workbook = await reopen(await writeWorkbook(buildTemplate(), { template: true }));
     expect(workbook.worksheets[0]!.name).toBe("Instrucciones");
     for (const row of [2, MAX_ROWS_PER_SHEET + 1]) {
-      expect(validationOf(workbook, "Accounts", "Kind", row)?.formulae).toEqual(['"Activo,Pasivo,Capital"']);
-      expect(validationOf(workbook, "Categories", "Kind", row)?.formulae).toEqual(['"Ingreso,Gasto"']);
+      expect(validationOf(workbook, "Accounts", "Kind", row)?.formulae).toEqual(['"Activo,Pasivo,Capital,Ingreso,Gasto"']);
+      expect(validationOf(workbook, "Categories", "Type", row)?.formulae).toEqual(['"Gasto,Ingreso,Transferencia,Conversión"']);
+      expect(validationOf(workbook, "Categories", "Icon", row)?.formulae).toEqual(['"Comida,Transporte,Servicios,Salud,Hogar,Ocio,Sueldo,Ingreso,Transferencia,Otros"']);
+      expect(validationOf(workbook, "Categories", "Colour", row)?.formulae).toEqual(['"Naranja,Celeste,Ámbar,Rosa,Violeta,Fucsia,Esmeralda,Turquesa,Gris"']);
       expect(validationOf(workbook, "Accounts", "Status", row)?.formulae).toEqual(['"Abierta,Cerrada"']);
       expect(validationOf(workbook, "Operations", "Type", row)?.formulae).toEqual(['"Saldo inicial,Ingreso,Gasto,Transferencia,Conversión,Ajuste,Anulación"']);
       expect(validationOf(workbook, "Rates", "SourceType", row)?.formulae).toEqual(['"Manual,Importado,Automático"']);

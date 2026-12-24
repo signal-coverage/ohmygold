@@ -19,7 +19,15 @@ describe("the instructions in every workbook", () => {
 
   it("leave no English name of the format outside the JSON of the Datos column", () => {
     const prose = INSTRUCTIONS.join("\n").replace(/"rateOverrides":\[.*?\]/g, "");
-    expect(prose).not.toMatch(/\b(Sheets|Meta|Currencies|Accounts|Categories|Rates|Operations|Tags|Journal|Key|Payload|System|Currency|FunctionalCurrency|Quote|Base|Supersedes|Reverses|Type|REVERSAL|LotOrder|Summary|Native|Functional|EXAMPLE|ASSET|LIABILITY|EQUITY|INCOME|EXPENSE)\b/);
+    expect(prose).not.toMatch(/\b(Sheets|Meta|Currencies|Accounts|Categories|Rates|Operations|Tags|Journal|Key|Payload|System|Currency|FunctionalCurrency|Quote|Base|Supersedes|Reverses|Type|REVERSAL|LotOrder|Summary|Native|Functional|EXAMPLE|ASSET|LIABILITY|EQUITY|INCOME|EXPENSE|Category|Icon|Colour|ACTIVE|DELETED)\b/);
+  });
+
+  const lineFor = (sheet: string) => INSTRUCTIONS.find((line) => line.startsWith(`${sheet}:`));
+
+  it("put every kind of account on the accounts sheet, and keep categories apart from them", () => {
+    expect(lineFor("Cuentas")).toMatch(/Activo, Pasivo, Capital, Ingreso y Gasto/);
+    expect(lineFor("Categorías")).toMatch(/no son cuentas/i);
+    expect(lineFor("Operaciones")).toMatch(/Categoría/);
   });
 
   it("tell the user to set the period lock again", () => {

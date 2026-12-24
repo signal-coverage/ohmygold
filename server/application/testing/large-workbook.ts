@@ -13,7 +13,7 @@ import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec } from "@/server/application/s
 export async function largeWorkbook(count: number): Promise<WorkbookData> {
   const { world, ledgerId } = await setupPostingWorld();
   const { data } = await exportLedger(world.deps, { ledgerId, actor: OWNER });
-  const key = (name: string) => [...data.accounts, ...data.categories].find((a) => a.name === name)!.key;
+  const key = (name: string) => data.accounts.find((a) => a.name === name)!.key;
   const [cash, savings, bank, salary, food] = [key("Cash ARS"), key("Savings ARS"), key("Bank USDC"), key("Salary"), key("Food")];
   const start = Date.parse("2026-03-01T12:00:00.000Z");
   const usdc = (amount: string) => ({ currency: "USDC", amount });

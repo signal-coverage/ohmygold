@@ -189,7 +189,7 @@ async function readUpload(form: FormData, files: WorkbookFiles): Promise<{ data:
 }
 
 function withNames(preview: ImportPreview, data: WorkbookData): WorkbookPreview {
-  const names = new Map([...data.accounts, ...data.categories].map((a) => [a.key, a.name]));
+  const names = new Map(data.accounts.map((a) => [a.key, a.name]));
   return {
     ...preview,
     functionalCurrency: data.meta.functionalCurrency,

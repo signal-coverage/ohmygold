@@ -148,9 +148,10 @@ The file is written in Spanish: sheet names, column headers, dropdown values, ac
 | --- | --- |
 | `Información` | Layout version, export code, functional currency, rule version, date, end of the source's audit trail (informational). |
 | `Monedas` | The currencies the file may use. They must match the system catalog. |
-| `Cuentas`, `Categorías` | Asset, liability and equity accounts; income and expense accounts. `Sistema` marks the ones every ledger owns. |
+| `Cuentas` | Every account, income and expense ones included. `Sistema` marks the ones every ledger owns; expenses and incomes post to `Gastos` and `Ingresos`. |
+| `Categorías` | The labels of the movements, one list per type, deleted ones included. They are not accounts. |
 | `Tipos de cambio` | The rate table, corrections included. Operations never read it during an import. |
-| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Orden de lotes` keeps FIFO ties as they were. |
+| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Categoría` is the movement's current category, blank on a reversal. `Orden de lotes` keeps FIFO ties as they were. |
 | `Control` | Totals per account and currency that the import must reproduce. |
 | `Etiquetas`, `Instrucciones` | Ignored by the import. |
 
