@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { wallClock, type LocalDateTime } from "@/lib/format";
+import { wallClock } from "@/lib/format";
 import { useQuickEntry } from "../../hooks";
 import { destinations, foreignCurrency } from "../../utils";
 import { CLOCK_TICK_MS } from "./consts";
@@ -9,12 +9,11 @@ function everyTick(look: () => void) {
   return () => clearInterval(timer);
 }
 
-const minuteOnTheWall = () => wallClock().slice(0, 16);
+const dayOnTheWall = () => wallClock().slice(0, 10);
 
-/** The date and time it is now. It looks again while on screen, and when a page kept alive is shown once more. */
-export function useNowOnTheWall(): LocalDateTime {
-  const minute = useSyncExternalStore(everyTick, minuteOnTheWall, minuteOnTheWall);
-  return { date: minute.slice(0, 10), time: minute.slice(11) };
+/** The day it is. It looks again while on screen, and when a page kept alive is shown once more. */
+export function useTodayOnTheWall(): string {
+  return useSyncExternalStore(everyTick, dayOnTheWall, dayOnTheWall);
 }
 
 /** The changes to the draft that undo others: what was worked out or typed for the old figures. */

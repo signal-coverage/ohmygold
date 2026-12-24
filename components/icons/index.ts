@@ -1,7 +1,6 @@
 import AccountsSvg from "./accounts.svg";
 import AssertionsSvg from "./assertions.svg";
 import AuditSvg from "./audit.svg";
-import BackspaceSvg from "./backspace.svg";
 import DashboardSvg from "./dashboard.svg";
 import FoodSvg from "./food.svg";
 import GripSvg from "./grip.svg";
@@ -27,7 +26,6 @@ export type { Icon } from "./types";
 export const AccountsIcon: Icon = AccountsSvg;
 export const AssertionsIcon: Icon = AssertionsSvg;
 export const AuditIcon: Icon = AuditSvg;
-export const BackspaceIcon: Icon = BackspaceSvg;
 export const DashboardIcon: Icon = DashboardSvg;
 export const FoodIcon: Icon = FoodSvg;
 export const GripIcon: Icon = GripSvg;

@@ -5,16 +5,16 @@ import { parseAmountInput, toInputText } from "@/lib/format";
 import type { WalletMovement } from "@/lib/wallet/types";
 import { d, roundHalfEven } from "@/server/domain/money/decimal";
 import { EMPTY_VALUES, NOTE_MAX } from "./consts";
-import type { Book, Exchange, KeypadKey, QuickEntryCommand, QuickEntryTab, QuickEntryValues, ReceivedInput } from "./types";
+import type { Book, Exchange, QuickEntryCommand, QuickEntryTab, QuickEntryValues, ReceivedInput } from "./types";
 
 /** More than any currency has: the field's own check says whether a figure has too many decimals. */
 const ANY_SCALE = 18;
 
-export function pressKey(text: string, key: KeypadKey): string {
-  if (key === "back") return text.slice(0, -1);
-  if (key !== ",") return `${text}${key}`;
-  if (text.includes(",")) return text;
-  return text === "" ? "0," : `${text},`;
+/** An instant moved to another day of the books, at its own time of day. On its own day it is left exactly as written. */
+export function onDay(instant: string, date?: string): string {
+  if (date === undefined) return instant;
+  const exact = new Date(instant).toISOString();
+  return exact.startsWith(date) ? instant : `${date}${exact.slice(10)}`;
 }
 
 /** What arrives in a move between currencies, as plain decimal text. Empty while the figures give nothing. */
@@ -78,8 +78,8 @@ const ids = (accounts: readonly Account[]) => accounts.map((a) => a.id);
 /** `1.250,50` as the API takes it, without the zeros that say nothing: `1250.5`. */
 const plain = (value: string) => (value === "" ? "" : d(value).toFixed());
 
-/** Turns the draft of a tab into the movement the API takes. `originalAt` is the date of the movement being edited. */
-export function commandSchema(tab: QuickEntryTab, book: Book, originalAt?: string) {
+/** Turns the draft of a tab into the movement the API takes. */
+export function commandSchema(tab: QuickEntryTab, book: Book) {
   return formSchema<QuickEntryValues, QuickEntryCommand>((values, check) => {
     const accountId = check.choice("accountId", values.accountId, ids(moneyAccounts(book)), "Elija una cuenta.");
     // Without an account the submit has already failed; this only lets the amount be checked too.
@@ -87,9 +87,9 @@ export function commandSchema(tab: QuickEntryTab, book: Book, originalAt?: strin
     const amount = plain(check.positiveAmount("amount", values.amount, currency));
     const note = values.note.trim();
     if (note.length > NOTE_MAX) check.fail("note", `Use como máximo ${NOTE_MAX} caracteres.`);
-    const at = values.at === null ? undefined : check.instant("at", values.at, originalAt);
+    const date = values.date === null ? undefined : check.localDate("date", values.date);
     const shared = { accountId, amount, note };
-    const command = (movement: QuickEntryCommand["movement"]): QuickEntryCommand => ({ ...(at !== undefined && { at }), movement });
+    const command = (movement: QuickEntryCommand["movement"]): QuickEntryCommand => ({ ...(date !== undefined && { date }), movement });
 
     if (tab === "MOVE") {
       const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(values.accountId, book)), "Elija la cuenta de destino.");

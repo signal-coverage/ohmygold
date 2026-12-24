@@ -3,13 +3,8 @@ import type { QueryStateProps } from "@/components/QueryState";
 import type { Account } from "@/lib/accounts/types";
 import type { Scaled } from "@/lib/forms/checker";
 import type { FormState } from "@/lib/forms/useForm";
-import type { LocalDateTime } from "@/lib/format";
 import type { WalletMovement } from "@/lib/wallet/types";
 import type { WalletMovementInput } from "@/server/application/use-cases/record-wallet-movement";
-
-export type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
-/** A key of the on-screen keypad. */
-export type KeypadKey = Digit | "," | "back";
 
 export interface ReceivedInput {
   /** As typed, in the currency that leaves. */
@@ -33,8 +28,8 @@ export interface QuickEntryValues {
   rate: string;
   /** What arrives in a move between currencies. Null while it is worked out from the rate. */
   received: string | null;
-  /** The date the person picked. Null while it is "now", or the movement's own date in an edit. */
-  at: LocalDateTime | null;
+  /** The day the person picked, `YYYY-MM-DD`, empty once deleted. Null while it is today, or the movement's own day in an edit. */
+  date: string | null;
   note: string;
   /** The currency the server had no rate for, so an income in it asks for one. */
   rateAskedFor: string | null;
@@ -59,8 +54,8 @@ type WithoutRequestFields<Movement> = Movement extends unknown ? Omit<Movement, 
 export type MovementBody = WithoutRequestFields<Exclude<WalletMovementInput, { kind: "OPENING" }>>;
 
 export interface QuickEntryCommand {
-  /** The instant of the date the person picked; absent while it is untouched. */
-  at?: string;
+  /** The day the person picked; absent while it is untouched. */
+  date?: string;
   movement: MovementBody;
 }
 

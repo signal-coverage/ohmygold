@@ -8,7 +8,7 @@ import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
 import { BANCO, COMIDA_ID, DOLARES, EFECTIVO, SUELDO_ID, WALLET_ACCOUNTS, movement, overview } from "@/lib/testing/wallet";
 import type { TestWalletMovement } from "@/lib/testing/wallet";
-import { dateValue, timeValue, typeDate, typeTime } from "@/lib/testing/user";
+import { clearField, dateValue, segmentsOf, typeDate } from "@/lib/testing/user";
 import { HomeScreen } from "../HomeScreen";
 import { QuickEntry, QuickEntryProvider, useQuickEntry } from ".";
 
@@ -99,15 +99,47 @@ describe("an expense", () => {
     expect(inputsOf("wallet.movements").length).toBeGreaterThan(1);
   });
 
-  it("sends the note, and the date and time the person picked", async () => {
+  it("sends the note, and the picked date at the time of day it is saved", async () => {
     const { sent } = await setup();
     await fillExpense("10");
     await typeDate("Fecha", "2026-12-20", panel());
-    await typeTime("Hora", "09:15", panel());
     await userEvent.type(panel().getByLabelText("Nota (opcional)"), "  Verdulería ");
+    later(30);
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]).toMatchObject({ at: "2026-12-20T09:15:00Z", note: "Verdulería" });
+    expect(sent()[0]).toMatchObject({ at: "2026-12-20T16:00:00.000Z", note: "Verdulería" });
+  });
+
+  it("is dated now when the date picked is today", async () => {
+    const { sent } = await setup();
+    await fillExpense("10");
+    await typeDate("Fecha", "2026-12-20", panel());
+    await typeDate("Fecha", "2026-12-23", panel());
+    later(30);
+    await save();
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ at: "2026-12-23T16:00:00.000Z" });
+  });
+
+  it.each([
+    ["emptied", () => clearField("Fecha", panel())],
+    ["left half deleted", async () => {
+      await userEvent.click(segmentsOf("Fecha", panel())[0]!);
+      await userEvent.keyboard("{Backspace}{Backspace}");
+    }],
+  ])("is not sent with a date %s", async (_how, spoil) => {
+    const { sent } = await setup();
+    await fillExpense("10");
+    await spoil();
+    await save();
+    expect(await panel().findByText("Ingrese una fecha que exista.")).toBeInTheDocument();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("is entered with no keypad and no time", async () => {
+    await setup();
+    expect(panel().queryByRole("group", { name: "Teclado del importe" })).not.toBeInTheDocument();
+    expect(panel().queryByRole("group", { name: "Hora" })).not.toBeInTheDocument();
   });
 
   // At 1024 px the panel is 18rem wide, so each of the three columns has little room for a category's name.
@@ -118,21 +150,19 @@ describe("an expense", () => {
     expect(within(option).getByText("Comida")).toHaveClass("hyphens-auto", "break-words");
   });
 
+  it("offers the categories as one group of radios, which says when none is chosen", async () => {
+    await setup();
+    const group = panel().getByRole("radiogroup", { name: "Categoría" });
+    await save();
+    expect(group).toHaveAccessibleDescription("Elija una categoría.");
+    expect(group).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("names the amount's currency after the account", async () => {
     await setup();
     expect(amountField()).toHaveAccessibleName("Importe (ARS)");
     await pick("Pagado con", "Dólares (USD)");
     expect(amountField()).toHaveAccessibleName("Importe (USD)");
-  });
-
-  it("takes the amount from the keypad too, without saving anything", async () => {
-    const { sent } = await setup();
-    const press = (name: string) => userEvent.click(within(panel().getByRole("group", { name: "Teclado del importe" })).getByRole("button", { name }));
-    for (const key of ["1", "2", ",", "5"]) await press(key);
-    expect(amountField()).toHaveValue("12,5");
-    await press("Borrar");
-    expect(amountField()).toHaveValue("12,");
-    expect(sent()).toHaveLength(0);
   });
 
   it("is not sent without an account, a category and a positive amount", async () => {
@@ -170,6 +200,46 @@ describe("sending it again", () => {
     const [first, second] = sent();
     expect(second).toEqual(first);
     expect(second).toMatchObject({ at: ON_THE_WALL, idempotencyKey: expect.stringMatching(/.{36}/) });
+  });
+
+  it("is the same request after a lost reply for a picked date too", async () => {
+    const { sent } = await setup(answers(lost(), SAVED));
+    await fillExpense("10");
+    await typeDate("Fecha", "2026-12-20", panel());
+    await save();
+    await panel().findByRole("alert");
+    later(1);
+    await save();
+    await waitFor(() => expect(amountField()).toHaveValue(""));
+    const [first, second] = sent();
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ at: "2026-12-20T15:30:00.000Z" });
+  });
+
+  it("is the same request when today is then picked by hand", async () => {
+    const { sent } = await setup(answers(lost(), SAVED));
+    await fillExpense("10");
+    await save();
+    await panel().findByRole("alert");
+    later(30);
+    await typeDate("Fecha", "2026-12-20", panel());
+    await typeDate("Fecha", "2026-12-23", panel());
+    await save();
+    await waitFor(() => expect(amountField()).toHaveValue(""));
+    const [first, second] = sent();
+    expect(second).toEqual(first);
+  });
+
+  it("is dated anew if the date changed meanwhile", async () => {
+    const { sent } = await setup(answers(lost(), SAVED));
+    await fillExpense("10");
+    await save();
+    await panel().findByRole("alert");
+    later(60);
+    await typeDate("Fecha", "2026-12-20", panel());
+    await save();
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toMatchObject({ at: "2026-12-20T16:30:00.000Z" });
   });
 
   it("is a new one once saved", async () => {
@@ -266,7 +336,6 @@ describe("an untouched date", () => {
     const view = await renderInLedger(<KeptAlive />, HANDLERS);
     await panel().findByRole("tab", { name: "Gasto" });
     expect(dateValue("Fecha", panel())).toBe("2026-12-23");
-    expect(timeValue("Hora", panel())).toBe("15:30");
     await fillExpense("10");
     await userEvent.click(screen.getByRole("button", { name: "Salir o volver" }));
     later(24 * 60);
@@ -477,13 +546,28 @@ describe("editing a movement", () => {
     expect(amountField()).toHaveValue("250,5");
     expect(panel().getByLabelText("Nota (opcional)")).toHaveValue("Supermercado");
     expect(dateValue("Fecha", panel())).toBe("2026-12-22");
-    expect(timeValue("Hora", panel())).toBe("18:00");
     await userEvent.clear(amountField());
     await userEvent.type(amountField(), "300");
     await save();
     await waitFor(() => expect(screen.getByText("sin edición")).toBeInTheDocument());
     expect(sent()[0]).toMatchObject({ replaces: EXPENSE.operationId, amount: "300", at: EXPENSE.effectiveAt, note: "Supermercado" });
     expect(amountField()).toHaveValue("");
+  });
+
+  /** Saved at 18:00:42.123: finer than any field shows. */
+  const PRECISE = movement({ effectiveAt: "2026-12-22T18:00:42.123Z", draft: EXPENSE.draft });
+
+  it.each([
+    ["its own instant, to the millisecond, while its date is untouched", [], "2026-12-22T18:00:42.123Z"],
+    ["its own time of day on another date", ["2026-12-15"], "2026-12-15T18:00:42.123Z"],
+    ["its own instant once its date is put back", ["2026-12-15", "2026-12-22"], "2026-12-22T18:00:42.123Z"],
+  ])("keeps %s", async (_what, dates, at) => {
+    const { sent } = await setupEdit(PRECISE);
+    await press("Editar este");
+    for (const date of dates) await typeDate("Fecha", date, panel());
+    await save();
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ replaces: PRECISE.operationId, at });
   });
 
   it("opens the tab of its kind, and keeps what arrived in a move between currencies", async () => {

@@ -4,14 +4,14 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { appCodeOf } from "@/lib/forms/errors";
 import { useForm } from "@/lib/forms/useForm";
-import { wallClock } from "@/lib/format";
+import { toLocalDateTime, wallClock } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { useRefreshBooks } from "@/lib/ledger/refresh";
 import { trpc } from "@/lib/trpc/client";
 import type { WalletMovement } from "@/lib/wallet/types";
 import { EMPTY_VALUES, QuickEntryContext } from "./consts";
 import type { Book, QuickEntryCommand, QuickEntryContextValue, QuickEntryTab, QuickEntryValues } from "./types";
-import { commandSchema, currencyOf, draftValues } from "./utils";
+import { commandSchema, currencyOf, draftValues, onDay } from "./utils";
 
 export function useQuickEntry(): QuickEntryContextValue {
   const context = useContext(QuickEntryContext);
@@ -38,14 +38,17 @@ export function useShowOnEdit(editStarts: number) {
 }
 
 /**
- * Dates an attempt at a movement that is to be dated "now". The same attempt gets the same instant, so a retry or a double
- * click repeats the request. A refusal saved nothing, so what is sent after one is dated when it is made. A busy ledger is
+ * Dates an attempt at a new movement: the time of day it is made, on the picked day or else today. The same attempt gets
+ * the same instant, so a retry or a double click repeats the request. A refusal saved nothing, so what is sent after one is dated when it is made. A busy ledger is
  * the exception: it says nothing of an earlier attempt that may have been saved with its reply lost.
  */
 function useInstantOfAttempt() {
   const taken = useRef(new Map<string, string>());
-  return async function dated(attempt: string, send: (instant: string) => Promise<unknown>) {
-    const instant = taken.current.get(attempt) ?? wallClock();
+  return async function dated(date: string | undefined, request: object, send: (instant: string) => Promise<unknown>) {
+    const now = wallClock();
+    // Today picked by hand is the same attempt as today left untouched.
+    const attempt = JSON.stringify([date === toLocalDateTime(now).date ? undefined : date, request]);
+    const instant = taken.current.get(attempt) ?? onDay(now, date);
     taken.current.set(attempt, instant);
     try {
       await send(instant);
@@ -72,18 +75,17 @@ export function useQuickEntryState(): QuickEntryContextValue {
   const editedId = useRef<string>(undefined);
   const book: Book = { accounts: accounts.data ?? [], currencies, functional: ledger.functionalCurrency };
   const form = useForm<QuickEntryValues, QuickEntryCommand>({
-    schema: commandSchema(tab, book, editing?.effectiveAt),
+    schema: commandSchema(tab, book),
     initial: EMPTY_VALUES,
     resetOnSuccess: true,
     onSubmit: save,
   });
 
-  async function save({ at, movement }: QuickEntryCommand, { idempotencyKey }: { idempotencyKey: string }) {
+  async function save({ date, movement }: QuickEntryCommand, { idempotencyKey }: { idempotencyKey: string }) {
     const request = { ...movement, idempotencyKey, ...(editing !== undefined && { replaces: editing.operationId }) };
     const send = (instant: string) => record.mutateAsync({ ledgerId, movement: { ...request, at: instant } });
-    const date = at ?? editing?.effectiveAt;
     try {
-      await (date === undefined ? dated(JSON.stringify(request), send) : send(date));
+      await (editing === undefined ? dated(date, request, send) : send(onDay(editing.effectiveAt, date)));
     } catch (error) {
       if (request.kind === "INCOME" && appCodeOf(error) === "RATE_NOT_FOUND") form.setField("rateAskedFor", currencyOf(request.accountId, book)?.code ?? null);
       throw error;

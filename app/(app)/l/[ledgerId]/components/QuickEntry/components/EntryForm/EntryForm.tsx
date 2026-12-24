@@ -1,35 +1,34 @@
 "use client";
 
-import { DateTimeField } from "@/components/DateTimeField";
 import { Form } from "@/components/Form";
 import { scaleOf } from "@/components/LedgerAmount";
 import { MoneyField } from "@/components/MoneyField";
 import { Button } from "@/components/ui/Button";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { TextField } from "@/components/ui/TextField";
 import { categoriesOf } from "@/lib/accounts/options";
 import { toLocalDateTime } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { ACCOUNT_LABELS } from "../../consts";
 import { useQuickEntry } from "../../hooks";
-import { askedRate, currencyOf, destinations, exchangeOf, moneyAccounts, pressKey, receivedText } from "../../utils";
+import { askedRate, currencyOf, destinations, exchangeOf, moneyAccounts, receivedText } from "../../utils";
 import { AccountSelect } from "../AccountSelect";
 import { CategoryPicker } from "../CategoryPicker";
-import { Keypad } from "../Keypad";
 import { RateField } from "../RateField";
 import { SavedBefore } from "../SavedBefore";
-import { useDraftChanges, useNowOnTheWall } from "./hooks";
+import { useDraftChanges, useTodayOnTheWall } from "./hooks";
 
 /** The fields of the chosen tab. */
 export function EntryForm() {
   const { form, tab, editing, cancelEdit, book } = useQuickEntry();
   const { currencies, readOnlyReason } = useCurrentLedger();
   const { changeAmount, changeRate, pickAccount } = useDraftChanges();
-  const now = useNowOnTheWall();
+  const today = useTodayOnTheWall();
   const { values, errors, setField } = form;
   const currency = currencyOf(values.accountId, book) ?? { code: book.functional, scale: scaleOf(currencies, book.functional) };
   const exchange = tab === "MOVE" ? exchangeOf(values, book) : undefined;
   const asked = tab === "INCOME" ? askedRate(values, book) : undefined;
-  const at = values.at ?? (editing === undefined ? now : toLocalDateTime(editing.effectiveAt));
+  const date = values.date ?? (editing === undefined ? today : toLocalDateTime(editing.effectiveAt).date);
   const isSavedBefore = form.errorCode === "IDEMPOTENCY_CONFLICT" && editing === undefined;
 
   return (
@@ -57,7 +56,6 @@ export function EntryForm() {
       <div data-amount>
         <MoneyField label="Importe" currency={currency.code} scale={currency.scale} value={values.amount} onChange={changeAmount} errorMessage={errors.amount} isRequired />
       </div>
-      <Keypad onKey={(key) => changeAmount(pressKey(values.amount, key))} />
       {exchange !== undefined && (
         <>
           <RateField foreign={exchange.foreign} value={values.rate} onChange={changeRate} errorMessage={errors.rate} />
@@ -75,7 +73,7 @@ export function EntryForm() {
       {asked !== undefined && (
         <RateField foreign={asked} value={values.rate} onChange={changeRate} errorMessage={errors.rate} note="Todavía no hay un valor anterior para esta moneda." />
       )}
-      <DateTimeField label="Cuándo" value={at} onChange={(next) => setField("at", next)} errorMessage={errors.at} />
+      <DatePicker label="Fecha" value={date} onChange={(next) => setField("date", next)} errorMessage={errors.date} />
       <TextField label="Nota (opcional)" value={values.note} onChange={(note) => setField("note", note)} errorMessage={errors.note} />
     </Form>
   );

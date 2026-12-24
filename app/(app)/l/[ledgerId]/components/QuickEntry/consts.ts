@@ -18,7 +18,7 @@ export const EMPTY_VALUES: QuickEntryValues = {
   amount: "",
   rate: "",
   received: null,
-  at: null,
+  date: null,
   note: "",
   rateAskedFor: null,
 };

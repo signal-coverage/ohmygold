@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { pressKey, receivedFor } from "./utils";
+import { onDay, receivedFor } from "./utils";
 
-describe("pressKey", () => {
+describe("onDay", () => {
   it.each([
-    ["12", "3", "123"],
-    ["12", ",", "12,"],
-    ["12,", ",", "12,"],
-    ["", ",", "0,"],
-    ["12,5", "back", "12,"],
-    ["", "back", ""],
-  ] as const)("types on %j the key %j", (text, key, expected) => {
-    expect(pressKey(text, key)).toBe(expected);
+    [undefined, "2026-12-22T18:00:42.123Z"],
+    ["2026-12-22", "2026-12-22T18:00:42.123Z"],
+    ["2026-12-15", "2026-12-15T18:00:42.123Z"],
+  ])("moves an instant of the 22nd to the date %s, at its own time of day", (date, expected) => {
+    expect(onDay("2026-12-22T18:00:42.123Z", date)).toBe(expected);
+  });
+
+  it("leaves an instant of that day exactly as it is written", () => {
+    expect(onDay("2026-12-22T18:00:00Z", "2026-12-22")).toBe("2026-12-22T18:00:00Z");
   });
 });
 
