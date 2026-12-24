@@ -32,6 +32,7 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
   const common: Partial<OperationValues> = {
     at: toLocalDateTime(item.effectiveAt),
     description: item.description,
+    categoryId: item.category?.id ?? null,
     ...(overridden && { overrideBase: overridden.currency, overrideRate: typed(overridden.rate) }),
   };
   const [first] = held;
@@ -40,10 +41,10 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
   switch (item.type) {
     case "INCOME":
       if (income.length !== 1 || expenses.length > 0) return undefined;
-      return { type: "INCOME", values: { ...common, accountId: first.accountId, categoryId: income[0]!.accountId, amount: typed(income[0]!.amount) } };
+      return { type: "INCOME", values: { ...common, accountId: first.accountId, amount: typed(income[0]!.amount) } };
     case "EXPENSE":
       if (expenses.length !== 1) return undefined;
-      return { type: "EXPENSE", values: { ...common, accountId: first.accountId, categoryId: expenses[0]!.accountId, amount: typed(expenses[0]!.amount) } };
+      return { type: "EXPENSE", values: { ...common, accountId: first.accountId, amount: typed(expenses[0]!.amount) } };
     case "TRANSFER": {
       const to = held.find((p) => !isCredit(p));
       const from = held.find(isCredit);

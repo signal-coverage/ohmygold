@@ -23,12 +23,7 @@ export function mapAccountRefs(command: PostCommand, map: (ref: string) => strin
     case "ADJUSTMENT":
       return { ...command, accountId: map(command.accountId) };
     case "INCOME":
-      return {
-        ...command,
-        assetAccountId: map(command.assetAccountId),
-        incomeLines: lines(command.incomeLines),
-        ...(command.deductionLines && { deductionLines: lines(command.deductionLines) }),
-      };
+      return { ...command, assetAccountId: map(command.assetAccountId), incomeLines: lines(command.incomeLines) };
     case "EXPENSE":
       return { ...command, assetAccountId: map(command.assetAccountId), lines: lines(command.lines) };
     case "TRANSFER":

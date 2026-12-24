@@ -27,8 +27,8 @@ describe("mapAccountRefs", () => {
     [{ ...common, type: "OPENING_BALANCE", accountId: "a", amount: ars("1") }, { accountId: "A" }],
     [{ ...common, type: "ADJUSTMENT", accountId: "a", direction: "INCREASE", amount: ars("1"), reason: "r" }, { accountId: "A" }],
     [
-      { ...common, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "b", amount: ars("2") }], deductionLines: [{ accountId: "c", amount: ars("1") }] },
-      { assetAccountId: "A", incomeLines: [{ accountId: "B", amount: ars("2") }], deductionLines: [{ accountId: "C", amount: ars("1") }] },
+      { ...common, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "b", amount: ars("2") }] },
+      { assetAccountId: "A", incomeLines: [{ accountId: "B", amount: ars("2") }] },
     ],
     [{ ...common, type: "EXPENSE", assetAccountId: "a", lines: [{ accountId: "b", amount: ars("2") }] }, { assetAccountId: "A", lines: [{ accountId: "B", amount: ars("2") }] }],
     [
@@ -42,10 +42,5 @@ describe("mapAccountRefs", () => {
   ])("maps every account of a command and nothing else (%#)", (input, expected) => {
     const command = parsePostCommand(input);
     expect(mapAccountRefs(command, upper)).toEqual({ ...command, ...expected });
-  });
-
-  it("adds no optional part the command does not have", () => {
-    const mapped = mapAccountRefs(parsePostCommand({ ...common, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "b", amount: ars("2") }] }), upper);
-    expect("deductionLines" in mapped).toBe(false);
   });
 });

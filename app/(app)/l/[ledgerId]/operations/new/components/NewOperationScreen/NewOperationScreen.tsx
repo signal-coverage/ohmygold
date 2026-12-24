@@ -12,7 +12,7 @@ import { useNewOperation } from "./hooks";
 import { SCREEN } from "./styles";
 
 export function NewOperationScreen() {
-  const { accounts, type, changeType, record, recorded, accountsPath, journalPath } = useNewOperation();
+  const { accounts, categories, type, changeType, record, recorded, accountsPath, journalPath } = useNewOperation();
   return (
     <div className={SCREEN}>
       <PageHeader title="Nueva operación" description="Una vez registrada, una operación no se edita: se anula o se corrige desde Movimientos." />
@@ -28,7 +28,9 @@ export function NewOperationScreen() {
             </Alert>
           ) : (
             <OperationTypePicker type={type} onChange={changeType}>
-              <OperationForm key={type} type={type} accounts={list} submitLabel="Registrar operación" onSubmit={record} />
+              <QueryState query={categories} loadingLabel="Cargando categorías" errorTitle="No se pudieron cargar las categorías">
+                {(filed) => <OperationForm key={type} type={type} accounts={list} categories={filed} submitLabel="Registrar operación" onSubmit={record} />}
+              </QueryState>
             </OperationTypePicker>
           )
         }

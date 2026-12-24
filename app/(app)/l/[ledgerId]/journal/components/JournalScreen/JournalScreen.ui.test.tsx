@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { TOAST_API } from "@/components/ui/Toast/hooks";
-import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FOOD, UNRECONCILED, account } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FOOD, SPENDING, UNRECONCILED, account } from "@/lib/testing/accounts";
+import { CATEGORIES, EXCHANGE, GROCERIES, PHARMACY } from "@/lib/testing/categories";
 import { entry, HEALTH_CATEGORY, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
@@ -17,7 +18,9 @@ afterEach(() => {
 });
 
 const setup = (items: TestEntry[], handlers: ApiHandlers = {}, ledger = {}) =>
-  renderInLedger(<JournalScreen />, { "account.list": () => ACCOUNTS, "operation.journal": () => ({ items }), ...handlers }, ledger);
+  renderInLedger(<JournalScreen />, { "account.list": () => ACCOUNTS, "category.list": () => CATEGORIES, "operation.journal": () => ({ items }), ...handlers }, ledger);
+/** An expense of 100 ARS as it is recorded now: on the "Gastos" account, under the "Pharmacy" category. */
+const spent = (over: Partial<TestEntry> = {}) => entry(1, { category: HEALTH_CATEGORY, postings: [posting(SPENDING, "100"), posting(BANK_ARS, "-100")], ...over });
 const rowOf = async (text: string) => (await screen.findByText(text)).closest("tr")!;
 const reject = (appCode: string, message = "raw") => () => {
   throw apiError(message, { code: "UNPROCESSABLE_CONTENT", appCode });
@@ -77,8 +80,8 @@ describe("the journal", () => {
     const success = vi.spyOn(TOAST_API, "success");
     await setup([entry(1, { description: "", category: HEALTH_CATEGORY })], { "operation.reverse": () => ({}), "operation.correct": () => ({}) });
     const dialog = await openDialog(action, "Pharmacy");
-    // The correction form does not take an empty note; the message names the movement as it was.
-    if (action === "Corregir") await userEvent.type(dialog.getByRole("textbox", { name: /^Descripción/ }), "New note");
+    // The message names the movement as it was, not by the note just typed.
+    if (action === "Corregir") await userEvent.type(dialog.getByRole("textbox", { name: /^Nota/ }), "New note");
     await userEvent.type(dialog.getByLabelText(reason), "Wrong");
     await userEvent.click(dialog.getByRole("button", { name: submit }));
     await waitFor(() => expect(success).toHaveBeenCalledWith(message));
@@ -250,11 +253,11 @@ describe("reversing", () => {
 
 describe("correcting", () => {
   it("opens the operation form filled in and sends the replacement", async () => {
-    const { inputsOf } = await setup([entry(1)], { "operation.correct": () => ({ reversalOperationId: "r", operationId: "n", replayed: false }) });
+    const { inputsOf } = await setup([spent()], { "operation.correct": () => ({ reversalOperationId: "r", operationId: "n", replayed: false }) });
     const dialog = await openDialog("Corregir", "Lunch 1");
     expect(dialog.getByText("La original se anula y esta toma su lugar. Las dos quedan en Movimientos.")).toBeInTheDocument();
     expect(selectTrigger("Pagado desde")).toHaveTextContent("Bank (ARS)");
-    expect(selectTrigger("Categoría")).toHaveTextContent("Food");
+    expect(selectTrigger("Categoría")).toHaveTextContent("Pharmacy");
     expect(dateValue("Fecha", dialog)).toBe("2026-12-01");
     const amount = dialog.getByLabelText("Importe (ARS)");
     expect(amount).toHaveValue("100");
@@ -271,20 +274,42 @@ describe("correcting", () => {
         operationId: entry(1).operationId,
         reason: "Typo",
         redateIfLocked: false,
+        categoryId: PHARMACY.id,
         replacement: {
           type: "EXPENSE",
           idempotencyKey: expect.any(String),
           effectiveAt: "2026-12-01T13:00:00.000Z",
           description: "Lunch 1",
           assetAccountId: BANK_ARS.id,
-          lines: [{ accountId: FOOD.id, amount: { currency: "ARS", amount: "90" } }],
+          lines: [{ accountId: SPENDING.id, amount: { currency: "ARS", amount: "90" } }],
         },
       },
     ]);
   });
 
+  it("opens a movement recorded from the home with its category", async () => {
+    const { inputsOf } = await setup([spent({ description: "" })], { "operation.correct": () => ({}) });
+    const dialog = await openDialog("Corregir", "Pharmacy");
+    expect(selectTrigger("Categoría")).toHaveTextContent("Pharmacy");
+    expect(dialog.getByRole("textbox", { name: /^Nota/ })).toHaveValue("");
+    await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
+    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
+    expect(inputsOf("operation.correct")[0]).toMatchObject({ categoryId: PHARMACY.id, replacement: { description: "", lines: [{ accountId: SPENDING.id }] } });
+  });
+
+  it("sends the category it is changed to", async () => {
+    const { inputsOf } = await setup([spent()], { "operation.correct": () => ({}) });
+    const dialog = await openDialog("Corregir", "Lunch 1");
+    await choose("Categoría", GROCERIES.name);
+    await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
+    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+    await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
+    expect(inputsOf("operation.correct")[0]).toMatchObject({ categoryId: GROCERIES.id });
+  });
+
   it("can move the replacement out of a locked period, when asked to", async () => {
-    const { inputsOf } = await setup([entry(1)], { "operation.correct": () => ({}) }, { ledger: { lockedThrough: "2026-12-15" } });
+    const { inputsOf } = await setup([spent()], { "operation.correct": () => ({}) }, { ledger: { lockedThrough: "2026-12-15" } });
     const dialog = await openDialog("Corregir", "Lunch 1");
     const redate = dialog.getByRole("checkbox", { name: "Si su fecha está bloqueada, moverla al primer día abierto, 16 dic 2026" });
     expect(redate).not.toBeChecked();
@@ -297,7 +322,7 @@ describe("correcting", () => {
 
   it("explains a locked period and lots in use", async () => {
     const answers = [reject("PERIOD_LOCKED", "2026-12-01 is on or before the lock date 2026-12-15"), reject("LOT_IN_USE")];
-    await setup([entry(1)], { "operation.correct": () => answers.shift()!() });
+    await setup([spent()], { "operation.correct": () => answers.shift()!() });
     const dialog = await openDialog("Corregir", "Lunch 1");
     await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
     await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
@@ -317,6 +342,7 @@ describe("correcting", () => {
   describe("a conversion between two foreign currencies", () => {
     const swap = entry(1, {
       type: "CONVERSION",
+      category: EXCHANGE,
       postings: [
         posting(BANK_USD, "-4", { functionalAmount: "-5000" }),
         posting(CLEARING_USD, "4", { functionalAmount: "5000" }),
@@ -359,6 +385,7 @@ describe("correcting", () => {
   it("pre-fills recorded decimals with a comma, the original value included, and sends them back unchanged", async () => {
     const swap = entry(1, {
       type: "CONVERSION",
+      category: EXCHANGE,
       postings: [
         posting(BANK_USD, "-1.505", { functionalAmount: "-5000.25" }),
         posting(CLEARING_USD, "1.505", { functionalAmount: "5000.25" }),

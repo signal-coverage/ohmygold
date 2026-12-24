@@ -17,7 +17,8 @@ const accountId = z.string().min(1);
 
 const money = z.strictObject({ currency: currencyCode, amount: positiveDecimal });
 const line = z.strictObject({ accountId, amount: money });
-const lines = z.array(line).min(1);
+/** What it was for is a category, a label beside the command, so an expense or an income is one line. */
+const oneLine = z.array(line).length(1, "debe tener exactamente una línea");
 
 const rateOverride = z.strictObject({
   base: currencyCode,
@@ -47,8 +48,8 @@ const openingCost = z.discriminatedUnion("kind", [
 
 export const postCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...common, type: z.literal("OPENING_BALANCE"), accountId, amount: money, cost: openingCost.optional() }),
-  z.strictObject({ ...categorized, type: z.literal("INCOME"), assetAccountId: accountId, incomeLines: lines, deductionLines: lines.optional() }),
-  z.strictObject({ ...categorized, type: z.literal("EXPENSE"), assetAccountId: accountId, lines }),
+  z.strictObject({ ...categorized, type: z.literal("INCOME"), assetAccountId: accountId, incomeLines: oneLine }),
+  z.strictObject({ ...categorized, type: z.literal("EXPENSE"), assetAccountId: accountId, lines: oneLine }),
   z.strictObject({ ...categorized, type: z.literal("TRANSFER"), fromAccountId: accountId, toAccountId: accountId, amount: money }),
   z.strictObject({
     ...categorized,
@@ -82,13 +83,13 @@ export function parsePostCommand(input: unknown): PostCommand {
 
 /** Every account a command names, with where it appears. */
 function accountRefs(command: PostCommand): [path: string, id: string][] {
-  const lines = (path: string, list: readonly { accountId: string }[] | undefined): [string, string][] => (list ?? []).map((l, i) => [`${path}.${i}.accountId`, l.accountId]);
+  const lines = (path: string, list: readonly { accountId: string }[]): [string, string][] => list.map((l, i) => [`${path}.${i}.accountId`, l.accountId]);
   switch (command.type) {
     case "OPENING_BALANCE":
     case "ADJUSTMENT":
       return [["accountId", command.accountId]];
     case "INCOME":
-      return [["assetAccountId", command.assetAccountId], ...lines("incomeLines", command.incomeLines), ...lines("deductionLines", command.deductionLines)];
+      return [["assetAccountId", command.assetAccountId], ...lines("incomeLines", command.incomeLines)];
     case "EXPENSE":
       return [["assetAccountId", command.assetAccountId], ...lines("lines", command.lines)];
     case "TRANSFER":

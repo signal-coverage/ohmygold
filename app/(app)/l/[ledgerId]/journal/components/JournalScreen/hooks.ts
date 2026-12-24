@@ -14,12 +14,14 @@ export function useJournalScreen() {
   const { ledgerId } = useCurrentLedger();
   const [filters, setFilters] = useState<JournalFilters>({});
   const accounts = trpc.account.list.useQuery({ ledgerId });
+  const categories = trpc.category.list.useQuery({ ledgerId });
   const journal = trpc.operation.journal.useInfiniteQuery({ ledgerId, ...defined(filters) }, { getNextPageParam: (page) => page.nextCursor });
   const later = useLaterReversals(filters);
   const items = [...(journal.data?.pages ?? []), ...later.pages].flatMap((page) => page.items);
   return {
     newOperationPath: ledgerPath(ledgerId, "/operations/new"),
     accounts,
+    categories,
     journal,
     filters,
     setFilters,

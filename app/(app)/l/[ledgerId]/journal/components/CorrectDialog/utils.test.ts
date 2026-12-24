@@ -1,25 +1,45 @@
 import { describe, expect, it } from "vitest";
 import { commandSchema, emptyValues } from "@/components/OperationForm/utils";
 import type { Book, OperationType } from "@/components/OperationForm/types";
-import { OWNER } from "@/server/application/testing/fixtures";
+import { isCategoryType } from "@/server/application/categories/consts";
+import { SYSTEM_KEYS } from "@/server/application/system-keys";
+import { OWNER, SEEDED } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
+import { createCategory } from "@/server/application/use-cases/create-category";
 import { getJournal } from "@/server/application/use-cases/get-journal";
 import { listAccounts } from "@/server/application/use-cases/list-accounts";
+import { listCategories } from "@/server/application/use-cases/list-categories";
+import { postOperation } from "@/server/application/use-cases/post-operation";
 import { originalValues } from "./utils";
 
 type World = Awaited<ReturnType<typeof setupPostingWorld>>;
 
+/** `command` as it is recorded now: its one line on the account that takes spending or income. */
+async function onBooksAccount({ run }: World, command: Record<string, unknown>) {
+  const field = command.type === "EXPENSE" ? "lines" : command.type === "INCOME" ? "incomeLines" : undefined;
+  if (field === undefined) return command;
+  const keys = await run("read", (tx) => tx.accounts.systemKeys());
+  const accountId = keys.get(command.type === "EXPENSE" ? SYSTEM_KEYS.expenses : SYSTEM_KEYS.income)!;
+  return { ...command, [field]: (command[field] as object[]).map((line) => ({ ...line, accountId })) };
+}
+
 /** Records `command` with the real use cases, reads it back from the journal and builds the form's command from that. */
 async function roundTrip(prepare: (world: World) => Promise<Record<string, unknown>>) {
   const base = await setupPostingWorld();
-  const command = await prepare(base);
-  await base.post(command);
-  const accounts = await listAccounts(base.world.deps, { ledgerId: base.ledgerId, actor: OWNER });
-  const [item] = (await getJournal(base.world.deps, { ledgerId: base.ledgerId, actor: OWNER })).items;
+  const command = await onBooksAccount(base, await prepare(base));
+  const at = { ledgerId: base.ledgerId, actor: OWNER };
+  const type = String(command.type);
+  const categoryId = isCategoryType(type) ? (await createCategory(base.world.deps, { ...at, type, name: "Filed", icon: "other", colour: "neutral" })).id : undefined;
+  await postOperation(base.world.deps, { ...at, command, ...(categoryId !== undefined && { categoryId }) });
+  const accounts = await listAccounts(base.world.deps, at);
+  const categories = await listCategories(base.world.deps, at);
+  const [item] = (await getJournal(base.world.deps, at)).items;
   const original = originalValues(item!, accounts, { functional: "ARS" });
-  if (original === undefined) return { command, rebuilt: undefined };
+  const recorded = { command, categoryId, item: item!, accounts };
+  if (original === undefined) return { ...recorded, rebuilt: undefined, original: undefined, filedUnder: undefined };
   const book: Book = {
     accounts,
+    categories,
     currencies: [
       { code: "ARS", scale: 2 },
       { code: "USDC", scale: 6 },
@@ -30,8 +50,8 @@ async function roundTrip(prepare: (world: World) => Promise<Record<string, unkno
   };
   // What the journal does not tell is left for the person to type.
   const typed = { ...emptyValues(), ...original.values, reason: "found cash", ...(original.values.overrideBase && { overrideReason: "typed again" }) };
-  const rebuilt = commandSchema(original.type as OperationType, book).parse(typed);
-  return { command, rebuilt: { ...rebuilt, idempotencyKey: command.idempotencyKey }, original };
+  const built = commandSchema(original.type as OperationType, book).parse(typed);
+  return { ...recorded, rebuilt: { ...built.command, idempotencyKey: command.idempotencyKey }, original, filedUnder: built.categoryId };
 }
 const fund = async (world: World) => void (await world.post(world.commands.income({ effectiveAt: "2026-03-10T11:00:00.000Z" })));
 const usdc = (amount: string) => ({ currency: "USDC", amount });
@@ -84,8 +104,17 @@ describe("originalValues", () => {
       },
     ],
   ])("gives back the command of: %s", async (_name, prepare) => {
-    const { command, rebuilt } = await roundTrip(prepare);
+    const { command, rebuilt, categoryId, filedUnder } = await roundTrip(prepare);
     expect(rebuilt).toEqual(command);
+    expect(filedUnder).toBe(categoryId);
+  });
+
+  it("starts from the category the journal says, and from none when it says none", async () => {
+    const { item, accounts, categoryId } = await roundTrip(async (w) => w.commands.expenseArs("12.5"));
+    expect(originalValues(item, accounts, { functional: "ARS" })!.values.categoryId).toBe(categoryId);
+    const { category: _category, ...unlabelled } = item;
+    void _category;
+    expect(originalValues(unlabelled, accounts, { functional: "ARS" })!.values.categoryId).toBeNull();
   });
 
   it("fills the fields with a decimal comma and no grouping", async () => {
@@ -103,16 +132,15 @@ describe("originalValues", () => {
   });
 
   it("refuses an operation with several lines, which the form cannot hold", async () => {
-    const split = await roundTrip(async (w) =>
-      w.commands.expenseArs("1", {
-        lines: [
-          { accountId: w.ids.food, amount: ars("1") },
-          { accountId: w.ids.food, amount: ars("2") },
-        ],
-      }),
-    );
-    expect(split.rebuilt).toBeUndefined();
-    const withheld = await roundTrip(async (w) => w.commands.income({ deductionLines: [{ accountId: w.ids.food, amount: usdc("1") }] }));
-    expect(withheld.rebuilt).toBeUndefined();
+    // Nothing writes one any more, so it is made from a recorded one.
+    const withAnotherCategoryLine = async (prepare: (world: World) => Promise<Record<string, unknown>>) => {
+      const { item, accounts } = await roundTrip(prepare);
+      const food = accounts.find((a) => a.name === SEEDED.food)!;
+      const split = { ...item, postings: [...item.postings, { ...item.postings[0]!, accountId: food.id }] };
+      return originalValues(split, accounts, { functional: "ARS" });
+    };
+    expect(await withAnotherCategoryLine(async (w) => w.commands.expenseArs("1"))).toBeUndefined();
+    // An income with something withheld from it shows an expense beside its line.
+    expect(await withAnotherCategoryLine(async (w) => w.commands.income())).toBeUndefined();
   });
 });

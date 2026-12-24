@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { accountOptions, categoriesOf, holdingAccounts } from "@/lib/accounts/options";
-import { ACCOUNTS, BANK_ARS, BANK_USD, FOOD, SALARY, account } from "@/lib/testing/accounts";
+import { accountOptions, holdingAccounts, isBookkeeping } from "@/lib/accounts/options";
+import { ACCOUNTS, BANK_ARS, BANK_USD, FOOD, account } from "@/lib/testing/accounts";
 
 const names = (list: { name: string }[]) => list.map((a) => a.name);
 
@@ -11,9 +11,9 @@ describe("account pickers", () => {
     expect(names(holdingAccounts(ACCOUNTS, ["ASSET", "LIABILITY"]))).toContain("Card");
   });
 
-  it("offers no system account as a category", () => {
-    expect(categoriesOf(ACCOUNTS, "EXPENSE")).toEqual([FOOD]);
-    expect(categoriesOf(ACCOUNTS, "INCOME")).toEqual([SALARY]);
+  it("keeps every system account to the books, but the two that take spending and income", () => {
+    expect(names(ACCOUNTS.filter((a) => a.isSystem && !isBookkeeping(a)))).toEqual(["Gastos", "Ingresos"]);
+    expect(ACCOUNTS.filter((a) => !a.isSystem && isBookkeeping(a))).toEqual([]);
   });
 
   it("labels an account with its parents and its currency", () => {

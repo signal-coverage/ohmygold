@@ -14,7 +14,7 @@ import { useJournalScreen } from "./hooks";
 import { MORE, SCREEN } from "./styles";
 
 export function JournalScreen() {
-  const { newOperationPath, accounts, journal, filters, setFilters, reversals, reversal, correction } = useJournalScreen();
+  const { newOperationPath, accounts, categories, journal, filters, setFilters, reversals, reversal, correction } = useJournalScreen();
   return (
     <div className={SCREEN}>
       <PageHeader
@@ -45,7 +45,7 @@ export function JournalScreen() {
         )}
       </QueryState>
       <ReverseDialog item={reversal.subject} onClose={reversal.close} />
-      <CorrectDialog item={correction.subject} accounts={accounts} onClose={correction.close} />
+      <CorrectDialog item={correction.subject} accounts={accounts} categories={categories} onClose={correction.close} />
     </div>
   );
 }

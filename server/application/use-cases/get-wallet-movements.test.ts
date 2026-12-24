@@ -116,9 +116,9 @@ describe("getWalletMovements", () => {
   });
 
   it("signs money that enters or leaves and leaves a move unsigned", async () => {
-    const { post, commands, items, id } = await setup();
+    const { post, commands, items } = await setup();
     await post(commands.opening("Banco", "1000"));
-    await post(commands.income("500", "2026-03-02", { deductionLines: [{ accountId: id("Redondeo"), amount: money("ARS", "50") }] }));
+    await post(commands.income("500", "2026-03-02"));
     await post(commands.transfer("100", "2026-03-03"));
     await post(commands.buyUsd("500", "0.5", "2026-03-04"));
     await post(commands.adjustment("DECREASE", "5", "2026-03-06"));
@@ -129,7 +129,7 @@ describe("getWalletMovements", () => {
     expect(purchase).toMatchObject({ type: "CONVERSION", direction: "MOVE", amount: "500", currency: "ARS", accountName: "Banco", toAccountName: "Dólares", received: money("USD", "0.5") });
     expect(transfer).toMatchObject({ type: "TRANSFER", direction: "MOVE", amount: "100", currency: "ARS", accountName: "Banco", toAccountName: "Efectivo" });
     expect(transfer!.received).toBeUndefined();
-    expect(income).toMatchObject({ type: "INCOME", direction: "IN", amount: "450", categoryName: "Sueldo", accountName: "Banco" });
+    expect(income).toMatchObject({ type: "INCOME", direction: "IN", amount: "500", categoryName: "Sueldo", accountName: "Banco" });
     expect(opening).toMatchObject({ type: "OPENING_BALANCE", direction: "IN", amount: "1000", currency: "ARS", accountName: "Banco" });
     expect(opening!.categoryName).toBeUndefined();
     expect(adjustment!.categoryName).toBeUndefined();
@@ -154,21 +154,10 @@ describe("getWalletMovements", () => {
 
   it("gives no draft for what the panel cannot hold", async () => {
     const { world, ledgerId, post, commands, items, id, category } = await setup();
-    const open = async (name: string) =>
-      (await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "EXPENSE", name, subtype: "CUSTOM", openedAt: "2026-01-01" })).accountId;
-    const [food, leisure] = [await open("Comida"), await open("Ocio")];
     await post(commands.opening("Banco", "1000"));
     await post(commands.openingUsd("100", "100000"));
     const { accountId: crypto } = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Cripto", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" });
-    const lines = [
-      { accountId: food, amount: money("ARS", "1") },
-      { accountId: leisure, amount: money("ARS", "2") },
-    ];
-    await post(commands.expense("3", "Comida", "2026-03-01", { lines, description: "two categories", categoryId: undefined }));
-    // Labelled, so only its second line keeps the panel from saving it as one.
-    await post(commands.expense("3", "Comida", "2026-03-01", { lines, description: "two lines under one label" }));
     await post(commands.expense("6", "Comida", "2026-03-08", { description: "with no label", categoryId: undefined }));
-    await post(commands.income("500", "2026-03-02", { description: "with a deduction", deductionLines: [{ accountId: food, amount: money("ARS", "50") }] }));
     await post({
       type: "CONVERSION",
       fromAccountId: id("Dólares"),
@@ -187,7 +176,6 @@ describe("getWalletMovements", () => {
     const list = await items();
 
     expect(list.filter((m) => m.draft !== undefined).map((m) => m.description)).toEqual([]);
-    expect(list.find((m) => m.description === "two categories")).toMatchObject({ amount: "-3", categoryName: "Comida, Ocio" });
   });
 
   it("says a dollar expense with later dollar activity would lose its date", async () => {

@@ -38,11 +38,7 @@ export function planOperation(
         }),
       });
     case "INCOME":
-      return planIncome(withOverrides, {
-        assetAccountId: command.assetAccountId,
-        incomeLines: command.incomeLines.map(lineOf),
-        ...(command.deductionLines && { deductionLines: command.deductionLines.map(lineOf) }),
-      });
+      return planIncome(withOverrides, { assetAccountId: command.assetAccountId, incomeLines: command.incomeLines.map(lineOf) });
     case "EXPENSE":
       return planExpense(withOverrides, { assetAccountId: command.assetAccountId, lines: command.lines.map(lineOf) });
     case "TRANSFER":

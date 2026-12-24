@@ -51,6 +51,14 @@ describe("parsePostCommand", () => {
     expect(issuesOf({ ...META, ...VALID.INCOME, surprise: true }).length).toBeGreaterThan(0);
   });
 
+  it("takes exactly one line and no deductions", () => {
+    const [earned] = VALID.INCOME.incomeLines;
+    const [spent] = VALID.EXPENSE.lines;
+    for (const count of [[], [earned, earned]]) expect(issuesOf({ ...META, ...VALID.INCOME, incomeLines: count }).join(" ")).toContain("incomeLines");
+    for (const count of [[], [spent, spent]]) expect(issuesOf({ ...META, ...VALID.EXPENSE, lines: count }).join(" ")).toContain("lines");
+    expect(issuesOf({ ...META, ...VALID.INCOME, deductionLines: [spent] }).join(" ")).toContain("deductionLines");
+  });
+
   it.each(["INCOME", "EXPENSE", "TRANSFER", "CONVERSION"] as const)("takes a %s with no description, which its category titles", (type) => {
     expect(parsePostCommand({ ...META, ...VALID[type], description: "   " }).description).toBe("");
   });

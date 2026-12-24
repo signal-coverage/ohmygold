@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import type { OperationCommand, OperationType } from "@/components/OperationForm";
+import type { OperationCommand, OperationExtra, OperationType } from "@/components/OperationForm";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { useRefreshBooks } from "@/lib/ledger/refresh";
 import { ledgerPath } from "@/lib/ledger/routes";
@@ -8,6 +8,7 @@ import { trpc, type RouterOutputs } from "@/lib/trpc/client";
 export function useNewOperation() {
   const { ledgerId } = useCurrentLedger();
   const accounts = trpc.account.list.useQuery({ ledgerId });
+  const categories = trpc.category.list.useQuery({ ledgerId });
   const refreshBooks = useRefreshBooks();
   // Settled, not only succeeded: when the reply is lost the operation may exist all the same.
   const post = trpc.operation.post.useMutation({ onSettled: refreshBooks });
@@ -16,9 +17,9 @@ export function useNewOperation() {
   // The router keeps the page mounted: old news would still be here on the way back.
   useLayoutEffect(() => () => setRecorded(undefined), []);
 
-  async function record(command: OperationCommand) {
+  async function record(command: OperationCommand, { categoryId }: OperationExtra) {
     setRecorded(undefined);
-    setRecorded(await post.mutateAsync({ ledgerId, command }));
+    setRecorded(await post.mutateAsync({ ledgerId, command, ...(categoryId !== undefined && { categoryId }) }));
   }
 
   function changeType(next: OperationType) {
@@ -26,5 +27,5 @@ export function useNewOperation() {
     setRecorded(undefined);
   }
 
-  return { accounts, type, changeType, record, recorded, accountsPath: ledgerPath(ledgerId, "/accounts"), journalPath: ledgerPath(ledgerId, "/journal") };
+  return { accounts, categories, type, changeType, record, recorded, accountsPath: ledgerPath(ledgerId, "/accounts"), journalPath: ledgerPath(ledgerId, "/journal") };
 }

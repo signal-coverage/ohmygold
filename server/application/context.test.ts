@@ -187,8 +187,8 @@ describe("what a command needs", () => {
     expect(currencyCodesOf(conversion).sort()).toEqual(["ARS", "USD", "USDC"]);
     const transfer = parsePostCommand({ ...META, type: "TRANSFER", fromAccountId: "a", toAccountId: "b", amount: money("USDC") });
     expect(currencyCodesOf(transfer)).toEqual(["USDC"]);
-    const income = parsePostCommand({ ...META, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "i", amount: money("USDC") }], deductionLines: [{ accountId: "t", amount: money("ARS") }] });
-    expect(currencyCodesOf(income).sort()).toEqual(["ARS", "USDC"]);
+    const income = parsePostCommand({ ...META, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "i", amount: money("USDC") }] });
+    expect(currencyCodesOf(income)).toEqual(["USDC"]);
     const opening = parsePostCommand({ ...META, type: "OPENING_BALANCE", accountId: "a", amount: money("BTC"), cost: { kind: "EXPLICIT", functional: money("ARS") } });
     expect(currencyCodesOf(opening).sort()).toEqual(["ARS", "BTC"]);
   });

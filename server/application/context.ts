@@ -20,7 +20,7 @@ export function currencyCodesOf(command: PostCommand): string[] {
       if (command.cost?.kind === "EXPLICIT") add(command.cost.functional);
       break;
     case "INCOME":
-      for (const line of [...command.incomeLines, ...(command.deductionLines ?? [])]) add(line.amount);
+      for (const line of command.incomeLines) add(line.amount);
       break;
     case "EXPENSE":
       for (const line of command.lines) add(line.amount);

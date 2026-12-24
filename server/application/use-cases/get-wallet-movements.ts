@@ -206,15 +206,15 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
 }
 
 /**
- * For a labelled movement only. The panel holds one line and no deductions, or a move, between accounts it offers, with the
+ * For a labelled movement only. The panel holds an expense or an income, or a move, between accounts it offers, with the
  * functional currency on at least one side of an exchange.
  */
 function draftOf(books: Books, command: PostCommand, categoryId: string, note: string): WalletDraft | undefined {
   const holdsMoney = (id: string) => isMoney(accountOf(books, id));
 
   const categorized = (kind: "EXPENSE" | "INCOME", accountId: string, lines: readonly { accountId: string; amount: Figure }[]): WalletDraft | undefined => {
-    const [line, ...rest] = lines;
-    if (!line || rest.length > 0) return undefined;
+    const [line] = lines;
+    if (!line) return undefined;
     if (!holdsMoney(accountId) || !isCategory(accountOf(books, line.accountId))) return undefined;
     return { kind, accountId, categoryId, amount: line.amount.amount, note };
   };
@@ -225,7 +225,7 @@ function draftOf(books: Books, command: PostCommand, categoryId: string, note: s
     case "EXPENSE":
       return categorized("EXPENSE", command.assetAccountId, command.lines);
     case "INCOME":
-      return command.deductionLines ? undefined : categorized("INCOME", command.assetAccountId, command.incomeLines);
+      return categorized("INCOME", command.assetAccountId, command.incomeLines);
     case "TRANSFER":
       return moved(command.fromAccountId, command.toAccountId, command.amount.amount, "");
     case "CONVERSION": {

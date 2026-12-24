@@ -2,7 +2,9 @@
 
 import { DateTimeField } from "@/components/DateTimeField";
 import { Form } from "@/components/Form";
+import { Alert } from "@/components/ui/Alert";
 import { TextField } from "@/components/ui/TextField";
+import { isCategoryType } from "@/server/application/categories/consts";
 import { MissingRate } from "./components/MissingRate";
 import { RateOverrideField } from "./components/RateOverrideField";
 import { SavedBefore } from "./components/SavedBefore";
@@ -11,10 +13,11 @@ import { useOperationForm } from "./hooks";
 import type { OperationFormProps } from "./types";
 
 /** Records one operation, or replaces one when given an `original`. Give it a `key` per type: each starts afresh. */
-export function OperationForm({ type, accounts, original, submitLabel, onSubmit, header, validateHeader, actions }: OperationFormProps) {
-  const { form, book, readOnlyReason, journalPath, missingRate, overriddenBase } = useOperationForm({ type, accounts, original, onSubmit });
+export function OperationForm({ type, accounts, categories, original, submitLabel, onSubmit, header, validateHeader, actions }: OperationFormProps) {
+  const { form, book, readOnlyReason, unsupported, journalPath, missingRate, overriddenBase } = useOperationForm({ type, accounts, categories, original, onSubmit });
   const { values, errors, setField } = form;
   const Fields = FIELDS[type];
+  const isNoted = isCategoryType(type);
 
   function submit() {
     if (validateHeader === undefined || validateHeader()) void form.submit();
@@ -26,12 +29,20 @@ export function OperationForm({ type, accounts, original, submitLabel, onSubmit,
     return form.formError;
   }
 
+  if (unsupported !== undefined) return <Alert tone="info" title={unsupported} />;
+
   return (
     <Form label="Operación" submitLabel={submitLabel} onSubmit={submit} isSubmitting={form.isSubmitting} readOnlyReason={readOnlyReason} error={errorContent()} actions={actions}>
       {header}
       <Fields form={form} book={book} />
       <DateTimeField label="Cuándo" value={values.at} onChange={(at) => setField("at", at)} errorMessage={errors.at} isRequired />
-      <TextField label="Descripción" value={values.description} onChange={(text) => setField("description", text)} errorMessage={errors.description} isRequired />
+      <TextField
+        label={isNoted ? "Nota (opcional)" : "Descripción"}
+        value={values.description}
+        onChange={(text) => setField("description", text)}
+        errorMessage={errors.description}
+        isRequired={!isNoted}
+      />
       {overriddenBase !== undefined && <RateOverrideField form={form} book={book} base={overriddenBase} />}
     </Form>
   );

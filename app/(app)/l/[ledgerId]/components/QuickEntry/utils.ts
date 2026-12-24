@@ -1,7 +1,7 @@
 import { holdingAccounts } from "@/lib/accounts/options";
 import type { Account } from "@/lib/accounts/types";
 import { formSchema, type Checker, type Scaled } from "@/lib/forms/checker";
-import { parseAmountInput, toInputText } from "@/lib/format";
+import { figureOf, parseAmountInput, toInputText } from "@/lib/format";
 import type { WalletMovement } from "@/lib/wallet/types";
 import type { CategoryType } from "@/server/application/categories/consts";
 import type { CategoryListItem } from "@/server/application/use-cases/list-categories";
@@ -93,11 +93,8 @@ const ids = (items: readonly { id: string }[]) => items.map((item) => item.id);
 /** `1.250,50` as the API takes it, without the zeros that say nothing: `1250.5`. */
 const plain = (value: string) => (value === "" ? "" : d(value).toFixed());
 
-/** The figure a typed amount says, however it is written. What says none stays as it is. */
-function figureOf(text: string | null): string | null {
-  const parsed = text === null ? undefined : parseAmountInput(text, ANY_SCALE);
-  return parsed?.ok ? plain(parsed.value) : text;
-}
+/** `figureOf` for a field that may hold nothing at all. */
+const figure = (text: string | null) => (text === null ? null : figureOf(text));
 
 /**
  * Whether the category is the one thing that differs from a draft. Only what the draft's kind shows counts: the tabs share
@@ -110,8 +107,8 @@ export function onlyCategoryChanged(values: QuickEntryValues, draft: NonNullable
     values.accountId === saved.accountId &&
     values.date === saved.date &&
     values.note.trim() === saved.note.trim() &&
-    figureOf(values.amount) === figureOf(saved.amount) &&
-    (draft.kind !== "MOVE" || (values.toAccountId === saved.toAccountId && figureOf(values.received) === figureOf(saved.received)))
+    figure(values.amount) === figure(saved.amount) &&
+    (draft.kind !== "MOVE" || (values.toAccountId === saved.toAccountId && figure(values.received) === figure(saved.received)))
   );
 }
 

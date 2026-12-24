@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { OperationCommand } from "@/components/OperationForm";
+import type { OperationCommand, OperationExtra } from "@/components/OperationForm";
 import { useToast } from "@/components/ui/Toast";
 import { addDays, formatLocalDate } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
@@ -9,7 +9,7 @@ import { titleOf } from "../../../JournalScreen/utils";
 import { originalValues } from "../../utils";
 import type { CorrectFormProps } from "./types";
 
-export function useCorrection({ item, accounts, onDone }: CorrectFormProps) {
+export function useCorrection({ item, accounts, onDone }: Pick<CorrectFormProps, "item" | "accounts" | "onDone">) {
   const { ledgerId, ledger } = useCurrentLedger();
   const toast = useToast();
   const original = useMemo(
@@ -36,8 +36,8 @@ export function useCorrection({ item, accounts, onDone }: CorrectFormProps) {
     redateIfLocked,
     setRedate,
     firstOpenDay: ledger.lockedThrough === undefined ? undefined : formatLocalDate(addDays(ledger.lockedThrough, 1)),
-    async save(replacement: OperationCommand) {
-      await correct.mutateAsync({ ledgerId, operationId: item.operationId, reason: reason.trim(), replacement, redateIfLocked });
+    async save(replacement: OperationCommand, { categoryId }: OperationExtra) {
+      await correct.mutateAsync({ ledgerId, operationId: item.operationId, reason: reason.trim(), replacement, redateIfLocked, ...(categoryId !== undefined && { categoryId }) });
       toast.success(`Se corrigió ${titleOf(item)}.`);
       onDone();
     },

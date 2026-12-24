@@ -29,6 +29,9 @@ export const UNRECONCILED = system(24, "UNRECONCILED_DIFFERENCE", "Unreconciled 
 export const CLEARING_USD = system(28, "FX_CLEARING:USD", "FX Clearing USD", "ASSET", { currency: "USD" });
 export const CLEARING_ARS = system(29, "FX_CLEARING:ARS", "FX Clearing ARS", "ASSET", { currency: "ARS" });
 export const CLEARING_EUR = system(30, "FX_CLEARING:EUR", "FX Clearing EUR", "ASSET", { currency: "EUR" });
+/** Where spending and income are posted; what they were for is a category, not an account. */
+export const SPENDING = system(31, "EXPENSES", "Gastos", "EXPENSE");
+export const EARNINGS = system(32, "INCOME", "Ingresos", "INCOME");
 
-export const SYSTEM_ACCOUNTS = [OPENING, FX_GAIN, FX_LOSS, ROUNDING, UNRECONCILED, CLEARING_USD, CLEARING_ARS, CLEARING_EUR];
+export const SYSTEM_ACCOUNTS = [OPENING, FX_GAIN, FX_LOSS, ROUNDING, UNRECONCILED, CLEARING_USD, CLEARING_ARS, CLEARING_EUR, SPENDING, EARNINGS];
 export const ACCOUNTS = [BANK_ARS, CASH_ARS, BANK_USD, WALLET_USD, CARD_ARS, SALARY, FOOD, BANK_EUR, ...SYSTEM_ACCOUNTS];
