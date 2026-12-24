@@ -2,16 +2,17 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNTS, BANK_ARS, BANK_USD, SYSTEM_ACCOUNTS } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, SYSTEM_ACCOUNTS } from "@/lib/testing/accounts";
 import { entry } from "@/lib/testing/journal";
 import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import type { ApiHandlers } from "@/lib/testing/renderWithApi";
-import { NOW, balance, netWorth, partialNetWorth } from "@/lib/testing/reports";
+import { NOW, netWorth, partialNetWorth } from "@/lib/testing/reports";
+import { movement, overview } from "@/lib/testing/wallet";
 import { AccountsScreen } from "./accounts/components/AccountsScreen";
 import { AssertionsScreen } from "./assertions/components/AssertionsScreen";
 import { AuditScreen } from "./audit/components/AuditScreen";
-import { DashboardScreen } from "./components/DashboardScreen";
+import { HomeScreen } from "./components/HomeScreen";
 import { ImportExportScreen } from "./import-export/components/ImportExportScreen";
 import { JournalScreen } from "./journal/components/JournalScreen";
 import { NewOperationScreen } from "./operations/new/components/NewOperationScreen";
@@ -48,13 +49,14 @@ const BASIS = { rateSource: "manual", maxAgeMs: 0 };
 const MONTH = { month: "2026-12", income: "0.00", expense: "0.00", net: "0.00", inflow: "0.00", outflow: "0.00" };
 const DATA: ApiHandlers = {
   "account.list": () => ACCOUNTS,
+  "wallet.overview": () => overview(),
+  "wallet.movements": () => ({ items: [movement()], hasMore: false }),
   "operation.journal": () => ({ items: [entry(1)] }),
   "rate.list": () => [
     { id: "r", base: "USD", quote: "ARS", rate: "1250", effectiveAt: NOW, source: "manual", sourceType: "MANUAL", createdAt: NOW },
   ],
   "audit.integrityCheck": () => ({ findings: [], checkedEntries: 1 }),
   "workbook.imports.list": () => [],
-  "report.balances": () => ({ asOf: NOW, lines: [balance(BANK_ARS, "1000"), balance(BANK_USD, "10")] }),
   "report.netWorth": () => partialNetWorth(),
   "report.incomeExpense": () => ({
     displayCurrency: "ARS",
@@ -83,7 +85,7 @@ const DATA: ApiHandlers = {
 };
 
 const LOADED: [string, ReactNode][] = [
-  ["Panel", <DashboardScreen key="" />],
+  ["Inicio", <HomeScreen key="" />],
   ["Cuentas", <AccountsScreen key="" />],
   ["Nueva operación", <NewOperationScreen key="" />],
   ["Diario", <JournalScreen key="" />],
@@ -166,14 +168,15 @@ describe("a ledger with nothing in it", () => {
   const EMPTY: ApiHandlers = {
     ...DATA,
     "account.list": () => SYSTEM_ACCOUNTS,
+    "wallet.overview": () => overview({ accounts: [] }),
+    "wallet.movements": () => ({ items: [], hasMore: false }),
     "operation.journal": () => ({ items: [] }),
     "rate.list": () => [],
-    "report.balances": () => ({ asOf: NOW, lines: [] }),
     "report.netWorth": () => netWorth({ lines: [], total: "0.00" }),
   };
 
   it.each([
-    ["Panel", <DashboardScreen key="" />, "Todavía no se registró nada. Así se empieza."],
+    ["Inicio", <HomeScreen key="" />, "Todavía no se registró nada. Así se empieza."],
     ["Cuentas", <AccountsScreen key="" />, "Todavía no tiene cuentas"],
     ["Nueva operación", <NewOperationScreen key="" />, "Todavía no hay una cuenta en la que registrar"],
     ["Diario", <JournalScreen key="" />, "Todavía no se registró nada."],

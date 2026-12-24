@@ -1,0 +1,284 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SYSTEM_ACCOUNTS, account } from "@/lib/testing/accounts";
+import { LEDGER_A } from "@/lib/testing/ledgers";
+import { renderInLedger } from "@/lib/testing/renderInLedger";
+import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
+import { BANCO, DOLARES, flow, movement, overview } from "@/lib/testing/wallet";
+import { HomeScreen } from ".";
+
+const MOVEMENTS = [
+  movement({ editedAt: "2026-12-23T15:00:00.000Z" }),
+  movement({ operationId: "in", type: "INCOME", description: "Sueldo de diciembre", direction: "IN", categoryName: "Sueldo", amount: "500", effectiveAt: "2026-12-05T09:30:00.000Z" }),
+  movement({
+    operationId: "move",
+    type: "TRANSFER",
+    description: "Movimiento entre cuentas",
+    direction: "MOVE",
+    accountName: "Banco",
+    toAccountName: "Efectivo",
+    categoryName: undefined,
+    amount: "100",
+    effectiveAt: "2026-12-04T12:00:00.000Z",
+    draft: undefined,
+  }),
+];
+
+const HANDLERS: ApiHandlers = {
+  "wallet.overview": () => overview(),
+  "wallet.movements": () => ({ items: MOVEMENTS, hasMore: false }),
+};
+
+const setup = (handlers: ApiHandlers = {}, ledger = {}) => renderInLedger(<HomeScreen />, { ...HANDLERS, ...handlers }, ledger);
+const loaded = () => waitFor(() => expect(screen.queryByRole("status", { name: /^Cargando/ })).not.toBeInTheDocument());
+const region = (name: string) => screen.getByRole("region", { name });
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("the home", () => {
+  it("is titled Inicio, with a section for each thing it answers", async () => {
+    await setup();
+    await loaded();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Inicio");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Disponible", "Gasto por categoría", "Este mes", "Movimientos"]);
+  });
+
+  it("asks each thing about the ledger of the page", async () => {
+    const { inputsOf } = await setup();
+    await loaded();
+    expect(inputsOf("wallet.overview")).toEqual([{ ledgerId: LEDGER_A }]);
+    expect(inputsOf("wallet.movements")).toEqual([{ ledgerId: LEDGER_A }]);
+  });
+
+  it("has no table and no accounting words", async () => {
+    await setup();
+    await loaded();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/débito|crédito|asiento|libro mayor/i);
+  });
+
+  it("reads again when it is opened again, so what was changed elsewhere shows", async () => {
+    let amount = "1210";
+    function Reopenable() {
+      const [isOpen, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen(!isOpen)}>Ir y volver</button>
+          {isOpen && <HomeScreen />}
+        </>
+      );
+    }
+    await renderInLedger(<Reopenable />, { ...HANDLERS, "wallet.overview": () => overview({ available: [{ currency: "ARS", amount }] }) });
+    await loaded();
+    await userEvent.click(screen.getByRole("button", { name: "Ir y volver" }));
+    amount = "77";
+    await userEvent.click(screen.getByRole("button", { name: "Ir y volver" }));
+    await waitFor(() => expect(region("Disponible")).toHaveTextContent("77,00 ARS"));
+  });
+});
+
+describe("available money", () => {
+  it("has a figure per currency, never summed and never incomplete", async () => {
+    await setup();
+    await loaded();
+    expect(region("Disponible")).toHaveTextContent("1.210,00 ARS");
+    expect(region("Disponible")).toHaveTextContent("US$ 90,00");
+    expect(region("Disponible")).not.toHaveTextContent("1.300,00");
+    expect(screen.queryByText("Incompleto")).not.toBeInTheDocument();
+  });
+
+  it("has a card per account with its balance in its own currency", async () => {
+    await setup();
+    await loaded();
+    const cards = within(region("Disponible")).getAllByRole("listitem");
+    expect(cards).toHaveLength(3);
+    expect(within(region("Disponible")).getByRole("listitem", { name: "Banco" })).toHaveTextContent("960,00 ARS");
+    expect(within(region("Disponible")).getByRole("listitem", { name: "Dólares" })).toHaveTextContent("US$ 90,00");
+  });
+
+  it("writes an overdrawn account with a minus sign", async () => {
+    await setup({ "wallet.overview": () => overview({ accounts: [BANCO, { ...DOLARES, balance: "-5" }] }) });
+    await loaded();
+    expect(within(region("Disponible")).getByRole("listitem", { name: "Dólares" })).toHaveTextContent("\u2212US$ 5,00");
+  });
+});
+
+describe("spending by category", () => {
+  it("lists each category with its amount and share beside a chart that is only decoration", async () => {
+    await setup();
+    await loaded();
+    const food = within(region("Gasto por categoría")).getByRole("listitem", { name: /Comida/ });
+    expect(food).toHaveTextContent("100%");
+    expect(food).toHaveTextContent("250,00 ARS");
+    expect(region("Gasto por categoría").querySelector("svg circle")!.closest("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("keeps each currency's spending apart, and leaves out a currency with none", async () => {
+    await setup({
+      "wallet.overview": () =>
+        overview({
+          spending: [
+            { currency: "ARS", total: "0", categories: [] },
+            { currency: "USD", total: "10", categories: [{ accountId: "ocio", name: "Ocio", amount: "10", percent: 100 }] },
+          ],
+        }),
+    });
+    await loaded();
+    expect(region("Gasto por categoría")).toHaveTextContent("US$ 10,00");
+    expect(region("Gasto por categoría")).not.toHaveTextContent("ARS");
+    expect(within(region("Gasto por categoría")).getByRole("listitem", { name: /Ocio/ })).toHaveTextContent("100%");
+  });
+
+  it("says when nothing was spent this month", async () => {
+    await setup({ "wallet.overview": () => overview({ spending: [{ currency: "ARS", total: "0", categories: [] }] }) });
+    await loaded();
+    expect(region("Gasto por categoría")).toHaveTextContent("Todavía no hay gastos este mes.");
+  });
+});
+
+describe("this month", () => {
+  it("shows what was spent and earned, each with the trend of six months", async () => {
+    await setup();
+    await loaded();
+    const spent = within(region("Este mes")).getByText(/Gastos/).closest("div")!;
+    const earned = within(region("Este mes")).getByText(/Ingresos/).closest("div")!;
+    expect(spent).toHaveTextContent("250,00 ARS");
+    expect(earned).toHaveTextContent("500,00 ARS");
+    for (const tile of [spent, earned]) {
+      expect(tile.querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(6);
+      expect(tile.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
+  it("has tiles for each currency, whether or not this month's spending has it", async () => {
+    await setup({ "wallet.overview": () => overview({ flows: [flow("ARS", "250", "500"), flow("USD", "0", "20")] }) });
+    await loaded();
+    const tiles = (label: RegExp) => within(region("Este mes")).getAllByText(label).map((name) => name.closest("div")!.textContent);
+    expect(tiles(/Gastos/)).toEqual(["Gastos250,00 ARS", "GastosUS$ 0,00"]);
+    expect(tiles(/Ingresos/)).toEqual(["Ingresos500,00 ARS", "IngresosUS$ 20,00"]);
+  });
+});
+
+describe("recent movements", () => {
+  const rows = () => within(region("Movimientos")).getAllByRole("listitem");
+
+  it("signs money that left and money that entered, and not a move between own accounts", async () => {
+    await setup();
+    await loaded();
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]).toHaveTextContent("\u2212250,00 ARS");
+    expect(rows()[1]).toHaveTextContent("+500,00 ARS");
+    expect(rows()[2]).toHaveTextContent("100,00 ARS");
+    expect(rows()[2]).not.toHaveTextContent(/[+\u2212]/);
+  });
+
+  it("says in plain words what, in which category and account, and when", async () => {
+    await setup();
+    await loaded();
+    for (const text of ["Supermercado", "Comida", "Banco", "22 dic 2026, 18:00"]) expect(rows()[0]).toHaveTextContent(text);
+    expect(rows()[2]).toHaveTextContent("Banco → Efectivo");
+  });
+
+  it("says what arrived when money changed currency", async () => {
+    await setup({
+      "wallet.movements": () => ({
+        items: [movement({ type: "CONVERSION", direction: "MOVE", toAccountName: "Dólares", categoryName: undefined, amount: "120000", received: { currency: "USD", amount: "100" }, draft: undefined })],
+        hasMore: false,
+      }),
+    });
+    await loaded();
+    expect(rows()[0]).toHaveTextContent("120.000,00 ARS");
+    expect(rows()[0]).toHaveTextContent("Se recibió US$ 100,00");
+  });
+
+  it("marks an edited movement, and only that one, with when it was last modified", async () => {
+    await setup();
+    await loaded();
+    expect(rows()[0]).toHaveTextContent("Editado 23 dic 2026");
+    expect(rows()[1]).not.toHaveTextContent("Editado");
+    expect(rows()[2]).not.toHaveTextContent("Editado");
+  });
+
+  it("shows the date of a movement as written, and when it was edited on the user's clock", async () => {
+    vi.stubEnv("TZ", "America/Argentina/Buenos_Aires");
+    const at = "2026-12-23T02:00:00.000Z";
+    await setup({ "wallet.movements": () => ({ items: [movement({ effectiveAt: at, editedAt: at })], hasMore: false }) });
+    await loaded();
+    expect(rows()[0]).toHaveTextContent("23 dic 2026, 02:00");
+    expect(rows()[0]).toHaveTextContent("Editado 22 dic 2026, 23:00");
+  });
+
+  it("says when there are none", async () => {
+    await setup({ "wallet.movements": () => ({ items: [], hasMore: false }) });
+    await loaded();
+    expect(region("Movimientos")).toHaveTextContent("Todavía no hay movimientos.");
+    expect(within(region("Movimientos")).queryByRole("listitem")).not.toBeInTheDocument();
+  });
+});
+
+describe("loading and failing", () => {
+  it("announces what is loading", async () => {
+    await setup({ "wallet.overview": () => new Promise(() => {}), "wallet.movements": () => new Promise(() => {}) });
+    for (const name of ["Cargando lo disponible", "Cargando el gasto por categoría", "Cargando el resumen del mes", "Cargando los movimientos"]) {
+      expect(screen.getByRole("status", { name })).toBeInTheDocument();
+    }
+  });
+
+  it("says what failed in its own section, keeps the rest and offers to try again", async () => {
+    let isDown = true;
+    await setup({
+      "wallet.movements": () => {
+        if (isDown) throw apiError("Algo salió mal.", { code: "INTERNAL_SERVER_ERROR" });
+        return { items: MOVEMENTS, hasMore: false };
+      },
+    });
+    await loaded();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron cargar los movimientos");
+    expect(region("Disponible")).toHaveTextContent("1.210,00 ARS");
+    isDown = false;
+    await userEvent.click(within(region("Movimientos")).getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(region("Movimientos")).toHaveTextContent("Supermercado"));
+  });
+});
+
+describe("a wallet with no money accounts", () => {
+  const EMPTY: ApiHandlers = {
+    "wallet.overview": () => overview({ accounts: [], available: [{ currency: "ARS", amount: "0" }] }),
+    "wallet.movements": () => ({ items: [], hasMore: false }),
+    "account.list": () => SYSTEM_ACCOUNTS,
+    "rate.list": () => [],
+  };
+  const steps = async () => within(await screen.findByRole("list", { name: "Primeros pasos" })).getAllByRole("listitem");
+
+  it("shows the first steps in order, instead of the board", async () => {
+    await setup(EMPTY);
+    const [first, second, third] = await steps();
+    expect(within(first!).getByRole("link", { name: "Cree sus cuentas" })).toHaveAttribute("href", `/l/${LEDGER_A}/accounts`);
+    expect(within(second!).getByRole("link", { name: "Agregue un tipo de cambio" })).toHaveAttribute("href", `/l/${LEDGER_A}/rates`);
+    expect(within(third!).getByRole("link", { name: "Registre un saldo inicial" })).toHaveAttribute("href", `/l/${LEDGER_A}/operations/new`);
+    expect(screen.queryByText("Hecho")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Disponible" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Inicio");
+  });
+
+  it("marks what is already done", async () => {
+    const card = account(40, { name: "Card", kind: "LIABILITY", currency: "ARS" });
+    await setup({ ...EMPTY, "account.list": () => [...SYSTEM_ACCOUNTS, card], "rate.list": () => [{ id: "r" }] });
+    const [first, second, third] = await steps();
+    expect(await within(first!).findByText("Hecho")).toBeInTheDocument();
+    expect(await within(second!).findByText("Hecho")).toBeInTheDocument();
+    expect(within(third!).queryByText("Hecho")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a viewer", { role: "VIEWER" as const }],
+    ["an archived ledger", { ledger: { status: "ARCHIVED" as const } }],
+  ])("gives %s no steps to follow", async (_who, ledger) => {
+    await setup(EMPTY, ledger);
+    expect(await screen.findByText("Todavía no se registró nada")).toBeInTheDocument();
+    expect(screen.getByText("Los saldos y los movimientos aparecen aquí con la primera operación.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Primeros pasos" })).not.toBeInTheDocument();
+  });
+});

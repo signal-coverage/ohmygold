@@ -1,0 +1,53 @@
+import type { RouterOutputs } from "@/lib/trpc/client";
+import { uuid } from "./accounts";
+
+export type TestWalletOverview = RouterOutputs["wallet"]["overview"];
+export type TestWalletMovement = RouterOutputs["wallet"]["movements"]["items"][number];
+export type TestWalletAccount = TestWalletOverview["accounts"][number];
+
+export const BANCO: TestWalletAccount = { accountId: uuid(101), name: "Banco", subtype: "BANK", currency: "ARS", balance: "960", hasMovements: true };
+export const EFECTIVO: TestWalletAccount = { accountId: uuid(102), name: "Efectivo", subtype: "CASH", currency: "ARS", balance: "250", hasMovements: true };
+export const DOLARES: TestWalletAccount = { accountId: uuid(103), name: "Dólares", subtype: "BANK", currency: "USD", balance: "90", hasMovements: false };
+export const COMIDA_ID = uuid(111);
+
+const MONTHS = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
+
+/** Six months ending in December 2026, with these figures in it and nothing before. */
+export function flow(currency: string, spent: string, earned: string): TestWalletOverview["flows"][number] {
+  const trend = MONTHS.map((month, i) => (i === MONTHS.length - 1 ? { month, spent, earned } : { month, spent: "0", earned: "0" }));
+  return { currency, spent, earned, trend };
+}
+
+/** A month of a new wallet: 250 pesos spent on food and 500 earned, with some dollars aside. */
+export function overview(over: Partial<TestWalletOverview> = {}): TestWalletOverview {
+  return {
+    currency: "ARS",
+    month: "2026-12",
+    available: [
+      { currency: "ARS", amount: "1210" },
+      { currency: "USD", amount: "90" },
+    ],
+    accounts: [BANCO, EFECTIVO, DOLARES],
+    flows: [flow("ARS", "250", "500")],
+    spending: [{ currency: "ARS", total: "250", categories: [{ accountId: COMIDA_ID, name: "Comida", amount: "250", percent: 100 }] }],
+    ...over,
+  };
+}
+
+/** An expense of 250 pesos from the bank, unless told otherwise. */
+export function movement(over: Partial<TestWalletMovement> = {}): TestWalletMovement {
+  return {
+    operationId: uuid(201),
+    type: "EXPENSE",
+    description: "Supermercado",
+    effectiveAt: "2026-12-22T18:00:00.000Z",
+    direction: "OUT",
+    accountName: BANCO.name,
+    categoryName: "Comida",
+    amount: "-250",
+    currency: "ARS",
+    keepsDate: true,
+    draft: { kind: "EXPENSE", accountId: BANCO.accountId, categoryId: COMIDA_ID, amount: "250", note: "Supermercado" },
+    ...over,
+  };
+}

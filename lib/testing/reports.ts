@@ -1,15 +1,10 @@
 import type { RouterOutputs } from "@/lib/trpc/client";
-import { BANK_ARS, BANK_USD, type TestAccount } from "./accounts";
+import { BANK_ARS, BANK_USD } from "./accounts";
 
 export type TestNetWorth = RouterOutputs["report"]["netWorth"];
-export type TestBalance = RouterOutputs["report"]["balances"]["lines"][number];
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 export const NOW = "2026-12-23T15:00:00.000Z";
-
-export function balance(account: TestAccount, native: string, functional = native): TestBalance {
-  return { accountId: account.id, name: account.name, kind: account.kind, ...(account.currency !== undefined && { currency: account.currency }), native, functional };
-}
 
 /** 1,000 ARS and 10 USD at 1,250.50. */
 export function netWorth(over: Partial<TestNetWorth> = {}): TestNetWorth {
