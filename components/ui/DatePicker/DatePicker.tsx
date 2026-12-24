@@ -1,7 +1,8 @@
 "use client";
 
 import { Calendar, DateField, DatePicker as HeroDatePicker, Description, FieldError, Label } from "@heroui/react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
+import { isPartlyEmpty } from "@/lib/ui/dateSegments";
 import { PICKER } from "./styles";
 import type { DatePickerProps } from "./types";
 import { toCalendarDate } from "./utils";
@@ -10,11 +11,19 @@ export function DatePicker({ label, value, onChange, description, errorMessage, 
   const date = useMemo(() => toCalendarDate(value), [value]);
   const first = useMemo(() => toCalendarDate(min ?? ""), [min]);
   const last = useMemo(() => toCalendarDate(max ?? ""), [max]);
+  const root = useRef<HTMLDivElement>(null);
+  // The focus going into the calendar is not the field being left.
+  const isCalendarOpen = useRef(false);
   return (
     <HeroDatePicker
+      ref={root}
       className={PICKER}
       value={date}
       onChange={(next) => onChange(next?.toString() ?? "")}
+      onOpenChange={(isOpen) => void (isCalendarOpen.current = isOpen)}
+      onBlur={() => {
+        if (!isCalendarOpen.current && value !== "" && isPartlyEmpty(root.current)) onChange("");
+      }}
       isRequired={isRequired}
       isDisabled={isDisabled}
       isInvalid={errorMessage !== undefined}

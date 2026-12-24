@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { resetLocalTimeZone, setLocalTimeZone } from "@internationalized/date";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +7,10 @@ import { DatePicker, type DatePickerProps } from "@/components/ui/DatePicker";
 import { LocaleProvider } from "@/components/ui/LocaleProvider";
 import { clearField, dateValue, segmentsOf, typeDate } from "@/lib/testing/user";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetLocalTimeZone();
+});
 
 /** As the app gives it: inside its Spanish locale, keeping what it is told. */
 function setup({ value: initial = "2026-01-05", ...props }: Partial<DatePickerProps> = {}) {
@@ -60,9 +64,32 @@ describe("DatePicker", () => {
     expect(field()).toHaveTextContent("dd/mm/aaaa");
   });
 
+  // The field would go on holding the old date while showing part of it, and that date would be saved.
+  it("reports nothing when it is left with a part of it deleted", async () => {
+    const { onChange } = setup();
+    await userEvent.click(segmentsOf("Fecha")[0]!);
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.click(document.body);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("");
+    expect(field()).toHaveTextContent("dd/mm/aaaa");
+  });
+
+  it("keeps what it holds while the focus goes from one part to another, or to the calendar", async () => {
+    const { onChange } = setup();
+    const [day, month] = segmentsOf("Fecha");
+    await userEvent.click(day!);
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await userEvent.click(month!);
+    await openCalendar();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   // A day has no time and no zone: neither end of the world may move it.
   it.each(["Pacific/Kiritimati", "Pacific/Pago_Pago"])("picks in its calendar the very day that is pressed, in %s", async (zone) => {
+    // Both, as the calendar keeps the zone it first saw.
     vi.stubEnv("TZ", zone);
+    setLocalTimeZone(zone);
     const { onChange } = setup();
     await openCalendar();
     await userEvent.click(calendarDay(/jueves, 1 de enero de 2026/));

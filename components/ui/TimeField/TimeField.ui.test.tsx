@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/ui/LocaleProvider";
@@ -45,6 +46,16 @@ describe("TimeField", () => {
     const { onChange } = setup();
     await clearField("Hora");
     expect(onChange).toHaveBeenLastCalledWith("");
+  });
+
+  it("reports nothing when it is left with a part of it deleted", async () => {
+    const { onChange } = setup();
+    await userEvent.click(segmentsOf("Hora")[1]!);
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    expect(onChange).not.toHaveBeenCalledWith("");
+    await userEvent.click(document.body);
+    expect(onChange).toHaveBeenLastCalledWith("");
+    expect(field()).toHaveTextContent("––:––");
   });
 
   it("is described by its error and can be disabled", () => {
