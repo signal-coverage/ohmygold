@@ -6,6 +6,7 @@ import { AvailableSection } from "../AvailableSection";
 import { FirstSteps } from "../FirstSteps";
 import { FlowsSection } from "../FlowsSection";
 import { MovementsSection } from "../MovementsSection";
+import { QuickEntry, QuickEntryProvider } from "../QuickEntry";
 import { SpendingSection } from "../SpendingSection";
 import { BOARD, COLUMN, SCREEN } from "./styles";
 
@@ -19,16 +20,21 @@ export function HomeScreen() {
       {hasNoMoneyAccounts ? (
         <FirstSteps />
       ) : (
-        <div className={BOARD}>
-          <div className={COLUMN}>
-            <AvailableSection />
-            <SpendingSection />
-            <FlowsSection />
+        <QuickEntryProvider>
+          <div className={BOARD}>
+            <div className={COLUMN}>
+              <AvailableSection />
+              <SpendingSection />
+              <FlowsSection />
+            </div>
+            <div className={COLUMN}>
+              <MovementsSection />
+            </div>
+            <div className={COLUMN}>
+              <QuickEntry />
+            </div>
           </div>
-          <div className={COLUMN}>
-            <MovementsSection />
-          </div>
-        </div>
+        </QuickEntryProvider>
       )}
     </div>
   );

@@ -6,7 +6,7 @@ import { SYSTEM_ACCOUNTS, account } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { BANCO, DOLARES, flow, movement, overview } from "@/lib/testing/wallet";
+import { BANCO, DOLARES, WALLET_ACCOUNTS, flow, movement, overview } from "@/lib/testing/wallet";
 import { HomeScreen } from ".";
 
 const MOVEMENTS = [
@@ -29,6 +29,7 @@ const MOVEMENTS = [
 const HANDLERS: ApiHandlers = {
   "wallet.overview": () => overview(),
   "wallet.movements": () => ({ items: MOVEMENTS, hasMore: false }),
+  "account.list": () => WALLET_ACCOUNTS,
 };
 
 const setup = (handlers: ApiHandlers = {}, ledger = {}) => renderInLedger(<HomeScreen />, { ...HANDLERS, ...handlers }, ledger);
@@ -42,7 +43,7 @@ describe("the home", () => {
     await setup();
     await loaded();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Inicio");
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Disponible", "Gasto por categoría", "Este mes", "Movimientos"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Disponible", "Gasto por categoría", "Este mes", "Movimientos", "Nuevo movimiento"]);
   });
 
   it("asks each thing about the ledger of the page", async () => {

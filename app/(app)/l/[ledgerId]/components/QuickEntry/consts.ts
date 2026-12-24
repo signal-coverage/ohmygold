@@ -1,0 +1,27 @@
+import { createContext } from "react";
+import type { QuickEntryContextValue, QuickEntryTab, QuickEntryValues } from "./types";
+
+export const QuickEntryContext = createContext<QuickEntryContextValue | null>(null);
+
+export const TABS: readonly { id: QuickEntryTab; label: string }[] = [
+  { id: "EXPENSE", label: "Gasto" },
+  { id: "INCOME", label: "Ingreso" },
+  { id: "MOVE", label: "Mover" },
+];
+
+export const ACCOUNT_LABELS: Readonly<Record<QuickEntryTab, string>> = { EXPENSE: "Pagado con", INCOME: "Recibido en", MOVE: "Desde" };
+
+export const EMPTY_VALUES: QuickEntryValues = {
+  accountId: null,
+  toAccountId: null,
+  categoryId: null,
+  amount: "",
+  rate: "",
+  received: null,
+  at: null,
+  note: "",
+  rateAskedFor: null,
+};
+
+/** As long as the server takes a note. */
+export const NOTE_MAX = 500;

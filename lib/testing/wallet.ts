@@ -1,5 +1,5 @@
 import type { RouterOutputs } from "@/lib/trpc/client";
-import { uuid } from "./accounts";
+import { account, uuid, type TestAccount } from "./accounts";
 
 export type TestWalletOverview = RouterOutputs["wallet"]["overview"];
 export type TestWalletMovement = RouterOutputs["wallet"]["movements"]["items"][number];
@@ -9,6 +9,16 @@ export const BANCO: TestWalletAccount = { accountId: uuid(101), name: "Banco", s
 export const EFECTIVO: TestWalletAccount = { accountId: uuid(102), name: "Efectivo", subtype: "CASH", currency: "ARS", balance: "250", hasMovements: true };
 export const DOLARES: TestWalletAccount = { accountId: uuid(103), name: "Dólares", subtype: "BANK", currency: "USD", balance: "90", hasMovements: false };
 export const COMIDA_ID = uuid(111);
+export const SUELDO_ID = uuid(112);
+
+const holding = ({ accountId, name, currency, subtype }: TestWalletAccount): TestAccount => ({ ...account(0, { name, kind: "ASSET", currency, subtype }), id: accountId });
+
+/** What `account.list` answers for the wallet of `overview()`: its money accounts and a category of each kind. */
+export const WALLET_ACCOUNTS: TestAccount[] = [
+  ...[BANCO, EFECTIVO, DOLARES].map(holding),
+  account(111, { name: "Comida", kind: "EXPENSE" }),
+  account(112, { name: "Sueldo", kind: "INCOME" }),
+];
 
 const MONTHS = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
 

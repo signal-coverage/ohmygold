@@ -1,0 +1,21 @@
+"use client";
+
+import { QueryState } from "@/components/QueryState";
+import { Tabs } from "@/components/ui/Tabs";
+import { HomeSection } from "../HomeSection";
+import { EntryForm } from "./components/EntryForm";
+import { TABS } from "./consts";
+import { useQuickEntry } from "./hooks";
+import type { QuickEntryTab } from "./types";
+
+/** The home's third column: an expense, an income or a move between own accounts, recorded in a few seconds. */
+export function QuickEntry() {
+  const { tab, setTab, accounts } = useQuickEntry();
+  return (
+    <HomeSection title="Nuevo movimiento">
+      <QueryState query={accounts} loadingLabel="Cargando las cuentas" errorTitle="No se pudieron cargar las cuentas">
+        {() => <Tabs label="Tipo de movimiento" items={TABS.map((item) => ({ ...item, content: <EntryForm /> }))} selected={tab} onChange={(id) => setTab(id as QuickEntryTab)} />}
+      </QueryState>
+    </HomeSection>
+  );
+}

@@ -20,6 +20,8 @@ export interface FormState<Values extends object> {
   /** The first problem of each field. */
   errors: Partial<Record<keyof Values, string>>;
   setField: <Field extends keyof Values>(field: Field, value: Values[Field]) => void;
+  /** Sets every value at once, to fill or empty the form, and forgets its errors. */
+  replaceValues: (next: Values) => void;
   submit: () => Promise<void>;
   isSubmitting: boolean;
   /** A problem that belongs to no single field, or the server's rejection. */
@@ -50,6 +52,12 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
   function clearError() {
     setFormError(undefined);
     setErrorCode(undefined);
+  }
+
+  function replaceValues(next: Values) {
+    setValues(next);
+    setErrors({});
+    clearError();
   }
 
   async function submit() {
@@ -85,5 +93,5 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
     }
   }
 
-  return { values, errors, setField, submit, isSubmitting, formError, errorCode, clearError, renewKey: reset };
+  return { values, errors, setField, replaceValues, submit, isSubmitting, formError, errorCode, clearError, renewKey: reset };
 }

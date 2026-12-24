@@ -29,6 +29,12 @@ describe("submitErrorMessage", () => {
     );
   });
 
+  it("does not suggest annulling to free a date: the annulled operations still count", () => {
+    expect(submitErrorMessage(rejected("LOT_ACTIVITY_OUT_OF_ORDER", "x"))).toBe(
+      "La cuenta ya tiene operaciones posteriores en esa moneda. Elija una fecha y hora posteriores.",
+    );
+  });
+
   it("drops the field paths of a validation message", () => {
     expect(submitErrorMessage(rejected("VALIDATION", "accountId: the account still holds 10 USD (12000 functional); empty it before closing"))).toBe(
       "The account still holds 10 USD (12000 functional); empty it before closing",

@@ -1,0 +1,114 @@
+import { categoriesOf, holdingAccounts } from "@/lib/accounts/options";
+import type { Account } from "@/lib/accounts/types";
+import { formSchema, type Checker, type Scaled } from "@/lib/forms/checker";
+import { parseAmountInput, toInputText } from "@/lib/format";
+import type { WalletMovement } from "@/lib/wallet/types";
+import { d, roundHalfEven } from "@/server/domain/money/decimal";
+import { EMPTY_VALUES, NOTE_MAX } from "./consts";
+import type { Book, Exchange, KeypadKey, QuickEntryCommand, QuickEntryTab, QuickEntryValues, ReceivedInput } from "./types";
+
+/** More than any currency has: the field's own check says whether a figure has too many decimals. */
+const ANY_SCALE = 18;
+
+export function pressKey(text: string, key: KeypadKey): string {
+  if (key === "back") return text.slice(0, -1);
+  if (key !== ",") return `${text}${key}`;
+  if (text.includes(",")) return text;
+  return text === "" ? "0," : `${text},`;
+}
+
+/** What arrives in a move between currencies, as plain decimal text. Empty while the figures give nothing. */
+export function receivedFor({ amount, rate, fromIsFunctional, scale }: ReceivedInput): string {
+  const sent = parseAmountInput(amount, ANY_SCALE);
+  const price = parseAmountInput(rate, ANY_SCALE);
+  if (!sent.ok || !price.ok || d(price.value).isZero()) return "";
+  const exact = fromIsFunctional ? d(sent.value).dividedBy(price.value) : d(sent.value).times(price.value);
+  const received = roundHalfEven(exact, scale);
+  return received.isZero() ? "" : received.toFixed();
+}
+
+export function currencyOf(accountId: string | null, book: Book): Scaled | undefined {
+  const code = book.accounts.find((a) => a.id === accountId)?.currency;
+  return book.currencies.find((c) => c.code === code);
+}
+
+export function moneyAccounts(book: Book): Account[] {
+  return holdingAccounts(book.accounts, ["ASSET"]);
+}
+
+/** Where money can go from an account: the same currency or the functional one, and anywhere from the functional one. */
+export function destinations(fromId: string | null, book: Book): Account[] {
+  const from = currencyOf(fromId, book)?.code;
+  return moneyAccounts(book).filter((a) => a.id !== fromId && (from === undefined || from === book.functional || a.currency === from || a.currency === book.functional));
+}
+
+/** The currencies of a move from one to another; undefined while there is nothing to exchange. */
+export function exchangeOf({ accountId, toAccountId }: QuickEntryValues, book: Book): Exchange | undefined {
+  const from = currencyOf(accountId, book);
+  const to = currencyOf(toAccountId, book);
+  if (from === undefined || to === undefined || from.code === to.code) return undefined;
+  return { from, to, foreign: from.code === book.functional ? to.code : from.code };
+}
+
+/** What the "received" field shows: what was typed, or else what the rate gives. */
+export function receivedText(values: QuickEntryValues, exchange: Exchange, book: Book): string {
+  if (values.received !== null) return values.received;
+  return toInputText(receivedFor({ amount: values.amount, rate: values.rate, fromIsFunctional: exchange.from.code === book.functional, scale: exchange.to.scale }));
+}
+
+/** The currency whose rate an income asks for: the one the server said it has none for. */
+export function askedRate({ accountId, rateAskedFor }: QuickEntryValues, book: Book): string | undefined {
+  const currency = currencyOf(accountId, book)?.code;
+  return currency !== undefined && currency !== book.functional && currency === rateAskedFor ? currency : undefined;
+}
+
+/** The foreign currency, if any, of the two sides of the draft: what a typed rate is the price of. */
+export function foreignCurrency({ accountId, toAccountId }: QuickEntryValues, book: Book): string | undefined {
+  return [accountId, toAccountId].map((id) => currencyOf(id, book)?.code).find((code) => code !== undefined && code !== book.functional);
+}
+
+export function draftValues(draft: NonNullable<WalletMovement["draft"]>): QuickEntryValues {
+  const shared = { ...EMPTY_VALUES, accountId: draft.accountId, amount: toInputText(draft.amount), note: draft.note };
+  if (draft.kind !== "MOVE") return { ...shared, categoryId: draft.categoryId };
+  return { ...shared, toAccountId: draft.toAccountId, received: draft.received === "" ? null : toInputText(draft.received) };
+}
+
+const ids = (accounts: readonly Account[]) => accounts.map((a) => a.id);
+
+/** `1.250,50` as the API takes it, without the zeros that say nothing: `1250.5`. */
+const plain = (value: string) => (value === "" ? "" : d(value).toFixed());
+
+/** Turns the draft of a tab into the movement the API takes. `originalAt` is the date of the movement being edited. */
+export function commandSchema(tab: QuickEntryTab, book: Book, originalAt?: string) {
+  return formSchema<QuickEntryValues, QuickEntryCommand>((values, check) => {
+    const accountId = check.choice("accountId", values.accountId, ids(moneyAccounts(book)), "Elija una cuenta.");
+    // Without an account the submit has already failed; this only lets the amount be checked too.
+    const currency = currencyOf(values.accountId, book) ?? { code: book.functional, scale: ANY_SCALE };
+    const amount = plain(check.positiveAmount("amount", values.amount, currency));
+    const note = values.note.trim();
+    if (note.length > NOTE_MAX) check.fail("note", `Use como máximo ${NOTE_MAX} caracteres.`);
+    const at = values.at === null ? undefined : check.instant("at", values.at, originalAt);
+    const shared = { accountId, amount, note };
+    const command = (movement: QuickEntryCommand["movement"]): QuickEntryCommand => ({ ...(at !== undefined && { at }), movement });
+
+    if (tab === "MOVE") {
+      const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(values.accountId, book)), "Elija la cuenta de destino.");
+      const received = receivedOf(values, book, check);
+      return command({ ...shared, kind: "MOVE", toAccountId, ...(received !== undefined && { received }) });
+    }
+    const categoryId = check.choice("categoryId", values.categoryId, ids(categoriesOf(book.accounts, tab)), "Elija una categoría.");
+    if (tab === "EXPENSE") return command({ ...shared, kind: "EXPENSE", categoryId });
+    const rate = askedRate(values, book) === undefined ? undefined : plain(check.rate("rate", values.rate));
+    return command({ ...shared, kind: "INCOME", categoryId, ...(rate !== undefined && { rate }) });
+  });
+}
+
+function receivedOf(values: QuickEntryValues, book: Book, check: Checker<QuickEntryValues>): string | undefined {
+  const exchange = exchangeOf(values, book);
+  if (exchange === undefined) return undefined;
+  const text = receivedText(values, exchange, book);
+  if (values.received !== null || text !== "") return plain(check.positiveAmount("received", text, exchange.to));
+  // Nothing typed and nothing worked out: for want of a rate, or else of an amount, which has its own message.
+  if (check.rate("rate", values.rate) !== "") check.fail("received", "Indique cuánto recibió.");
+  return "";
+}

@@ -51,6 +51,19 @@ describe("useForm", () => {
     expect(result.current.formError).toBe("Choose two different accounts");
   });
 
+  it("takes a whole new set of values at once, and forgets what was wrong with the old ones", async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error("No"));
+    const { result } = renderHook(() => useForm({ schema, initial: VALID, onSubmit }));
+    await act(() => result.current.submit());
+    act(() => result.current.replaceValues({ name: "", currency: "ARS" }));
+    expect(result.current.values).toEqual({ name: "", currency: "ARS" });
+    expect(result.current.formError).toBeUndefined();
+    await act(() => result.current.submit());
+    expect(result.current.errors).toEqual({ name: "Enter a name" });
+    act(() => result.current.replaceValues(VALID));
+    expect(result.current.errors).toEqual({});
+  });
+
   it("submits what the schema produced", async () => {
     const onSubmit = vi.fn();
     const { result } = renderHook(() => useForm({ schema, initial: VALID, onSubmit }));
