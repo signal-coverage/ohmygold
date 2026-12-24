@@ -20,7 +20,8 @@ export function useQuickEntry(): QuickEntryContextValue {
 
 /**
  * Dates an attempt at a movement that is to be dated "now". The same attempt gets the same instant, so a retry or a double
- * click repeats the request. A refusal saved nothing, so what is sent after one is dated when it is made.
+ * click repeats the request. A refusal saved nothing, so what is sent after one is dated when it is made. A busy ledger is
+ * the exception: it says nothing of an earlier attempt that may have been saved with its reply lost.
  */
 function useInstantOfAttempt() {
   const taken = useRef(new Map<string, string>());
@@ -30,7 +31,8 @@ function useInstantOfAttempt() {
     try {
       await send(instant);
     } catch (error) {
-      if (appCodeOf(error) !== undefined) taken.current.delete(attempt);
+      const code = appCodeOf(error);
+      if (code !== undefined && code !== "CONCURRENCY") taken.current.delete(attempt);
       throw error;
     }
   };

@@ -205,12 +205,31 @@ describe("sending it again", () => {
     expect(sent()[1]).toMatchObject({ amount: "100", at: "2026-12-23T16:30:00.000Z" });
   });
 
+  it("keeps its instant through a busy ledger, which says nothing of the attempt whose reply was lost", async () => {
+    const busy = apiError("El libro estaba ocupado. Inténtelo de nuevo.", { code: "CONFLICT", appCode: "CONCURRENCY" });
+    const { sent } = await setup(answers(lost(), busy, SAVED));
+    await fillExpense("10");
+    await save();
+    expect(await panel().findByRole("alert")).toHaveTextContent("No se pudo conectar");
+    later(30);
+    await save();
+    await waitFor(() => expect(panel().getByRole("alert")).toHaveTextContent("El libro estaba ocupado"));
+    later(60);
+    await save();
+    await waitFor(() => expect(amountField()).toHaveValue(""));
+    const [first, second, third] = sent();
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+  });
+
   it("is the person's choice when an earlier attempt was saved with other figures", async () => {
     const { sent } = await setup(answers(refused("IDEMPOTENCY_CONFLICT"), SAVED));
     await fillExpense("10");
     await save();
-    expect(await panel().findByRole("alert")).toHaveTextContent("Ya se guardó un intento anterior");
-    await userEvent.click(panel().getByRole("button", { name: "Guardar como otro movimiento" }));
+    const alert = await panel().findByRole("alert");
+    expect(alert).toHaveTextContent("Ya se guardó un intento anterior");
+    expect(alert).toHaveTextContent("Si es un movimiento distinto, confírmelo y después pulse «Guardar» para registrarlo. Antes puede revisar la lista de movimientos.");
+    await userEvent.click(within(alert).getByRole("button", { name: "Es un movimiento distinto" }));
     expect(panel().queryByRole("alert")).not.toBeInTheDocument();
     expect(sent()).toHaveLength(1);
     await save();
@@ -493,7 +512,7 @@ describe("editing a movement", () => {
     await press("Editar este");
     await save();
     expect(await panel().findByRole("alert")).toHaveTextContent("Ya se guardó un intento anterior");
-    expect(panel().queryByRole("button", { name: "Guardar como otro movimiento" })).not.toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: "Es un movimiento distinto" })).not.toBeInTheDocument();
   });
 
   it("does nothing for a movement the panel cannot hold", async () => {
