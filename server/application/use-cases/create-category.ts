@@ -1,26 +1,11 @@
 import { z } from "zod";
-import {
-  CATEGORY_COLOURS,
-  CATEGORY_ICONS,
-  CATEGORY_NAME_MAX,
-  CATEGORY_TYPES,
-  categoryNameKey,
-  normalizeCategoryName,
-  type CategoryColourKey,
-  type CategoryIconKey,
-  type CategoryType,
-} from "@/server/application/categories/consts";
-import { ValidationError } from "@/server/application/errors";
+import { CATEGORY_TYPES, type CategoryColourKey, type CategoryIconKey, type CategoryType } from "@/server/application/categories/consts";
 import type { Actor } from "@/server/application/ports";
+import { categoryFields, requireFreeCategoryName } from "@/server/application/use-cases/categories-shared";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireActiveLedger } from "@/server/application/use-cases/guards";
 
-const schema = z.object({
-  type: z.enum(CATEGORY_TYPES),
-  name: z.string().transform(normalizeCategoryName).pipe(z.string().min(1, "no puede estar vacío").max(CATEGORY_NAME_MAX)),
-  icon: z.enum(CATEGORY_ICONS),
-  colour: z.enum(CATEGORY_COLOURS),
-});
+const schema = z.object({ type: z.enum(CATEGORY_TYPES), ...categoryFields });
 
 export interface CreateCategoryInput {
   ledgerId: string;
@@ -35,13 +20,9 @@ export interface CreateCategoryInput {
 export async function createCategory(deps: UseCaseDeps, input: CreateCategoryInput): Promise<{ id: string }> {
   const params = parseInput(schema, input);
 
-  // The write lock on the ledger is what keeps names unique: no index does.
   return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     await requireActiveLedger(tx, input.ledgerId);
-
-    const key = categoryNameKey(params.name);
-    const taken = (await tx.categories.all()).some((c) => c.status === "ACTIVE" && c.type === params.type && categoryNameKey(c.name) === key);
-    if (taken) throw new ValidationError(["name: ya existe una categoría con ese nombre"]);
+    await requireFreeCategoryName(tx, params.type, params.name);
 
     const id = deps.ids.newId();
     await tx.categories.create({ id, ...params });

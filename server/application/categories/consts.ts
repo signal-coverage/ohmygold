@@ -38,7 +38,8 @@ export const CATEGORY_COLOUR_LABELS: Record<CategoryColourKey, string> = {
 
 export const isCategoryType = (type: string): type is CategoryType => (CATEGORY_TYPES as readonly string[]).includes(type);
 
-export const normalizeCategoryName = (name: string): string => name.trim().replace(/\s+/g, " ");
+/** NFC, so a name typed composed or decomposed is stored and measured the same. */
+export const normalizeCategoryName = (name: string): string => name.normalize("NFC").trim().replace(/\s+/g, " ");
 
-/** What makes two names the same name: case and extra spaces do not count. */
+/** What makes two names the same name: case, extra spaces and Unicode composition do not count. */
 export const categoryNameKey = (name: string): string => normalizeCategoryName(name).toLocaleLowerCase("es");

@@ -10,6 +10,8 @@ import {
   OutOfOrderLotActivityError,
   StoreInvariantError,
   ApplicationError,
+  CategoryInUseError,
+  CategoryNotFoundError,
   ValidationError,
 } from "@/server/application/errors";
 import { toTrpcError } from "@/server/api/errors";
@@ -28,6 +30,8 @@ describe("toTrpcError", () => {
     ["an unknown ledger", new LedgerNotFoundError("l1"), "NOT_FOUND"],
     ["an unknown operation", new OperationNotFoundError("o1"), "NOT_FOUND"],
     ["an unknown account", new AccountNotFoundError("a1"), "NOT_FOUND"],
+    ["an unknown category", new CategoryNotFoundError(), "NOT_FOUND"],
+    ["a category still in use", new CategoryInUseError("Comida", 2), "UNPROCESSABLE_CONTENT"],
     ["a reused idempotency key", new IdempotencyConflictError("k"), "CONFLICT"],
     ["a locked period", new PeriodLockedError("2026-03-01", "2026-03-31"), "UNPROCESSABLE_CONTENT"],
     ["an archived ledger", new LedgerArchivedError(), "UNPROCESSABLE_CONTENT"],

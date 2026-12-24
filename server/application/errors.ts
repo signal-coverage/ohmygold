@@ -40,6 +40,19 @@ export class OperationNotFoundError extends ApplicationError {
   }
 }
 
+export class CategoryNotFoundError extends ApplicationError {
+  constructor() {
+    super("CATEGORY_NOT_FOUND", "La categoría no existe o ya fue eliminada.");
+  }
+}
+
+export class CategoryInUseError extends ApplicationError {
+  constructor(name: string, movements: number) {
+    const [count, pronoun] = movements === 1 ? ["1 movimiento", "Cámbiele"] : [`${movements} movimientos`, "Cámbieles"];
+    super("CATEGORY_IN_USE", `La categoría «${name}» está en ${count}. ${pronoun} la categoría antes de eliminarla.`);
+  }
+}
+
 /** A locked period refuses a new category as it refuses an entry, but there is no other date to pick for it. */
 export class CategoryLockedError extends ApplicationError {
   constructor() {

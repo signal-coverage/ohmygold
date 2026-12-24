@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
 import type { Actor } from "@/server/application/ports";
+import { liveMovementsByCategory } from "@/server/application/use-cases/categories-shared";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
-import { liveEntries } from "@/server/application/wallet/live-entries";
 
 const schema = z.object({ ledgerId: z.uuid(), actor: z.object({ userId: z.string().min(1) }) });
 
@@ -23,11 +23,7 @@ export async function listCategories(deps: UseCaseDeps, input: { ledgerId: strin
     { ledgerId, actor, mode: "read" },
     async (tx) => {
       const [categories, labels, entries] = await Promise.all([tx.categories.all(), tx.categories.labels(), tx.entries.all()]);
-      const movements = new Map<string, number>();
-      for (const entry of liveEntries(entries)) {
-        const categoryId = labels.get(entry.operationId);
-        if (categoryId !== undefined) movements.set(categoryId, (movements.get(categoryId) ?? 0) + 1);
-      }
+      const movements = liveMovementsByCategory(entries, labels);
       return categories
         .filter((c) => c.status === "ACTIVE")
         .sort((a, b) => a.name.localeCompare(b.name, "es") || a.id.localeCompare(b.id))

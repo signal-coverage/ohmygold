@@ -196,6 +196,8 @@ describe("access control", () => {
       ["settings.setDisplayCurrency", () => stranger.settings.setDisplayCurrency({ ledgerId, currency: "USDC" })],
       ["audit.integrityCheck", () => stranger.audit.integrityCheck({ ledgerId })],
       ["category.assign", () => stranger.category.assign({ ledgerId, operationId: randomUUID(), categoryId: randomUUID() })],
+      ["category.update", () => stranger.category.update({ ledgerId, categoryId: randomUUID(), name: "X", icon: "food", colour: "orange" })],
+      ["category.remove", () => stranger.category.remove({ ledgerId, categoryId: randomUUID() })],
       ["wallet.overview", () => stranger.wallet.overview({ ledgerId })],
       ["wallet.movements", () => stranger.wallet.movements({ ledgerId })],
       ["wallet.record", () => stranger.wallet.record({ ledgerId, movement: { kind: "OPENING", accountId: ids.cash, amount: "1", idempotencyKey: "k" } })],
@@ -337,6 +339,22 @@ describe("category router", () => {
     const { id } = await api.category.create(input);
     expect(await api.category.list({ ledgerId })).toEqual([{ id, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", movements: 0 }]);
     await expect(api.category.create(input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("renames a category and removes it once no movement has it", async () => {
+    const { api, ledgerId, commands } = await bootstrap();
+    const { id } = await api.category.create({ ledgerId, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange" });
+    await api.category.update({ ledgerId, categoryId: id, name: "Delivery", icon: "house", colour: "teal" });
+    expect(await api.category.list({ ledgerId })).toEqual([{ id, type: "EXPENSE", name: "Delivery", icon: "house", colour: "teal", movements: 0 }]);
+
+    await api.operation.post({ ledgerId, command: commands.income("100", { effectiveAt: "2026-03-10T10:00:00.000Z" }) });
+    const posted = await api.operation.post({ ledgerId, command: commands.expense("10"), categoryId: id });
+    await expect(api.category.remove({ ledgerId, categoryId: id })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT", message: expect.stringContaining("está en 1 movimiento") });
+    await api.operation.reverse({ ledgerId, operationId: posted.operationId, idempotencyKey: randomUUID(), reason: "undo" });
+    await api.category.remove({ ledgerId, categoryId: id });
+    expect(await api.category.list({ ledgerId })).toEqual([]);
+    await expect(api.category.remove({ ledgerId, categoryId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect((await api.audit.integrityCheck({ ledgerId })).findings).toEqual([]);
   });
 
   it("labels a movement on post and on correct, and changes the label afterwards", async () => {
