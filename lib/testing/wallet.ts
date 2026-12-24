@@ -11,6 +11,12 @@ export const DOLARES: TestWalletAccount = { accountId: uuid(103), name: "Dólare
 export const COMIDA_ID = uuid(111);
 export const SUELDO_ID = uuid(112);
 
+/** What `category.list` answers for that wallet: the categories of the same two ids. */
+export const CATEGORIES: RouterOutputs["category"]["list"] = [
+  { id: COMIDA_ID, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", movements: 3 },
+  { id: SUELDO_ID, type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald", movements: 0 },
+];
+
 const holding = ({ accountId, name, currency, subtype }: TestWalletAccount): TestAccount => ({ ...account(0, { name, kind: "ASSET", currency, subtype }), id: accountId });
 
 /** What `account.list` answers for the wallet of `overview()`: its money accounts and a category of each kind. */
