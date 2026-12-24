@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNTS, FOOD, FX_GAIN, SALARY } from "@/lib/testing/accounts";
+import { ACCOUNTS, FOOD, FX_GAIN, SALARY, uuid } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
@@ -73,6 +73,19 @@ describe("income and expense report", () => {
     expect(within(within(months).getByRole("row", { name: /dic 2026/ })).getByText("Incompleto")).toBeInTheDocument();
     expect(within(within(months).getByRole("row", { name: /nov 2026/ })).queryByText("Incompleto")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Agregar tipo de cambio ARS/USD" })).toBeInTheDocument();
+  });
+
+  it("names a category that could not be valued, which is no account", async () => {
+    const eating = uuid(900);
+    await setup({
+      categories: [REPORT.categories[0]!, { accountId: eating, name: "Comer afuera", kind: "EXPENSE", byMonth: {}, total: "0.00" }],
+      complete: false,
+      unvalued: [{ accountId: eating, currency: "ARS", at: "2026-12-05T13:00:00.000Z", reason: "RATE_STALE" }],
+    });
+    expect(await screen.findByText(/^Comer afuera: el último tipo de cambio ARS\/USD/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Una cuenta/)).not.toBeInTheDocument();
+    const row = within(screen.getByRole("table", { name: "Por categoría" })).getByRole("row", { name: /Comer afuera/ });
+    expect(within(row).getByText("Incompleto")).toBeInTheDocument();
   });
 
   it("marks realized FX when that is what could not be valued", async () => {

@@ -93,6 +93,23 @@ describe("read use cases", () => {
     await expect(getAccountStatement(world.deps, { ledgerId, actor: OWNER, accountId: ids.cash, from: "2026-03-12", to: "2026-03-01" })).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it("titles a movement without note by its category", async () => {
+    const { world, ledgerId, ids, commands, run } = await setup();
+    const base = { ledgerId, actor: OWNER };
+    const { id } = await createCategory(world.deps, { ...base, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange" });
+    const spend = (description: string, categoryId?: string) =>
+      postOperation(world.deps, { ...base, command: commands.expenseArs("10", { description }), ...(categoryId !== undefined && { categoryId }) });
+    await spend("", id);
+    await spend("Cena", id);
+    await spend("");
+    await run("write", (tx) => tx.categories.update(id, { status: "DELETED" }));
+
+    const statement = await getAccountStatement(world.deps, { ...base, accountId: ids.cash });
+
+    // The two movements of `setup` come first and keep their notes.
+    expect(statement.lines.slice(2).map((l) => l.description)).toEqual(["Comida", "Cena", ""]);
+  });
+
   it("getJournal pages newest first without gaps or repeats, reversals and future entries included", async () => {
     const { world, ledgerId, ids, post, commands, lunch } = await setup();
     await post(commands.expenseArs("5", { effectiveAt: "2026-03-20T12:00:00.000Z" })); // future-dated

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AccountNotFoundError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
-import { localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
+import { categoryOf, localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
 import { accountStatement, type AccountStatement } from "@/server/domain";
 
 const schema = z.object({ ...reportBase, accountId: z.uuid(), from: localDate.optional(), to: localDate.optional() });
@@ -24,7 +24,8 @@ export async function getAccountStatement(deps: UseCaseDeps, input: GetAccountSt
   return readReport(deps, parsed, (ctx) => {
     const account = ctx.accounts.find((a) => a.id === parsed.accountId);
     if (!account) throw new AccountNotFoundError(parsed.accountId);
-    const operations = new Map([...ctx.operations].map(([id, o]) => [id, { description: o.description, type: o.type }]));
+    // A movement without a note is told by what it was for.
+    const operations = new Map([...ctx.operations].map(([id, o]) => [id, { description: o.description || (categoryOf(ctx, id)?.name ?? ""), type: o.type }]));
     return accountStatement({
       entries: ctx.entries,
       operations,

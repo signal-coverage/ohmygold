@@ -11,7 +11,7 @@ import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { trpc } from "@/lib/trpc/client";
 import { CategoryTable } from "../CategoryTable";
 import { MONTH_COLUMNS } from "./consts";
-import { incompleteMonths, isEmpty } from "./utils";
+import { incompleteMonths, isEmpty, rowNames } from "./utils";
 
 export function IncomeExpenseScreen() {
   const { ledgerId } = useCurrentLedger();
@@ -23,7 +23,7 @@ export function IncomeExpenseScreen() {
       <QueryState query={report} loadingLabel="Cargando el informe" errorTitle="No se pudo cargar el informe">
         {(data) => (
           <>
-            <IncompleteBanner unvalued={data.unvalued} into={[data.displayCurrency]} />
+            <IncompleteBanner unvalued={data.unvalued} into={[data.displayCurrency]} names={rowNames(data)} />
             {isEmpty(data) ? (
               <Alert tone="info" title="No hubo ingresos ni gastos en este período" />
             ) : (

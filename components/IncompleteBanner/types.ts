@@ -9,4 +9,6 @@ export interface IncompleteBannerProps {
    * both are offered.
    */
   into: readonly string[];
+  /** Names, by id, of the lines that are not accounts, such as a category's. */
+  names?: ReadonlyMap<string, string>;
 }
