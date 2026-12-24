@@ -4,7 +4,7 @@ import { useId } from "react";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { Badge } from "@/components/ui/Badge";
 import { useMoneyText } from "@/lib/wallet/hooks";
-import { AMOUNT, NAME, ROW } from "./styles";
+import { AMOUNT, NAME, ROW, WHAT } from "./styles";
 import type { CategoryRowProps } from "./types";
 
 export function CategoryRow({ category: { name, amount, percent }, currency }: CategoryRowProps) {
@@ -13,10 +13,12 @@ export function CategoryRow({ category: { name, amount, percent }, currency }: C
   return (
     <li aria-labelledby={nameId} className={ROW}>
       <CategoryIcon name={name} />
-      <span id={nameId} className={NAME}>
-        {name}
-      </span>
-      <span className={AMOUNT}>{money(amount, currency)}</span>
+      <div className={WHAT}>
+        <span id={nameId} className={NAME}>
+          {name}
+        </span>
+        <span className={AMOUNT}>{money(amount, currency)}</span>
+      </div>
       <Badge>{`${percent}%`}</Badge>
     </li>
   );
