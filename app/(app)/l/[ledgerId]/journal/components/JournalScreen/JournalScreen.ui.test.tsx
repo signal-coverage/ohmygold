@@ -160,6 +160,7 @@ describe("reversing", () => {
   it("requires a reason and is dated today by leaving the date to the server", async () => {
     const { inputsOf } = await setup([entry(1)], { "operation.reverse": () => ({ reversalOperationId: "r", entryId: "e", seq: 2, replayed: false }) });
     const dialog = await openDialog("Anular", "Lunch 1");
+    expect(dialog.getByText("Registra exactamente lo contrario de la operación, con fecha de hoy. Las dos quedan en Movimientos.")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
     expect(await dialog.findByText("Indique por qué se anula.")).toBeInTheDocument();
     await userEvent.type(dialog.getByLabelText("Motivo"), "Wrong amount");
@@ -168,6 +169,12 @@ describe("reversing", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(inputsOf("operation.reverse")).toEqual([{ ledgerId: LEDGER_A, operationId: entry(1).operationId, reason: "Wrong amount", idempotencyKey: expect.any(String) }]);
     await waitFor(() => expect(inputsOf("operation.journal").length).toBeGreaterThan(before));
+  });
+
+  it("dates the reversal of a future operation like the operation", async () => {
+    await setup([entry(1, { effectiveAt: "2027-01-10T13:00:00.000Z" })]);
+    const dialog = await openDialog("Anular", "Lunch 1");
+    expect(dialog.getByText("Registra exactamente lo contrario de la operación, con la misma fecha que ella. Las dos quedan en Movimientos.")).toBeInTheDocument();
   });
 
   it("offers an earlier date, starting at the operation's own", async () => {
@@ -208,6 +215,7 @@ describe("correcting", () => {
   it("opens the operation form filled in and sends the replacement", async () => {
     const { inputsOf } = await setup([entry(1)], { "operation.correct": () => ({ reversalOperationId: "r", operationId: "n", replayed: false }) });
     const dialog = await openDialog("Corregir", "Lunch 1");
+    expect(dialog.getByText("La original se anula y esta toma su lugar. Las dos quedan en Movimientos.")).toBeInTheDocument();
     expect(selectTrigger("Pagado desde")).toHaveTextContent("Bank (ARS)");
     expect(selectTrigger("Categoría")).toHaveTextContent("Food");
     expect(dialog.getByLabelText("Fecha")).toHaveValue("2026-12-01");
@@ -266,7 +274,7 @@ describe("correcting", () => {
     const dialog = await openDialog("Corregir", "Lunch 1");
     expect(selectTrigger("El saldo debe")).toHaveTextContent("Bajar");
     expect(dialog.getByLabelText("Motivo")).toHaveValue("");
-    expect(dialog.getByText(/no muestra el motivo original/)).toBeInTheDocument();
+    expect(dialog.getByText(/^La sección Movimientos no muestra el motivo original/)).toBeInTheDocument();
   });
 
   describe("a conversion between two foreign currencies", () => {

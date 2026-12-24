@@ -28,8 +28,8 @@ export function ReverseForm({ item, onDone }: ReverseFormProps) {
     >
       <p>
         {isFuture
-          ? "Registra exactamente lo contrario de la operación, con la misma fecha que ella. Las dos quedan en el diario."
-          : "Registra exactamente lo contrario de la operación, con fecha de hoy. Las dos quedan en el diario."}
+          ? "Registra exactamente lo contrario de la operación, con la misma fecha que ella. Las dos quedan en Movimientos."
+          : "Registra exactamente lo contrario de la operación, con fecha de hoy. Las dos quedan en Movimientos."}
       </p>
       <TextField label="Motivo" value={values.reason} onChange={(reason) => setField("reason", reason)} errorMessage={errors.reason} isRequired />
       {canBeEarlier && (

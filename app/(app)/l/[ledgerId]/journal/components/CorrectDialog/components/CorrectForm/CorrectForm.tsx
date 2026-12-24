@@ -29,9 +29,9 @@ export function CorrectForm({ item, accounts, onDone }: CorrectFormProps) {
       validateHeader={hasReason}
       header={
         <>
-          <p>La original se anula y esta toma su lugar. Las dos quedan en el diario.</p>
+          <p>La original se anula y esta toma su lugar. Las dos quedan en Movimientos.</p>
           <TextField label="¿Por qué se corrige?" value={reason} onChange={changeReason} errorMessage={reasonError} isRequired />
-          {isReasonLost && <Alert tone="info" title="El diario no muestra el motivo original, así que escríbalo de nuevo abajo." />}
+          {isReasonLost && <Alert tone="info" title="La sección Movimientos no muestra el motivo original, así que escríbalo de nuevo abajo." />}
           {firstOpenDay !== undefined && (
             <Checkbox label={`Si su fecha está bloqueada, moverla al primer día abierto, ${firstOpenDay}`} isSelected={redateIfLocked} onChange={setRedate} />
           )}

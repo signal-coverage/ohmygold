@@ -41,7 +41,8 @@ describe("NewOperationScreen", () => {
     await type("Descripción", "December salary");
     await record();
     expect(await screen.findByText("Operación registrada")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Abrir el diario" })).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
+    expect(screen.getByText("Una vez registrada, una operación no se edita: se anula o se corrige desde Movimientos.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir Movimientos" })).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
     expect(inputsOf("operation.post")[0]).toMatchObject({ ledgerId: LEDGER_A });
     expect(commands()).toEqual([
       {
@@ -208,7 +209,7 @@ describe("NewOperationScreen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo conectar");
     await type("Descripción", " with Ana");
     await record();
-    const link = await screen.findByRole("link", { name: "Abrir el diario" });
+    const link = await screen.findByRole("link", { name: "Abrir Movimientos" });
     expect(link).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
     await userEvent.click(screen.getByRole("button", { name: "Registrar esto como otra operación" }));
     expect(commands()).toHaveLength(2);
@@ -223,7 +224,8 @@ describe("NewOperationScreen", () => {
     await fillDollarExpense();
     await record();
     expect(await screen.findByText("Puede que sea un duplicado")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Abrir el diario" })[0]).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
+    expect(screen.getByText(/Si sobra una, anúlela en Movimientos\./)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Abrir Movimientos" })[0]).toHaveAttribute("href", `/l/${LEDGER_A}/journal`);
   });
 
   it("asks for an account first in a new ledger", async () => {
