@@ -4,6 +4,7 @@ import { DateTimeField } from "@/components/DateTimeField";
 import { Form } from "@/components/Form";
 import { scaleOf } from "@/components/LedgerAmount";
 import { MoneyField } from "@/components/MoneyField";
+import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { categoriesOf } from "@/lib/accounts/options";
 import { toLocalDateTime } from "@/lib/format";
@@ -20,7 +21,7 @@ import { useDraftChanges, useNowOnTheWall } from "./hooks";
 
 /** The fields of the chosen tab. */
 export function EntryForm() {
-  const { form, tab, editing, book } = useQuickEntry();
+  const { form, tab, editing, cancelEdit, book } = useQuickEntry();
   const { currencies, readOnlyReason } = useCurrentLedger();
   const { changeAmount, changeRate, pickAccount } = useDraftChanges();
   const now = useNowOnTheWall();
@@ -39,6 +40,13 @@ export function EntryForm() {
       isSubmitting={form.isSubmitting}
       readOnlyReason={readOnlyReason}
       error={isSavedBefore ? <SavedBefore form={form} /> : form.formError}
+      actions={
+        editing !== undefined && (
+          <Button variant="ghost" isDisabled={form.isSubmitting} onPress={cancelEdit}>
+            Cancelar
+          </Button>
+        )
+      }
     >
       <AccountSelect label={ACCOUNT_LABELS[tab]} offered={moneyAccounts(book)} value={values.accountId} errorMessage={errors.accountId} onChange={(id) => pickAccount("accountId", id)} />
       {tab === "MOVE" ? (

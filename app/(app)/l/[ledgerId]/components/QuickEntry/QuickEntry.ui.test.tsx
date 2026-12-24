@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 const later = (minutes: number) => vi.setSystemTime(new Date(Date.parse(NOW) + minutes * 60_000));
-const panel = () => within(screen.getByRole("region", { name: "Nuevo movimiento" }));
+const panel = () => within(screen.getByRole("region", { name: /^(Nuevo|Editar) movimiento$/ }));
 
 /** The answers of `wallet.record`, one per call; the last one repeats. An error is thrown. */
 function answers(...list: unknown[]): ApiHandlers {
@@ -513,6 +513,22 @@ describe("editing a movement", () => {
     await save();
     expect(await panel().findByRole("alert")).toHaveTextContent("Ya se guardó un intento anterior");
     expect(panel().queryByRole("button", { name: "Es un movimiento distinto" })).not.toBeInTheDocument();
+  });
+
+  it("is neither started nor cancelled while a save is in flight, which would overwrite the panel when it ends", async () => {
+    let reply: (value: unknown) => void = () => {};
+    await setupEdit(EXPENSE, { "wallet.record": () => new Promise((resolve) => (reply = resolve)) });
+    await fillExpense("10");
+    await save();
+    await press("Editar este");
+    expect(screen.getByText("sin edición")).toBeInTheDocument();
+    expect(amountField()).toHaveValue("10");
+    await press("Dejar de editar");
+    expect(amountField()).toHaveValue("10");
+    reply(SAVED);
+    await waitFor(() => expect(amountField()).toHaveValue(""));
+    await press("Editar este");
+    expect(screen.getByText(`editando ${EXPENSE.operationId}`)).toBeInTheDocument();
   });
 
   it("does nothing for a movement the panel cannot hold", async () => {

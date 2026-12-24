@@ -70,9 +70,12 @@ export interface QuickEntryState {
   setTab: (tab: QuickEntryTab) => void;
   /** The movement being edited: saving replaces it. */
   editing?: WalletMovement;
-  /** Fills the panel with a movement. Does nothing for one the panel cannot hold (no `draft`). */
+  /** Fills the panel with a movement. Does nothing for one the panel cannot hold (no `draft`), nor while a save is in flight. */
   startEdit: (movement: WalletMovement) => void;
+  /** Does nothing while a save is in flight. */
   cancelEdit: () => void;
+  /** An annulled movement has nothing left to replace: leaves its edit, if that is the one under way. */
+  forgetRemoved: (operationId: string) => void;
 }
 
 export interface QuickEntryContextValue extends QuickEntryState {

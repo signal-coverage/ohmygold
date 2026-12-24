@@ -6,7 +6,8 @@ import { SYSTEM_ACCOUNTS, account } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { BANCO, DOLARES, WALLET_ACCOUNTS, flow, movement, overview } from "@/lib/testing/wallet";
+import { BANCO, COMIDA_ID, DOLARES, EFECTIVO, WALLET_ACCOUNTS, flow, movement, overview } from "@/lib/testing/wallet";
+import type { TestWalletMovement } from "@/lib/testing/wallet";
 import { HomeScreen } from ".";
 
 const MOVEMENTS = [
@@ -281,5 +282,252 @@ describe("a wallet with no money accounts", () => {
     expect(await screen.findByText("Todavía no se registró nada")).toBeInTheDocument();
     expect(screen.getByText("Los saldos y los movimientos aparecen aquí con la primera operación.")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Primeros pasos" })).not.toBeInTheDocument();
+  });
+});
+
+const dialog = () => screen.getByRole("dialog");
+const panel = () => within(screen.getByRole("region", { name: /^(Nuevo|Editar) movimiento$/ }));
+const amountField = () => panel().getByRole("textbox", { name: /^Importe/ });
+const button = (name: string) => screen.getByRole("button", { name });
+const press = (name: string) => userEvent.click(button(name));
+const sentIn = (inputs: Record<string, unknown>[]) => inputs.map((input) => input.movement as Record<string, unknown>);
+
+describe("an opening balance", () => {
+  const PESOS = { ...EFECTIVO, hasMovements: false };
+  const SAVED = { operationId: "new", replayed: false, warnings: [] };
+  const HANDLING: ApiHandlers = { "wallet.overview": () => overview({ accounts: [BANCO, PESOS, DOLARES] }), "wallet.record": () => SAVED };
+
+  const card = (name: string) => within(within(region("Disponible")).getByRole("listitem", { name }));
+  const open = (name: string) => userEvent.click(card(name).getByRole("button", { name: "Saldo inicial" }));
+  const field = (name: string) => within(dialog()).getByRole("textbox", { name });
+  const save = () => userEvent.click(within(dialog()).getByRole("button", { name: "Guardar" }));
+  const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  it("is offered only to an account with no movements", async () => {
+    await setup(HANDLING);
+    await loaded();
+    expect(card("Dólares").getByRole("button", { name: "Saldo inicial" })).toBeInTheDocument();
+    expect(card("Efectivo").getByRole("button", { name: "Saldo inicial" })).toBeInTheDocument();
+    expect(card("Banco").queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("of dollars asks what each one cost, and is sent with it", async () => {
+    const { inputsOf } = await setup(HANDLING);
+    await loaded();
+    await open("Dólares");
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Saldo inicial de Dólares");
+    expect(field("Valor del cambio")).toHaveAccessibleDescription("Cuántos ARS le costó cada USD.");
+    await userEvent.type(field("Importe (USD)"), "100");
+    await userEvent.type(field("Valor del cambio"), "1.000");
+    await save();
+    await closed();
+    expect(sentIn(inputsOf("wallet.record"))).toEqual([{ kind: "OPENING", accountId: DOLARES.accountId, amount: "100", rate: "1000", idempotencyKey: expect.stringMatching(/.{36}/) }]);
+    expect(inputsOf("wallet.record")[0]).toMatchObject({ ledgerId: LEDGER_A });
+    await waitFor(() => expect(inputsOf("wallet.overview").length).toBeGreaterThan(1));
+  });
+
+  it("of pesos asks no rate and sends none", async () => {
+    const { inputsOf } = await setup(HANDLING);
+    await loaded();
+    await open("Efectivo");
+    expect(within(dialog()).queryByRole("textbox", { name: "Valor del cambio" })).not.toBeInTheDocument();
+    await userEvent.type(field("Importe (ARS)"), "1.250,50");
+    await save();
+    await closed();
+    expect(sentIn(inputsOf("wallet.record"))).toEqual([{ kind: "OPENING", accountId: EFECTIVO.accountId, amount: "1250.50", idempotencyKey: expect.any(String) }]);
+  });
+
+  it("is not sent without a positive amount and, for dollars, a rate", async () => {
+    const { inputsOf } = await setup(HANDLING);
+    await loaded();
+    await open("Dólares");
+    await save();
+    expect(within(dialog()).getByText("Ingrese un importe.")).toBeInTheDocument();
+    expect(within(dialog()).getByText(/Ingrese un tipo de cambio mayor que cero/)).toBeInTheDocument();
+    expect(inputsOf("wallet.record")).toHaveLength(0);
+  });
+
+  it("stays open with what was typed when it fails, and a retry is the same request", async () => {
+    let isDown = true;
+    const { inputsOf } = await setup({
+      ...HANDLING,
+      "wallet.record": () => {
+        if (isDown) throw new Error("Failed to fetch");
+        return SAVED;
+      },
+    });
+    await loaded();
+    await open("Efectivo");
+    await userEvent.type(field("Importe (ARS)"), "10");
+    await save();
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent("No se pudo conectar");
+    expect(field("Importe (ARS)")).toHaveValue("10");
+    isDown = false;
+    await save();
+    await closed();
+    const [first, second] = sentIn(inputsOf("wallet.record"));
+    expect(second).toEqual(first);
+  });
+});
+
+describe("editing a movement from the home", () => {
+  const SAVED = { operationId: "new", replayed: false, warnings: [] };
+  const HANDLING: ApiHandlers = { "wallet.record": () => SAVED };
+  const supermarket = movement({ draft: { kind: "EXPENSE", accountId: BANCO.accountId, categoryId: COMIDA_ID, amount: "250", note: "Supermercado" } });
+
+  it("fills the panel, and saving replaces it with its own date", async () => {
+    const { inputsOf } = await setup(HANDLING);
+    await loaded();
+    await press("Editar Supermercado");
+    expect(screen.getByRole("region", { name: "Editar movimiento" })).toBeInTheDocument();
+    expect(panel().getByRole("tab", { name: "Gasto" })).toHaveAttribute("aria-selected", "true");
+    expect(amountField()).toHaveValue("250");
+    expect(panel().getByLabelText("Nota (opcional)")).toHaveValue("Supermercado");
+    await userEvent.clear(amountField());
+    await userEvent.type(amountField(), "300");
+    await userEvent.click(panel().getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Nuevo movimiento" })).toBeInTheDocument());
+    expect(sentIn(inputsOf("wallet.record"))[0]).toMatchObject({ replaces: supermarket.operationId, amount: "300", at: supermarket.effectiveAt });
+    expect(panel().queryByRole("button", { name: "Cancelar" })).not.toBeInTheDocument();
+  });
+
+  it("is left with Cancelar, which empties the panel so the next save replaces nothing", async () => {
+    const { inputsOf } = await setup(HANDLING);
+    await loaded();
+    expect(panel().queryByRole("button", { name: "Cancelar" })).not.toBeInTheDocument();
+    await press("Editar Supermercado");
+    await userEvent.click(panel().getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("region", { name: "Nuevo movimiento" })).toBeInTheDocument();
+    expect(amountField()).toHaveValue("");
+    await userEvent.click(panel().getByRole("button", { name: /Pagado con/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Efectivo (ARS)" }));
+    await userEvent.click(panel().getByRole("radio", { name: "Comida" }));
+    await userEvent.type(amountField(), "10");
+    await userEvent.click(panel().getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(inputsOf("wallet.record")).toHaveLength(1));
+    expect(sentIn(inputsOf("wallet.record"))[0]).not.toHaveProperty("replaces");
+  });
+
+  it("is not offered for a movement the panel cannot hold", async () => {
+    await setup();
+    await loaded();
+    expect(screen.queryByRole("button", { name: "Editar Movimiento entre cuentas" })).not.toBeInTheDocument();
+    expect(button("Anular Movimiento entre cuentas")).toBeInTheDocument();
+  });
+
+  it("cannot be started, cancelled or turned into an annulment while a save is in flight", async () => {
+    await setup({ "wallet.record": () => new Promise(() => {}) });
+    await loaded();
+    await press("Editar Supermercado");
+    await userEvent.click(panel().getByRole("button", { name: "Guardar" }));
+    for (const name of ["Editar Supermercado", "Anular Supermercado", "Editar Sueldo de diciembre", "Cancelar"]) expect(button(name)).toBeDisabled();
+  });
+});
+
+describe("annulling a movement", () => {
+  const REMOVED = { reversalOperationId: "reversal", replayed: false };
+  const DOLLAR_WARNING = "Hay movimientos posteriores en dólares: si lo anula, solo podrá volver a cargarlo con fecha de hoy o posterior.";
+  const LOCKED_WARNING = "Esa fecha está en un período bloqueado: la anulación quedará con la fecha de hoy.";
+  const food = (over: Partial<TestWalletMovement> = {}) => movement({ description: "Comida", ...over });
+  const listing = (...items: TestWalletMovement[]): ApiHandlers => ({ "wallet.movements": () => ({ items, hasMore: false }), "wallet.remove": () => REMOVED });
+  const confirm = () => userEvent.click(within(dialog()).getByRole("button", { name: "Anular movimiento" }));
+  const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  it("asks first, then annuls it", async () => {
+    const { inputsOf } = await setup(listing(food()));
+    await loaded();
+    await press("Anular Comida");
+    expect(within(dialog()).getByRole("heading")).toHaveTextContent("Anular Comida");
+    expect(inputsOf("wallet.remove")).toHaveLength(0);
+    await confirm();
+    await closed();
+    expect(inputsOf("wallet.remove")).toEqual([{ ledgerId: LEDGER_A, operationId: food().operationId, idempotencyKey: expect.stringMatching(/.{36}/) }]);
+    await waitFor(() => expect(inputsOf("wallet.movements").length).toBeGreaterThan(1));
+  });
+
+  it("warns of nothing when the movement can be entered again with its date", async () => {
+    await setup(listing(food()));
+    await loaded();
+    await press("Anular Comida");
+    expect(within(dialog()).queryByText(DOLLAR_WARNING)).not.toBeInTheDocument();
+    expect(within(dialog()).queryByText(LOCKED_WARNING)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a dollar movement", { currency: "USD" }, DOLLAR_WARNING, LOCKED_WARNING],
+    ["pesos changed into dollars", { direction: "MOVE" as const, received: { currency: "USD", amount: "10" } }, DOLLAR_WARNING, LOCKED_WARNING],
+    ["a peso movement in a locked period", {}, LOCKED_WARNING, DOLLAR_WARNING],
+  ])("says what annulling %s loses when its date cannot be kept", async (_what, over, said, unsaid) => {
+    await setup(listing(food({ keepsDate: false, ...over })));
+    await loaded();
+    await press("Anular Comida");
+    expect(within(dialog()).getByText(said)).toBeInTheDocument();
+    expect(within(dialog()).queryByText(unsaid)).not.toBeInTheDocument();
+  });
+
+  it("stays open when it fails, and a retry is the same request", async () => {
+    let isDown = true;
+    const { inputsOf } = await setup({
+      ...listing(food()),
+      "wallet.remove": () => {
+        if (isDown) throw new Error("Failed to fetch");
+        return REMOVED;
+      },
+    });
+    await loaded();
+    await press("Anular Comida");
+    await confirm();
+    expect(await within(dialog()).findByText(/No se pudo conectar/)).toBeInTheDocument();
+    isDown = false;
+    await confirm();
+    await closed();
+    const [first, second] = inputsOf("wallet.remove");
+    expect(second).toEqual(first);
+  });
+
+  it("takes the panel out of the edit of that movement", async () => {
+    await setup(listing(food()));
+    await loaded();
+    await press("Editar Comida");
+    await press("Anular Comida");
+    await confirm();
+    await closed();
+    expect(screen.getByRole("region", { name: "Nuevo movimiento" })).toBeInTheDocument();
+    expect(amountField()).toHaveValue("");
+  });
+
+  it("leaves the edit of another movement alone", async () => {
+    await setup(listing(food(), movement({ operationId: "other", description: "Kiosco" })));
+    await loaded();
+    await press("Editar Kiosco");
+    await press("Anular Comida");
+    await confirm();
+    await closed();
+    expect(screen.getByRole("region", { name: "Editar movimiento" })).toBeInTheDocument();
+    expect(amountField()).toHaveValue("250");
+  });
+
+  it("takes the panel out of an edit started after the dialog of a slow annulment was closed", async () => {
+    let reply: (value: unknown) => void = () => {};
+    await setup({ ...listing(food()), "wallet.remove": () => new Promise((resolve) => (reply = resolve)) });
+    await loaded();
+    await press("Anular Comida");
+    await confirm();
+    await press("Cerrar");
+    await closed();
+    await press("Editar Comida");
+    reply(REMOVED);
+    await waitFor(() => expect(screen.getByRole("region", { name: "Nuevo movimiento" })).toBeInTheDocument());
+  });
+});
+
+describe("a ledger that can only be read, on the home", () => {
+  it.each([
+    ["a viewer", { role: "VIEWER" as const }],
+    ["an archived ledger", { ledger: { status: "ARCHIVED" as const } }],
+  ])("offers %s no way to change anything", async (_who, ledger) => {
+    await setup({ "wallet.overview": () => overview() }, ledger);
+    await loaded();
+    expect(screen.queryByRole("button", { name: /^(Saldo inicial|Editar|Anular)/ })).not.toBeInTheDocument();
   });
 });

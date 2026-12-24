@@ -47,6 +47,8 @@ export function useQuickEntryState(): QuickEntryContextValue {
   const [tab, setTabState] = useState<QuickEntryTab>("EXPENSE");
   const [editing, setEditing] = useState<WalletMovement>();
   const dated = useInstantOfAttempt();
+  // The same as `editing`, for whoever asks renders later: an annulment is answered after it was asked for.
+  const editedId = useRef<string>(undefined);
   const book: Book = { accounts: accounts.data ?? [], currencies, functional: ledger.functionalCurrency };
   const form = useForm<QuickEntryValues, QuickEntryCommand>({
     schema: commandSchema(tab, book, editing?.effectiveAt),
@@ -65,7 +67,12 @@ export function useQuickEntryState(): QuickEntryContextValue {
       if (request.kind === "INCOME" && appCodeOf(error) === "RATE_NOT_FOUND") form.setField("rateAskedFor", currencyOf(request.accountId, book)?.code ?? null);
       throw error;
     }
-    setEditing(undefined);
+    edit(undefined);
+  }
+
+  function edit(movement: WalletMovement | undefined) {
+    editedId.current = movement?.operationId;
+    setEditing(movement);
   }
 
   function setTab(next: QuickEntryTab) {
@@ -76,16 +83,25 @@ export function useQuickEntryState(): QuickEntryContextValue {
 
   /** A new key: what is saved after entering or leaving an edit is never a retry of what came before. */
   function fill(values: QuickEntryValues, movement: WalletMovement | undefined) {
-    setEditing(movement);
+    edit(movement);
     form.replaceValues(values);
     form.renewKey();
   }
 
+  // A save in flight ends by writing over whatever the panel holds then, so meanwhile the panel is not refilled.
   function startEdit(movement: WalletMovement) {
-    if (movement.draft === undefined) return;
+    if (form.isSubmitting || movement.draft === undefined) return;
     setTabState(movement.draft.kind);
     fill(draftValues(movement.draft), movement);
   }
 
-  return { form, tab, setTab, editing, startEdit, cancelEdit: () => fill(EMPTY_VALUES, undefined), book, accounts };
+  function cancelEdit() {
+    if (!form.isSubmitting) fill(EMPTY_VALUES, undefined);
+  }
+
+  function forgetRemoved(operationId: string) {
+    if (editedId.current === operationId) fill(EMPTY_VALUES, undefined);
+  }
+
+  return { form, tab, setTab, editing, startEdit, cancelEdit, forgetRemoved, book, accounts };
 }

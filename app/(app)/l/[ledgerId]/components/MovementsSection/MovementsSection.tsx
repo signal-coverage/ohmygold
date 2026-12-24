@@ -1,14 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import { QueryState } from "@/components/QueryState";
 import { useWalletMovements } from "@/lib/wallet/hooks";
+import type { WalletMovement } from "@/lib/wallet/types";
 import { HomeSection } from "../HomeSection";
+import { RemoveDialog } from "../RemoveDialog";
 import { MovementRow } from "./components/MovementRow";
 import { EMPTY, LIST } from "./styles";
 
 /** The latest movements, newest first. */
 export function MovementsSection() {
   const movements = useWalletMovements();
+  // Held here and not by the row, which leaves the list when an annulment is saved and its reply lost.
+  const [removing, setRemoving] = useState<WalletMovement>();
   return (
     <HomeSection title="Movimientos">
       <QueryState query={movements} loadingLabel="Cargando los movimientos" errorTitle="No se pudieron cargar los movimientos">
@@ -18,12 +23,13 @@ export function MovementsSection() {
           ) : (
             <ul className={LIST}>
               {items.map((movement) => (
-                <MovementRow key={movement.operationId} movement={movement} />
+                <MovementRow key={movement.operationId} movement={movement} onRemove={setRemoving} />
               ))}
             </ul>
           )
         }
       </QueryState>
+      <RemoveDialog movement={removing} onClose={() => setRemoving(undefined)} />
     </HomeSection>
   );
 }
