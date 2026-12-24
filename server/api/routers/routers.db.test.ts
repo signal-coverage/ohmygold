@@ -197,6 +197,8 @@ describe("access control", () => {
       ["audit.integrityCheck", () => stranger.audit.integrityCheck({ ledgerId })],
       ["wallet.overview", () => stranger.wallet.overview({ ledgerId })],
       ["wallet.movements", () => stranger.wallet.movements({ ledgerId })],
+      ["wallet.record", () => stranger.wallet.record({ ledgerId, movement: { kind: "OPENING", accountId: ids.cash, amount: "1", idempotencyKey: "k" } })],
+      ["wallet.remove", () => stranger.wallet.remove({ ledgerId, operationId: randomUUID(), idempotencyKey: "k" })],
     ];
     for (const [name, call] of calls) await expect(call(), name).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await stranger.ledger.list()).toEqual([]);
@@ -258,6 +260,58 @@ describe("wallet router", () => {
     });
     expect((await api.wallet.movements({ ledgerId, limit: 1 })).items).toHaveLength(1);
     await expect(api.wallet.movements({ ledgerId, limit: 201 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("records a dollar expense once for one key, and removes it once", async () => {
+    const api = world().as(`new-${randomUUID()}`);
+    const { ledgerId } = await api.wallet.createStarter();
+    const accounts = await api.account.list({ ledgerId });
+    const id = (name: string) => accounts.find((account) => account.name === name)!.id;
+    await api.wallet.record({ ledgerId, movement: { kind: "OPENING", accountId: id("Dólares"), amount: "3", rate: "1000.01", idempotencyKey: randomUUID() } });
+    const lunch = { kind: "EXPENSE" as const, accountId: id("Dólares"), categoryId: id("Comida"), amount: "0.7", at: NOON, note: "", idempotencyKey: randomUUID() };
+
+    const first = await api.wallet.record({ ledgerId, movement: lunch });
+    expect(first).toMatchObject({ replayed: false, warnings: [] });
+    expect(await api.wallet.record({ ledgerId, movement: lunch })).toEqual({ operationId: first.operationId, replayed: true, warnings: [] });
+    expect((await api.wallet.movements({ ledgerId })).items).toHaveLength(2);
+
+    const removal = { ledgerId, operationId: first.operationId, idempotencyKey: randomUUID() };
+    const removed = await api.wallet.remove(removal);
+    expect(removed.replayed).toBe(false);
+    expect(await api.wallet.remove(removal)).toEqual({ ...removed, replayed: true });
+    expect((await api.wallet.movements({ ledgerId })).items).toMatchObject([{ description: "Saldo inicial" }]);
+    expect((await api.audit.integrityCheck({ ledgerId })).findings).toEqual([]);
+  });
+
+  it("edits movements that carry a receipt and an external reference", async () => {
+    const api = world().as(`new-${randomUUID()}`);
+    const { ledgerId } = await api.wallet.createStarter();
+    const accounts = await api.account.list({ ledgerId });
+    const id = (name: string) => accounts.find((account) => account.name === name)!.id;
+    const original = await api.operation.post({
+      ledgerId,
+      command: {
+        type: "INCOME",
+        assetAccountId: id("Dólares"),
+        incomeLines: [{ accountId: id("Sueldo"), amount: { currency: "USD", amount: "10" } }],
+        rateOverrides: [{ base: "USD", quote: "ARS", rate: "1100", reason: "test rate" }],
+        effectiveAt: NOON,
+        description: "Sueldo",
+        externalRef: "bank-1",
+        evidenceRef: "ticket.pdf",
+        idempotencyKey: randomUUID(),
+      },
+    });
+    const edit = { kind: "INCOME" as const, accountId: id("Dólares"), categoryId: id("Sueldo"), amount: "20", at: NOON, note: "", replaces: original.operationId, idempotencyKey: randomUUID() };
+    const edited = await api.wallet.record({ ledgerId, movement: edit });
+    expect(edited).toMatchObject({ replayed: false, warnings: [] });
+    expect(await api.wallet.record({ ledgerId, movement: edit })).toMatchObject({ operationId: edited.operationId, replayed: true });
+    const { rows } = await database.query(`SELECT id, "externalRef", "evidenceRef" FROM operation WHERE "ledgerId" = $1 AND type = 'INCOME' ORDER BY "recordedAt"`, [ledgerId]);
+    expect(rows).toEqual([
+      { id: original.operationId, externalRef: "bank-1", evidenceRef: "ticket.pdf" },
+      { id: edited.operationId, externalRef: null, evidenceRef: "ticket.pdf" },
+    ]);
+    expect((await api.audit.integrityCheck({ ledgerId })).findings).toEqual([]);
   });
 
   it("answers UNAUTHORIZED without a user", async () => {

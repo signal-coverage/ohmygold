@@ -4,7 +4,7 @@ import type { Ids, LedgerRecord, LedgerTx, OperationRecord } from "@/server/appl
 import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec, systemAccountsFor } from "@/server/application/system-keys";
 import { lookupRate, type Account, type ExchangeRate, type PlannedEntry, type PostingContext } from "@/server/domain";
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 const pairKey = (a: string, b: string): string => [a, b].sort().join("/");
 

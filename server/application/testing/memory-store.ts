@@ -326,6 +326,7 @@ function createTx(
         const { operations } = data();
         invariant(!operations.some((x) => x.id === o.id), `operation ${o.id} already exists`);
         invariant(!operations.some((x) => x.idempotencyKey === o.idempotencyKey), `idempotency key ${o.idempotencyKey} is already used`);
+        invariant(o.externalRef === undefined || !operations.some((x) => x.externalRef === o.externalRef), `external reference ${o.externalRef} is already used`);
         invariant(o.reversesOperationId === undefined || operations.some((x) => x.id === o.reversesOperationId), `operation ${o.reversesOperationId} does not exist`);
         invariant(o.supersedesOperationId === undefined || operations.some((x) => x.id === o.supersedesOperationId), `operation ${o.supersedesOperationId} does not exist`);
         invariant(o.reversesOperationId === undefined || !operations.some((x) => x.reversesOperationId === o.reversesOperationId), `operation ${o.reversesOperationId} is already reversed`);

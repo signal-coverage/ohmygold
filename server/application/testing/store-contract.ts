@@ -501,6 +501,13 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           await expect(write((tx) => tx.operations.insert(newOperation({ idempotencyKey: "same-key" })))).rejects.toThrow();
         });
 
+        it("rejects a second operation with the same external reference, even once the first is reversed", async () => {
+          const first = newOperation({ externalRef: "bank-1" });
+          await write((tx) => tx.operations.insert(first));
+          await write((tx) => tx.operations.insert(newOperation({ type: "REVERSAL", reversesOperationId: first.id })));
+          await expect(write((tx) => tx.operations.insert(newOperation({ externalRef: "bank-1" })))).rejects.toThrow();
+        });
+
         it("finds the reversal of an operation", async () => {
           const original = newOperation();
           const reversal = newOperation({ type: "REVERSAL", reversesOperationId: original.id });

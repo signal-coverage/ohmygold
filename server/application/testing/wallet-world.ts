@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type { LedgerTx } from "@/server/application/ports";
+import type { Actor, LedgerTx } from "@/server/application/ports";
 import { testWorld } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { createStarterWallet } from "@/server/application/use-cases/create-starter-wallet";
+import { getWalletMovements } from "@/server/application/use-cases/get-wallet-movements";
+import { getWalletOverview } from "@/server/application/use-cases/get-wallet-overview";
 import { postOperation } from "@/server/application/use-cases/post-operation";
+import { recordWalletMovement } from "@/server/application/use-cases/record-wallet-movement";
+import { removeWalletMovement } from "@/server/application/use-cases/remove-wallet-movement";
 
 /** A starter wallet (ARS functional, owner u1) with a manual clock at 2026-03-10T15:00Z. For the wallet's use-case tests. */
 export async function setupWalletWorld() {
@@ -21,7 +25,17 @@ export async function setupWalletWorld() {
   /** Posts `command`; it only needs an idempotency key when the test cares which one. */
   const post = (command: Record<string, unknown>) => postOperation(world.deps, { ledgerId, actor: OWNER, command: { idempotencyKey: randomUUID(), ...command } });
 
-  return { world, ledgerId, id, post, run };
+  /** Records a wallet movement; like `post`, it only needs a key when the test cares which one. */
+  const record = (movement: Record<string, unknown>, actor: Actor = OWNER) =>
+    recordWalletMovement(world.deps, { ledgerId, actor, movement: { idempotencyKey: randomUUID(), ...movement } });
+  const remove = (operationId: string, idempotencyKey: string = randomUUID(), actor: Actor = OWNER) =>
+    removeWalletMovement(world.deps, { ledgerId, actor, operationId, idempotencyKey });
+  const overview = () => getWalletOverview(world.deps, { ledgerId, actor: OWNER });
+  const movements = async () => (await getWalletMovements(world.deps, { ledgerId, actor: OWNER })).items;
+  /** The ledger's last entry number: unchanged means nothing was written to the books. */
+  const seqCount = async () => (await run("read", (tx) => tx.ledgers.get()))!.lastSeq;
+
+  return { world, ledgerId, id, post, run, record, remove, overview, movements, seqCount };
 }
 
 export type WalletWorld = Awaited<ReturnType<typeof setupWalletWorld>>;

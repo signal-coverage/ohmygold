@@ -6,6 +6,18 @@ export const WALLET_OPENED_AT = "2000-01-01";
 /** The description of a move between own accounts that was given no note. */
 export const MOVE_DESCRIPTION = "Movimiento entre cuentas";
 
+export const OPENING_DESCRIPTION = "Saldo inicial";
+
+/** What the wallet writes where the engine asks why: the origin of a rate, or the reason for a reversal. */
+export const WALLET_REASONS = {
+  expenseCost: "Costo de los dólares gastados",
+  lastExchange: "Cotización del último cambio",
+  lotCost: "Costo de los últimos dólares",
+  stated: "Valor del cambio indicado",
+  edit: "Editado desde el inicio",
+  annul: "Anulado desde el inicio",
+} as const;
+
 const category = (kind: "EXPENSE" | "INCOME", name: string) => ({ kind, name, subtype: "CUSTOM" });
 
 /** The wallet a new user finds ready: a ledger in pesos with somewhere to keep money and the usual categories. */
