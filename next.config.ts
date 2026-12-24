@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Development only: lets another computer on the local network use the dev server, which otherwise serves its resources to localhost alone.
+  allowedDevOrigins: ["192.168.*.*"],
   cacheComponents: true,
   partialPrefetching: true,
   // Keeps the terminal to what needs attention: the browser console still shows warnings and logs.

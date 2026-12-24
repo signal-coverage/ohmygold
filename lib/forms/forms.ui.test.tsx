@@ -30,6 +30,19 @@ describe("useIdempotencyKey", () => {
     expect(result.current.key).toMatch(UUID);
     expect(result.current.key).not.toBe(first);
   });
+
+  it("works over http on a network address, where crypto.randomUUID does not exist", () => {
+    vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) });
+    try {
+      const { result } = renderHook(() => useIdempotencyKey());
+      const first = result.current.key;
+      act(() => result.current.reset());
+      expect(result.current.key).toMatch(UUID);
+      expect(result.current.key).not.toBe(first);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("useForm", () => {
