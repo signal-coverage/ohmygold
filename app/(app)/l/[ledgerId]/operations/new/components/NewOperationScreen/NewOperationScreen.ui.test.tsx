@@ -5,7 +5,7 @@ import { ACCOUNTS, BANK_ARS, BANK_USD, CASH_ARS, FOOD, SALARY, SYSTEM_ACCOUNTS }
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { choose, optionsOf, typeDate, typeTime } from "@/lib/testing/user";
+import { choose, optionsOf, quickUser, typeDate, typeTime } from "@/lib/testing/user";
 import { NewOperationScreen } from ".";
 
 const POSTED = { operationId: "op", entryId: "e", seq: 1, replayed: false, warnings: [] };
@@ -22,8 +22,8 @@ async function setup(tab: string, post: ApiHandlers[string] = () => POSTED, ledg
   await userEvent.click(await screen.findByRole("tab", { name: tab }));
   return { ...view, commands: () => view.inputsOf("operation.post").map((input) => input.command as Record<string, unknown>) };
 }
-const type = (label: string, text: string) => userEvent.type(screen.getByLabelText(label), text);
-const record = () => userEvent.click(screen.getByRole("button", { name: "Registrar operación" }));
+const type = (label: string, text: string) => quickUser().type(screen.getByLabelText(label), text);
+const record = () => quickUser().click(screen.getByRole("button", { name: "Registrar operación" }));
 
 async function fillDollarExpense() {
   await choose("Pagado desde", "Dollars (USD)");

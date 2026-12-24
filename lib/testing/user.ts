@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event";
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/**
+ * Someone who does not pause between actions. user-event otherwise waits on a timer between every key and pointer step,
+ * about 15 ms each on Windows: half of what a long form test takes, and enough to time out under a full run.
+ */
+export const quickUser = () => userEvent.setup({ delay: null });
+
 /** The button that opens the Select named `label`. Its accessible name is its value followed by its label. */
 export function selectTrigger(label: string): HTMLElement {
   return screen.getByRole("button", { name: new RegExp(`(^| )${escape(label)}$`) });
@@ -10,15 +16,15 @@ export function selectTrigger(label: string): HTMLElement {
 
 /** Opens the Select named `label` and picks `option`. */
 export async function choose(label: string, option: string): Promise<void> {
-  await userEvent.click(selectTrigger(label));
-  await userEvent.click(await screen.findByRole("option", { name: option }));
+  await quickUser().click(selectTrigger(label));
+  await quickUser().click(await screen.findByRole("option", { name: option }));
 }
 
 /** The labels a Select offers. Closes it again. */
 export async function optionsOf(label: string): Promise<(string | null)[]> {
-  await userEvent.click(selectTrigger(label));
+  await quickUser().click(selectTrigger(label));
   const labels = (await screen.findAllByRole("option")).map((option) => option.textContent);
-  await userEvent.keyboard("{Escape}");
+  await quickUser().keyboard("{Escape}");
   return labels;
 }
 
@@ -51,21 +57,21 @@ export function timeValue(label: string, scope?: Scope): string {
 /** Types a `YYYY-MM-DD` into the date field as it reads: day, month, year. */
 export async function typeDate(label: string, value: string, scope?: Scope): Promise<void> {
   const [year, month, day] = value.split("-");
-  await userEvent.click(segmentsOf(label, scope)[0]!);
-  await userEvent.keyboard(`${day}${month}${year}`);
+  await quickUser().click(segmentsOf(label, scope)[0]!);
+  await quickUser().keyboard(`${day}${month}${year}`);
 }
 
 /** Types an `HH:MM` into the time field. */
 export async function typeTime(label: string, value: string, scope?: Scope): Promise<void> {
-  await userEvent.click(segmentsOf(label, scope)[0]!);
-  await userEvent.keyboard(value.replace(":", ""));
+  await quickUser().click(segmentsOf(label, scope)[0]!);
+  await quickUser().keyboard(value.replace(":", ""));
 }
 
 /** Empties every part of a date or time field, as a person does: with the delete key. */
 export async function clearField(label: string, scope?: Scope): Promise<void> {
   for (const segment of segmentsOf(label, scope)) {
-    await userEvent.click(segment);
+    await quickUser().click(segment);
     // One more press than it has digits would move to the part before.
-    await userEvent.keyboard("{Backspace}".repeat(segment.getAttribute("aria-valuenow")?.length ?? 0));
+    await quickUser().keyboard("{Backspace}".repeat(segment.getAttribute("aria-valuenow")?.length ?? 0));
   }
 }
