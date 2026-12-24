@@ -5,7 +5,7 @@ import { uuid } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import type { ApiHandlers } from "@/lib/testing/renderWithApi";
-import { choose, optionsOf, selectTrigger } from "@/lib/testing/user";
+import { choose, dateValue, optionsOf, selectTrigger, timeValue } from "@/lib/testing/user";
 import type { RouterOutputs } from "@/lib/trpc/client";
 import { RatesScreen } from ".";
 
@@ -142,8 +142,8 @@ describe("adding a rate", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(selectTrigger("Moneda")).toHaveTextContent("USD");
     expect(selectTrigger("Cotizada en")).toHaveTextContent("ARS");
-    expect(dialog.getByLabelText("Fecha")).toHaveValue("2026-12-05");
-    expect(dialog.getByLabelText("Hora")).toHaveValue("13:30");
+    expect(dateValue("Fecha", dialog)).toBe("2026-12-05");
+    expect(timeValue("Hora", dialog)).toBe("13:30");
     await userEvent.type(dialog.getByLabelText("Cotización"), "1200");
     await save(dialog);
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith(`/l/${LEDGER_A}/rates`));
@@ -153,7 +153,7 @@ describe("adding a rate", () => {
     nav.query = "base=NOPE&quote=ARS&at=yesterday";
     await setup([]);
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByLabelText("Fecha")).toHaveValue("2026-12-23");
+    expect(dateValue("Fecha", dialog)).toBe("2026-12-23");
     await save(dialog);
     expect(await dialog.findByText("Elija una moneda.")).toBeInTheDocument();
   });

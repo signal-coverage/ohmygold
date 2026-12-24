@@ -56,9 +56,8 @@ export function nowLocal(): LocalDateTime {
   return toLocalDateTime(wallClock());
 }
 
-/** The days `isLocalDate` accepts, for the `min` and `max` of a date input. */
-export const FIRST_DATE = "1900-01-01";
-export const LAST_DATE = "9999-12-31";
+/** The first day `isLocalDate` accepts. */
+const FIRST_DATE = "1900-01-01";
 
 /** Whether it is a day of the calendar. A year before 1900 is taken for one still being typed. */
 export function isLocalDate(text: string): boolean {

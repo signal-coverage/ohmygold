@@ -1,11 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { ACCOUNTS, BANK_ARS, BANK_USD, CASH_ARS, FOOD, SALARY, SYSTEM_ACCOUNTS } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { choose, optionsOf } from "@/lib/testing/user";
+import { choose, optionsOf, typeDate, typeTime } from "@/lib/testing/user";
 import { NewOperationScreen } from ".";
 
 const POSTED = { operationId: "op", entryId: "e", seq: 1, replayed: false, warnings: [] };
@@ -156,8 +156,8 @@ describe("NewOperationScreen", () => {
       return POSTED;
     });
     await fillDollarExpense();
-    fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-12-01" } });
-    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "09:00" } });
+    await typeDate("Fecha", "2026-12-01");
+    await typeTime("Hora", "09:00");
     await record();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/tipo de cambio (para|de) esa moneda/);

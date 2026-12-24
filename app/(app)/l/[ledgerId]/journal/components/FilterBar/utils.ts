@@ -2,7 +2,7 @@ import { isLocalDate } from "@/lib/format";
 import type { JournalFilters } from "../JournalScreen/types";
 import { BACKWARDS, NOT_A_DATE } from "./consts";
 
-/** A date input reports years like 0002 while one is typed, and five digits when one too many is. */
+/** A date field reports years like 0002 while one is typed. */
 export function problemsOf({ from, to }: JournalFilters): { from?: string; to?: string } {
   const isFromWrong = from !== undefined && !isLocalDate(from);
   const isToWrong = to !== undefined && !isLocalDate(to);

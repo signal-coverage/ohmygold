@@ -6,7 +6,7 @@ import { entry, posting, reversalOf, type TestEntry } from "@/lib/testing/journa
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { choose, selectTrigger } from "@/lib/testing/user";
+import { choose, dateValue, fieldBox, selectTrigger, typeDate } from "@/lib/testing/user";
 import { JournalScreen } from ".";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") }));
@@ -90,40 +90,34 @@ describe("the journal", () => {
     const { inputsOf } = await setup([entry(1)]);
     await screen.findByText("Lunch 1");
     await choose("Cuenta", "Cash (ARS)");
-    fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-12-01" } });
+    await typeDate("Desde", "2026-12-01");
     await waitFor(() => expect(inputsOf("operation.journal").at(-1)).toMatchObject({ ledgerId: LEDGER_A, accountId: CASH_ARS.id, from: "2026-12-01" }));
   });
 
   it("does not apply an end before the start", async () => {
     const { inputsOf } = await setup([entry(1)]);
-    fireEvent.change(await screen.findByLabelText("Desde"), { target: { value: "2026-12-10" } });
-    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-12-01" } });
+    await screen.findByRole("group", { name: "Desde" });
+    await typeDate("Desde", "2026-12-10");
+    await typeDate("Hasta", "2026-12-01");
     expect(await screen.findByText("Es anterior al inicio, así que no se aplica.")).toBeInTheDocument();
     expect(inputsOf("operation.journal").every((input) => input.to === undefined)).toBe(true);
   });
 
-  it.each(["0002-01-01", "20266-01-01"])("survives a year still being typed (%s) without applying it", async (date) => {
+  it("survives a year still being typed without applying it", async () => {
+    const date = "0002-01-01";
     const { inputsOf } = await setup([entry(1)]);
     await screen.findByText("Lunch 1");
     const before = inputsOf("operation.journal").length;
     for (const label of ["Hasta", "Desde"]) {
-      fireEvent.change(screen.getByLabelText(label), { target: { value: date } });
-      expect(screen.getByLabelText(label)).toHaveValue(date);
-      expect(screen.getByLabelText(label)).toHaveAccessibleDescription("Ingrese una fecha a partir del año 1900. Hasta entonces no se aplica.");
+      await typeDate(label, date);
+      expect(dateValue(label)).toBe(date);
+      expect(fieldBox(label)).toHaveAccessibleDescription(/Ingrese una fecha a partir del año 1900\. Hasta entonces no se aplica\./);
     }
     expect(await screen.findByText("Lunch 1")).toBeInTheDocument();
     expect(inputsOf("operation.journal")).toHaveLength(before);
-    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-12-31" } });
+    await typeDate("Hasta", "2026-12-31");
     await waitFor(() => expect(inputsOf("operation.journal").some((input) => input.to === "2026-12-31")).toBe(true));
     expect(inputsOf("operation.journal").every((input) => input.from !== date)).toBe(true);
-  });
-
-  it("offers only years of four digits", async () => {
-    await setup([entry(1)]);
-    for (const label of ["Desde", "Hasta"]) {
-      expect(await screen.findByLabelText(label)).toHaveAttribute("min", "1900-01-01");
-      expect(screen.getByLabelText(label)).toHaveAttribute("max", "9999-12-31");
-    }
   });
 
   it("knows an operation was reversed after the last day of the filter", async () => {
@@ -136,7 +130,7 @@ describe("the journal", () => {
       },
     });
     await screen.findByText("Lunch 1");
-    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-12-01" } });
+    await typeDate("Hasta", "2026-12-01");
     expect(await within(await rowOf("Lunch 1")).findByText("Anulada")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Anular Lunch 1" })).not.toBeInTheDocument();
   });
@@ -188,11 +182,11 @@ describe("reversing", () => {
     const dialog = await openDialog("Anular", "Lunch 1");
     await userEvent.type(dialog.getByLabelText("Motivo"), "Wrong");
     await userEvent.click(dialog.getByRole("checkbox", { name: "Fecharla antes de hoy" }));
-    expect(dialog.getByLabelText("Fecha")).toHaveValue("2026-12-01");
-    fireEvent.change(dialog.getByLabelText("Fecha"), { target: { value: "2026-11-30" } });
+    expect(dateValue("Fecha", dialog)).toBe("2026-12-01");
+    await typeDate("Fecha", "2026-11-30", dialog);
     await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
     expect(await dialog.findByText("Elija un momento entre el de la operación, 1 dic 2026, 13:00, y ahora.")).toBeInTheDocument();
-    fireEvent.change(dialog.getByLabelText("Fecha"), { target: { value: "2026-12-05" } });
+    await typeDate("Fecha", "2026-12-05", dialog);
     await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
     await waitFor(() => expect(inputsOf("operation.reverse")).toHaveLength(1));
     expect(inputsOf("operation.reverse")[0]).toMatchObject({ effectiveAt: "2026-12-05T13:00:00Z" });
@@ -224,7 +218,7 @@ describe("correcting", () => {
     expect(dialog.getByText("La original se anula y esta toma su lugar. Las dos quedan en Movimientos.")).toBeInTheDocument();
     expect(selectTrigger("Pagado desde")).toHaveTextContent("Bank (ARS)");
     expect(selectTrigger("Categoría")).toHaveTextContent("Food");
-    expect(dialog.getByLabelText("Fecha")).toHaveValue("2026-12-01");
+    expect(dateValue("Fecha", dialog)).toBe("2026-12-01");
     const amount = dialog.getByLabelText("Importe (ARS)");
     expect(amount).toHaveValue("100");
     await userEvent.clear(amount);

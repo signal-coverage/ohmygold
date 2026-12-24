@@ -2,6 +2,7 @@
 
 import { Form } from "@/components/Form";
 import { Button } from "@/components/ui/Button";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { KIND_OPTIONS, NO_PARENT, SUBTYPE_OPTIONS } from "./consts";
@@ -49,9 +50,8 @@ export function AccountForm({ accounts, onDone }: AccountFormProps) {
         onChange={(parentId) => setField("parentId", parentId)}
         errorMessage={errors.parentId}
       />
-      <TextField
+      <DatePicker
         label="Abierta desde"
-        type="date"
         description="No se puede registrar nada en ella antes de este día."
         value={values.openedAt}
         onChange={(openedAt) => setField("openedAt", openedAt)}

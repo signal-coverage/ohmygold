@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEDGER_A, overview } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { choose, selectTrigger } from "@/lib/testing/user";
+import { choose, selectTrigger, typeDate } from "@/lib/testing/user";
 import { SettingsScreen } from ".";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") }));
@@ -58,31 +58,39 @@ describe("display currency", () => {
   });
 });
 
+const openCalendar = (label: string) => userEvent.click(within(screen.getByRole("group", { name: label })).getByRole("button", { name: /Calendario/ }));
+/** A day of the open calendar, by its number and month. */
+const calendarDay = (day: string) => screen.getByRole("button", { name: new RegExp(`, ${day} de \\d{4}`) });
+
 describe("locking a period", () => {
   it("offers only days that have ended and explains that there is no quiet way back", async () => {
     const { inputsOf } = await setup();
     expect(screen.getByText("No hay ningún período bloqueado.")).toBeInTheDocument();
     expect(screen.getByText(/No se puede retroceder, salvo que un propietario reabra el período con un motivo que queda en el registro de auditoría\./)).toBeInTheDocument();
-    const day = screen.getByLabelText("Bloquear hasta");
-    expect(day).toHaveAttribute("max", "2026-12-22");
-    fireEvent.change(day, { target: { value: "2026-12-23" } });
+    await openCalendar("Bloquear hasta");
+    expect(calendarDay("22 de diciembre")).not.toHaveAttribute("aria-disabled");
+    expect(calendarDay("23 de diciembre")).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+    await typeDate("Bloquear hasta", "2026-12-23");
     await press("Bloquear período");
     expect(await screen.findByText("Elija un día que ya haya terminado.")).toBeInTheDocument();
     expect(inputsOf("ledger.lockPeriod")).toEqual([]);
-    fireEvent.change(day, { target: { value: "2026-12-22" } });
+    await typeDate("Bloquear hasta", "2026-12-22");
     await press("Bloquear período");
     await waitFor(() => expect(inputsOf("ledger.lockPeriod")).toEqual([{ ledgerId: LEDGER_A, date: "2026-12-22" }]));
     expect(await screen.findByText("La contabilidad está bloqueada hasta el 22 dic 2026.")).toBeInTheDocument();
     // Yesterday is locked: no other day has ended.
-    expect(screen.queryByLabelText("Bloquear hasta")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Bloquear hasta" })).not.toBeInTheDocument();
     expect(screen.getByText("Todos los días terminados están bloqueados.")).toBeInTheDocument();
   });
 
   it("only moves forward", async () => {
     const { inputsOf } = await setup(LOCKED);
-    const day = screen.getByLabelText("Bloquear hasta");
-    expect(day).toHaveAttribute("min", "2026-12-01");
-    fireEvent.change(day, { target: { value: "2026-11-30" } });
+    await openCalendar("Bloquear hasta");
+    expect(calendarDay("30 de noviembre")).toHaveAttribute("aria-disabled", "true");
+    expect(calendarDay("1 de diciembre")).not.toHaveAttribute("aria-disabled");
+    await userEvent.keyboard("{Escape}");
+    await typeDate("Bloquear hasta", "2026-11-30");
     await press("Bloquear período");
     expect(await screen.findByText("Elija un día posterior al 30 nov 2026, donde está el bloqueo ahora.")).toBeInTheDocument();
     expect(inputsOf("ledger.lockPeriod")).toEqual([]);
@@ -104,13 +112,12 @@ describe("reopening a period", () => {
   it("requires an earlier day and a reason", async () => {
     const { inputsOf } = await setup(LOCKED);
     const dialog = await openDialog();
-    const day = dialog.getByLabelText("Mantener bloqueado hasta");
-    fireEvent.change(day, { target: { value: "2026-11-30" } });
+    await typeDate("Mantener bloqueado hasta", "2026-11-30", dialog);
     await reopen(dialog);
     expect(await dialog.findByText("Elija un día anterior al 30 nov 2026, donde está el bloqueo ahora.")).toBeInTheDocument();
     expect(dialog.getByText("Indique por qué se reabre.")).toBeInTheDocument();
     expect(inputsOf("ledger.reopenPeriod")).toEqual([]);
-    fireEvent.change(day, { target: { value: "2026-10-31" } });
+    await typeDate("Mantener bloqueado hasta", "2026-10-31", dialog);
     await userEvent.type(dialog.getByLabelText("Motivo"), "Missing invoice");
     await reopen(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -178,7 +185,7 @@ describe("archiving", () => {
 describe("who can only read", () => {
   it.each(READERS)("cannot lock, reopen or archive: %s", async (_who, ledger) => {
     const { calls } = await setup({ ...ledger, ledger: { ...ledger?.ledger, ...LOCKED.ledger } });
-    fireEvent.change(screen.getByLabelText("Bloquear hasta"), { target: { value: "2026-12-01" } });
+    await typeDate("Bloquear hasta", "2026-12-01");
     fireEvent.submit(screen.getByRole("form", { name: "Bloquear un período" }));
     for (const name of ["Bloquear período", "Reabrir un período", "Archivar este libro"]) {
       const button = screen.getByRole("button", { name });

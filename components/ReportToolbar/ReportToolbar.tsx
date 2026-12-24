@@ -2,7 +2,7 @@
 
 import { Form } from "@/components/Form";
 import { Select } from "@/components/ui/Select";
-import { TextField } from "@/components/ui/TextField";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { useToolbarForm } from "./hooks";
 import { FIELDS } from "./styles";
 import type { ReportToolbarProps } from "./types";
@@ -20,9 +20,8 @@ export function ReportToolbar(props: ReportToolbarProps) {
           <Select label="Cuenta" options={config.accounts} value={values.account} onChange={(account) => setField("account", account)} errorMessage={errors.account} isRequired />
         )}
         {!isDay && (
-          <TextField
+          <DatePicker
             label="Desde"
-            type="date"
             max={context.today}
             value={values.from}
             onChange={(from) => setField("from", from)}
@@ -31,9 +30,8 @@ export function ReportToolbar(props: ReportToolbarProps) {
             isRequired={config.period === "range"}
           />
         )}
-        <TextField
+        <DatePicker
           label={isDay ? "A la fecha" : "Hasta"}
-          type="date"
           max={isDay ? context.today : undefined}
           value={values.to}
           onChange={(to) => setField("to", to)}
@@ -51,9 +49,8 @@ export function ReportToolbar(props: ReportToolbarProps) {
             isRequired
           />
         )}
-        <TextField
+        <DatePicker
           label="Según lo registrado al"
-          type="date"
           max={context.today}
           value={values.recorded}
           onChange={(recorded) => setField("recorded", recorded)}

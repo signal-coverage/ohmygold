@@ -8,6 +8,7 @@ import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
 import { BANCO, COMIDA_ID, DOLARES, EFECTIVO, SUELDO_ID, WALLET_ACCOUNTS, movement, overview } from "@/lib/testing/wallet";
 import type { TestWalletMovement } from "@/lib/testing/wallet";
+import { dateValue, timeValue, typeDate, typeTime } from "@/lib/testing/user";
 import { HomeScreen } from "../HomeScreen";
 import { QuickEntry, QuickEntryProvider, useQuickEntry } from ".";
 
@@ -101,8 +102,8 @@ describe("an expense", () => {
   it("sends the note, and the date and time the person picked", async () => {
     const { sent } = await setup();
     await fillExpense("10");
-    fireEvent.change(panel().getByLabelText("Fecha"), { target: { value: "2026-12-20" } });
-    fireEvent.change(panel().getByLabelText("Hora"), { target: { value: "09:15" } });
+    await typeDate("Fecha", "2026-12-20", panel());
+    await typeTime("Hora", "09:15", panel());
     await userEvent.type(panel().getByLabelText("Nota (opcional)"), "  Verdulería ");
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
@@ -264,13 +265,13 @@ describe("an untouched date", () => {
   it("means now when the movement is saved, on a page kept alive since yesterday too", async () => {
     const view = await renderInLedger(<KeptAlive />, HANDLERS);
     await panel().findByRole("tab", { name: "Gasto" });
-    expect(panel().getByLabelText("Fecha")).toHaveValue("2026-12-23");
-    expect(panel().getByLabelText("Hora")).toHaveValue("15:30");
+    expect(dateValue("Fecha", panel())).toBe("2026-12-23");
+    expect(timeValue("Hora", panel())).toBe("15:30");
     await fillExpense("10");
     await userEvent.click(screen.getByRole("button", { name: "Salir o volver" }));
     later(24 * 60);
     await userEvent.click(screen.getByRole("button", { name: "Salir o volver" }));
-    await waitFor(() => expect(panel().getByLabelText("Fecha")).toHaveValue("2026-12-24"));
+    await waitFor(() => expect(dateValue("Fecha", panel())).toBe("2026-12-24"));
     expect(amountField()).toHaveValue("10");
     await save();
     await waitFor(() => expect(view.inputsOf("wallet.record")).toHaveLength(1));
@@ -475,8 +476,8 @@ describe("editing a movement", () => {
     expect(radio("Comida")).toBeChecked();
     expect(amountField()).toHaveValue("250,5");
     expect(panel().getByLabelText("Nota (opcional)")).toHaveValue("Supermercado");
-    expect(panel().getByLabelText("Fecha")).toHaveValue("2026-12-22");
-    expect(panel().getByLabelText("Hora")).toHaveValue("18:00");
+    expect(dateValue("Fecha", panel())).toBe("2026-12-22");
+    expect(timeValue("Hora", panel())).toBe("18:00");
     await userEvent.clear(amountField());
     await userEvent.type(amountField(), "300");
     await save();
