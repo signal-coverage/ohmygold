@@ -1,7 +1,7 @@
 import type { WalletMovement } from "@/lib/wallet/types";
 
-/** Where it happened: from one account to another, or the category and the account. */
+/** The category, if any, and where it happened: the account, or from one account to another. */
 export function placeText({ direction, accountName, toAccountName, categoryName }: WalletMovement): string {
-  if (direction === "MOVE") return `${accountName} → ${toAccountName}`;
-  return categoryName === undefined ? accountName : `${categoryName} · ${accountName}`;
+  const place = direction === "MOVE" ? `${accountName} → ${toAccountName}` : accountName;
+  return categoryName === undefined ? place : `${categoryName} · ${place}`;
 }
