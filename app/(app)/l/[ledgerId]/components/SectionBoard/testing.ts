@@ -7,6 +7,8 @@ import { vi } from "vitest";
 const GAP = 24;
 const EMPTY_COLUMN = 96;
 const PREVIEW = 56;
+/** On a wide window a column keeps its cards clear of its edges, which would clip their rings and shadows. */
+const INSET = 8;
 const USUAL: Record<string, number> = { available: 300, spending: 400, flows: 250, movements: 900, quickEntry: 1000 };
 const WIDE = [
   { left: 0, width: 352 },
@@ -16,6 +18,8 @@ const WIDE = [
 
 let viewport: "wide" | "narrow" = "wide";
 let HEIGHTS = USUAL;
+/** The height of the columns of a wide window too short for what they hold: they scroll. */
+let BOARD: number | undefined;
 
 const sectionsOf = (column: Element) => [...column.querySelectorAll<HTMLElement>(":scope > [data-section]")];
 const heightOf = (column: Element) => {
@@ -26,7 +30,8 @@ const rect = (left: number, top: number, width: number, height: number) => DOMRe
 
 function columnRect(column: Element): DOMRect {
   const index = Number((column as HTMLElement).dataset.column);
-  if (viewport === "wide") return rect(WIDE[index]!.left, 0, WIDE[index]!.width, heightOf(column));
+  // Side by side the columns are all as tall as the board.
+  if (viewport === "wide") return rect(WIDE[index]!.left, 0, WIDE[index]!.width, BOARD ?? Math.max(...[...column.parentElement!.querySelectorAll("[data-column]")].map(heightOf)));
   const above = [...column.parentElement!.querySelectorAll("[data-column]")].slice(0, index);
   return rect(
     0,
@@ -44,7 +49,8 @@ export function rectOf(element: Element): DOMRect {
     const column = element.closest("[data-column]")!;
     const above = sectionsOf(column).slice(0, sectionsOf(column).indexOf(element as HTMLElement));
     const { left, top, width } = columnRect(column);
-    return rect(left, top + above.reduce((sum, section) => sum + HEIGHTS[section.dataset.section!]! + GAP, 0), width, HEIGHTS[dataset.section]!);
+    const inset = viewport === "wide" ? INSET : 0;
+    return rect(left + inset, top + above.reduce((sum, section) => sum + HEIGHTS[section.dataset.section!]! + GAP, 0), width - 2 * inset, HEIGHTS[dataset.section]!);
   }
   // The card that follows the pointer starts where the section was picked up, as wide as it and much shorter.
   if (dataset.preview !== undefined) {
@@ -54,8 +60,9 @@ export function rectOf(element: Element): DOMRect {
   return rect(0, 0, 0, 0);
 }
 
-export function stubViewport(next: typeof viewport, heights: Partial<typeof USUAL> = {}): void {
+export function stubViewport(next: typeof viewport, heights: Partial<typeof USUAL> = {}, board?: number): void {
   viewport = next;
+  BOARD = board;
   HEIGHTS = { ...USUAL, ...(heights as typeof USUAL) };
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     return rectOf(this);

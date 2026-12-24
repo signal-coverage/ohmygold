@@ -83,6 +83,11 @@ describe("AppShell", () => {
     expect(screen.queryByRole("button", { name: "Navegación" })).not.toBeInTheDocument();
   });
 
+  it("lets a page take the height left under the top bar", () => {
+    renderAt(`/l/${LEDGER_A}`, LEDGER_A);
+    expect(screen.getByRole("main")).toHaveClass("flex", "flex-col", "flex-1");
+  });
+
   it("lets keyboard users skip the navigation", async () => {
     renderAt(`/l/${LEDGER_A}`, LEDGER_A);
     await userEvent.tab();

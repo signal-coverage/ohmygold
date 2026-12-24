@@ -8,7 +8,7 @@ import { FirstSteps } from "../FirstSteps";
 import { QuickEntryProvider } from "../QuickEntry";
 import { SectionBoard, useHomeLayout } from "../SectionBoard";
 import { SECTIONS } from "./consts";
-import { SCREEN } from "./styles";
+import { home } from "./styles";
 
 export function HomeScreen() {
   const overview = useWalletOverview();
@@ -17,7 +17,7 @@ export function HomeScreen() {
   // Without an account that holds money there is nothing to show yet. Until that is known, each section says it loads.
   const hasNoMoneyAccounts = overview.data?.accounts.length === 0;
   return (
-    <div className={SCREEN}>
+    <div className={home({ fillsWindow: !hasNoMoneyAccounts })}>
       <PageHeader
         title="Inicio"
         actions={

@@ -215,6 +215,21 @@ describe("moving a section with the mouse", () => {
     await waitFor(() => expect(arrangement()[1]).toEqual(["Movimientos", "Disponible"]));
   });
 
+  it("takes it before the section below the gap it is dropped in", async () => {
+    store("user_1", [["available"], ["movements", "spending"], ["flows", "quickEntry"]]);
+    await setup();
+    await drag("Disponible", { x: 600, y: 912 });
+    await waitFor(() => expect(arrangement()[1]).toEqual(["Movimientos", "Disponible", "Gasto por categoría"]));
+  });
+
+  it("is not taken to a section that its column has scrolled out of sight, below it", async () => {
+    stubViewport("wide", {}, 800);
+    store("user_1", [["available"], ["movements", "spending"], ["flows", "quickEntry"]]);
+    await setup();
+    await drag("Disponible", { x: 600, y: 1000 });
+    await waitFor(() => expect(arrangement()[1]).toEqual(["Movimientos", "Gasto por categoría", "Disponible"]));
+  });
+
   it.each([
     ["a short one", "Este mes"],
     ["a tall one", "Movimientos"],

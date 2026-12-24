@@ -81,7 +81,8 @@ function underPointer(args: Parameters<CollisionDetection>[0], pointer: { x: num
     .filter(({ id, rect }) => isColumn(id) && pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top)
     .sort((a, b) => b.rect.top - a.rect.top)[0];
   if (column === undefined) return [];
-  const over = pointerWithin(args).find(({ id }) => !isColumn(id));
+  // A column that scrolls holds sections outside what it shows: under its end, the pointer is on none of them.
+  const over = pointer.y <= column.rect.bottom ? pointerWithin(args).find(({ id }) => !isColumn(id)) : undefined;
   if (over !== undefined) {
     const rect = droppableRects.get(over.id)!;
     const target = columnOf(layout, over.id as SectionId);
@@ -90,7 +91,7 @@ function underPointer(args: Parameters<CollisionDetection>[0], pointer: { x: num
     return isEnd ? [{ id: after(layout, over.id) }] : [over];
   }
   const next = rects
-    .filter(({ id, rect }) => !isColumn(id) && isAligned(rect.left, column.rect.left) && rect.top > pointer.y && rect.top < column.rect.bottom)
+    .filter(({ id, rect }) => !isColumn(id) && COLUMN_IDS[columnOf(layout, id as SectionId)] === column.id && rect.top > pointer.y && rect.top < column.rect.bottom)
     .sort((a, b) => a.rect.top - b.rect.top)[0];
   return [{ id: (next ?? column).id }];
 }

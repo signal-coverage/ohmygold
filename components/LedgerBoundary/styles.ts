@@ -1,1 +1,1 @@
-export const STACK = "flex flex-col gap-6";
+export const STACK = "flex flex-1 flex-col gap-6";

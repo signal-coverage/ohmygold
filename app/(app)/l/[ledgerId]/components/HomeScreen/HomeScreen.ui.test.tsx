@@ -260,6 +260,8 @@ describe("a wallet with no money accounts", () => {
   it("shows the first steps in order, instead of the board", async () => {
     await setup(EMPTY);
     const [first, second, third] = await steps();
+    // They are read down the page, which scrolls as any other.
+    expect(document.querySelector("[class*='contain:size']")).toBeNull();
     expect(within(first!).getByRole("link", { name: "Cree sus cuentas" })).toHaveAttribute("href", `/l/${LEDGER_A}/accounts`);
     expect(within(second!).getByRole("link", { name: "Agregue un tipo de cambio" })).toHaveAttribute("href", `/l/${LEDGER_A}/rates`);
     expect(within(third!).getByRole("link", { name: "Registre un saldo inicial" })).toHaveAttribute("href", `/l/${LEDGER_A}/operations/new`);
@@ -703,6 +705,38 @@ describe("a narrow laptop window", () => {
     expect(row.lastElementChild).toBe(actions);
     expect(actions).toHaveClass("w-full");
     expect(row).toHaveClass("flex-wrap");
+  });
+});
+
+// jsdom lays nothing out: these pin what makes a browser fill the window with the home.
+describe("the home on a wide window", () => {
+  const columns = () => [...document.querySelectorAll("[data-column]")];
+  const open = async () => {
+    await setup();
+    await loaded();
+  };
+
+  it("takes the height left in the window, however much it holds", async () => {
+    await open();
+    const board = columns()[0]!.parentElement!;
+    expect(board.parentElement).toHaveClass("lg:flex-1", "lg:[contain:size]");
+    expect(board).toHaveClass("lg:min-h-0", "lg:flex-1", "lg:items-stretch", "lg:grid-rows-[minmax(0,1fr)]");
+  });
+
+  it("scrolls each column on its own", async () => {
+    await open();
+    expect(columns()).toHaveLength(3);
+    for (const column of columns()) expect(column).toHaveClass("lg:min-h-0", "lg:overflow-y-auto");
+  });
+
+  it("stretches the cards over a column's spare height, and never shrinks them", async () => {
+    await open();
+    const cards = [...document.querySelectorAll("[data-section]")];
+    expect(cards).toHaveLength(5);
+    for (const card of cards) {
+      expect(card).toHaveClass("flex", "flex-col", "lg:flex-[1_0_auto]");
+      expect(card.firstElementChild).toHaveClass("grow");
+    }
   });
 });
 

@@ -23,6 +23,16 @@ describe("LedgerBoundary", () => {
     expect(await screen.findByText(`${LEDGER_A} Personal OWNER writable`)).toBeInTheDocument();
   });
 
+  it("passes on to its pages the height left to it", async () => {
+    renderWithApi(
+      <LedgerBoundary ledgerId={LEDGER_A}>
+        <Probe />
+      </LedgerBoundary>,
+      { "ledger.overview": () => overview() },
+    );
+    expect((await screen.findByText(/writable$/)).parentElement).toHaveClass("flex", "flex-col", "flex-1");
+  });
+
   it("says an archived ledger is read-only", async () => {
     renderWithApi(
       <LedgerBoundary ledgerId={LEDGER_A}>
