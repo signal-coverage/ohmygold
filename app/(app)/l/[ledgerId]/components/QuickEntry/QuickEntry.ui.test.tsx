@@ -9,7 +9,7 @@ import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
 import { AHORRO_ID, BANCO, CAMBIO_ID, CATEGORIES, COMIDA_ID, DOLARES, EFECTIVO, SUELDO_ID, WALLET_ACCOUNTS, movement, overview } from "@/lib/testing/wallet";
 import type { TestWalletMovement } from "@/lib/testing/wallet";
-import { clearField, dateValue, segmentsOf, typeDate } from "@/lib/testing/user";
+import { clearField, dateValue, quickUser, segmentsOf, typeDate } from "@/lib/testing/user";
 import { HomeScreen } from "../HomeScreen";
 import { QuickEntry, QuickEntryProvider, useQuickEntry } from ".";
 
@@ -62,19 +62,19 @@ async function setup(handlers: ApiHandlers = {}, ledger = {}) {
 }
 
 const amountField = () => panel().getByRole("textbox", { name: /^Importe/ }) as HTMLInputElement;
-const openTab = (name: string) => userEvent.click(panel().getByRole("tab", { name }));
+const openTab = (name: string) => quickUser().click(panel().getByRole("tab", { name }));
 const radio = (name: string) => panel().getByRole("radio", { name });
-const save = () => userEvent.click(panel().getByRole("button", { name: /Guardar$/ }));
+const save = () => quickUser().click(panel().getByRole("button", { name: /Guardar$/ }));
 
 async function pick(label: string, option: string) {
-  await userEvent.click(panel().getByRole("button", { name: new RegExp(label) }));
-  await userEvent.click(await screen.findByRole("option", { name: option }));
+  await quickUser().click(panel().getByRole("button", { name: new RegExp(label) }));
+  await quickUser().click(await screen.findByRole("option", { name: option }));
 }
 
 async function offered(label: string) {
-  await userEvent.click(panel().getByRole("button", { name: new RegExp(label) }));
+  await quickUser().click(panel().getByRole("button", { name: new RegExp(label) }));
   const names = (await screen.findAllByRole("option")).map((option) => option.textContent);
-  await userEvent.keyboard("{Escape}");
+  await quickUser().keyboard("{Escape}");
   return names;
 }
 
@@ -400,34 +400,91 @@ describe("an income", () => {
   });
 });
 
-describe("a move between own accounts", () => {
-  const rate = () => panel().getByRole("textbox", { name: "Valor del cambio" });
-  const received = () => panel().getByRole("textbox", { name: /^Recibe \(/ });
+describe("the tabs", () => {
+  it("are one for each kind of movement, in this order", async () => {
+    await setup();
+    expect(panel().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Gasto", "Ingreso", "Transferir", "Convertir"]);
+  });
 
-  const chooseCategory = () => userEvent.click(panel().getByRole("radio"));
-  async function fillMove(from: string, to: string, amount: string) {
-    await openTab("Mover");
-    await pick("Desde", from);
-    await pick("Hacia", to);
-    await chooseCategory();
-    await userEvent.type(amountField(), amount);
-  }
+  // At 1024 px the column is 18rem wide: at their usual size the last tab is scrolled out of sight.
+  it("are narrowed so that the four stay in sight in the panel", async () => {
+    await setup();
+    for (const tab of panel().getAllByRole("tab")) expect(tab).toHaveClass("px-1.5", "text-xs");
+  });
+});
 
-  it("is filed under a transfer category, and in one currency has no rate", async () => {
+const rate = () => panel().getByRole("textbox", { name: "Valor del cambio" });
+const received = () => panel().getByRole("textbox", { name: /^Recibe \(/ });
+const destination = () => panel().getByRole("button", { name: /Hacia/ });
+const chooseCategory = () => quickUser().click(panel().getByRole("radio"));
+const euros = account(120, { name: "Euros", kind: "ASSET", currency: "EUR", subtype: "BANK" });
+const moreDollars = account(121, { name: "Caja en dólares", kind: "ASSET", currency: "USD", subtype: "CASH" });
+const withAccounts = (...more: typeof WALLET_ACCOUNTS): ApiHandlers => ({ "account.list": () => [...WALLET_ACCOUNTS, ...more] });
+
+async function fillMove(tab: "Transferir" | "Convertir", from: string, to: string, amount: string) {
+  await openTab(tab);
+  await pick("Desde", from);
+  await pick("Hacia", to);
+  await chooseCategory();
+  await quickUser().type(amountField(), amount);
+}
+
+describe("a transfer between own accounts", () => {
+  it("is filed under a transfer category, and asks neither a rate nor what arrives", async () => {
     const { sent } = await setup();
-    await fillMove("Banco (ARS)", "Efectivo (ARS)", "100");
+    await fillMove("Transferir", "Banco (ARS)", "Efectivo (ARS)", "100");
     expect(panel().queryByRole("textbox", { name: "Valor del cambio" })).not.toBeInTheDocument();
+    expect(panel().queryByRole("textbox", { name: /^Recibe \(/ })).not.toBeInTheDocument();
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ kind: "MOVE", accountId: BANCO.accountId, toAccountId: EFECTIVO.accountId, categoryId: AHORRO_ID, amount: "100", note: "", at: ON_THE_WALL });
     expect(sent()[0]).not.toHaveProperty("received");
   });
 
+  it("offers only the other accounts in the currency of the one it leaves", async () => {
+    await setup(withAccounts(euros, moreDollars));
+    await openTab("Transferir");
+    await pick("Desde", "Dólares (USD)");
+    expect(await offered("Hacia")).toEqual(["Caja en dólares (USD)"]);
+    await pick("Desde", "Banco (ARS)");
+    expect(await offered("Hacia")).toEqual(["Efectivo (ARS)"]);
+  });
+
+  it("says so when no other account holds that currency", async () => {
+    const { sent } = await setup();
+    await openTab("Transferir");
+    await pick("Desde", "Dólares (USD)");
+    expect(panel().getByText("No tiene otra cuenta en USD para recibir la transferencia.")).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: /Hacia/ })).not.toBeInTheDocument();
+    await save();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("says so before an account is chosen, when no two share a currency", async () => {
+    await setup({ "account.list": () => WALLET_ACCOUNTS.filter((a) => a.id !== EFECTIVO.accountId) });
+    await openTab("Transferir");
+    expect(panel().getByText("No tiene dos cuentas en la misma moneda para transferir.")).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: /Hacia/ })).not.toBeInTheDocument();
+  });
+
+  it("forgets a destination that no longer fits the source", async () => {
+    await setup(withAccounts(moreDollars));
+    await openTab("Transferir");
+    await pick("Desde", "Banco (ARS)");
+    await pick("Hacia", "Efectivo (ARS)");
+    await pick("Desde", "Dólares (USD)");
+    expect(destination()).toHaveTextContent("Seleccione una opción");
+    await pick("Desde", "Banco (ARS)");
+    expect(destination()).toHaveTextContent("Seleccione una opción");
+  });
+});
+
+describe("a conversion between own accounts", () => {
   it("works out what arrives from the rate", async () => {
     const { sent } = await setup();
-    await fillMove("Banco (ARS)", "Dólares (USD)", "120000");
+    await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "120000");
     expect(received()).toHaveValue("");
-    await userEvent.type(rate(), "1200");
+    await quickUser().type(rate(), "1200");
     expect(received()).toHaveValue("100");
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
@@ -437,21 +494,21 @@ describe("a move between own accounts", () => {
 
   it("keeps what arrived as typed, until the amount or the rate changes", async () => {
     const { sent } = await setup();
-    await fillMove("Banco (ARS)", "Dólares (USD)", "120000");
-    await userEvent.type(rate(), "1200");
-    await userEvent.clear(received());
-    await userEvent.type(received(), "99");
+    await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "120000");
+    await quickUser().type(rate(), "1200");
+    await quickUser().clear(received());
+    await quickUser().type(received(), "99");
     expect(received()).toHaveValue("99");
-    await userEvent.type(panel().getByLabelText("Nota (opcional)"), "Ahorro");
+    await quickUser().type(panel().getByLabelText("Nota (opcional)"), "Ahorro");
     expect(received()).toHaveValue("99");
-    await userEvent.type(rate(), "0");
+    await quickUser().type(rate(), "0");
     expect(received()).toHaveValue("10");
-    await userEvent.clear(received());
-    await userEvent.type(received(), "7");
-    await userEvent.type(amountField(), "0");
+    await quickUser().clear(received());
+    await quickUser().type(received(), "7");
+    await quickUser().type(amountField(), "0");
     expect(received()).toHaveValue("100");
-    await userEvent.clear(received());
-    await userEvent.type(received(), "99,5");
+    await quickUser().clear(received());
+    await quickUser().type(received(), "99,5");
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ amount: "1200000", received: "99.5", note: "Ahorro" });
@@ -459,37 +516,54 @@ describe("a move between own accounts", () => {
 
   it("takes what arrived by hand with no rate at all", async () => {
     const { sent } = await setup();
-    await fillMove("Dólares (USD)", "Banco (ARS)", "10");
-    await userEvent.type(received(), "11.505");
+    await fillMove("Convertir", "Dólares (USD)", "Banco (ARS)", "10");
+    await quickUser().type(received(), "11.505");
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ amount: "10", received: "11505" });
   });
 
-  it("is not sent between currencies without the rate or what arrived", async () => {
+  it("is not sent without the rate or what arrived", async () => {
     const { sent } = await setup();
-    await fillMove("Banco (ARS)", "Dólares (USD)", "120000");
+    await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "120000");
     await save();
     expect(panel().getByText(/Ingrese un tipo de cambio mayor que cero/)).toBeInTheDocument();
     expect(sent()).toHaveLength(0);
   });
 
-  it("offers the same currency and the functional one, and any from the functional one", async () => {
-    const euros = account(120, { name: "Euros", kind: "ASSET", currency: "EUR", subtype: "BANK" });
-    await setup({ "account.list": () => [...WALLET_ACCOUNTS, euros] });
-    await openTab("Mover");
+  // The server exchanges one currency for another only when one of the two is the functional one.
+  it("offers only accounts in another currency, the functional one on one side", async () => {
+    await setup(withAccounts(euros, moreDollars));
+    await openTab("Convertir");
     await pick("Desde", "Dólares (USD)");
     expect(await offered("Hacia")).toEqual(["Banco (ARS)", "Efectivo (ARS)"]);
     await pick("Desde", "Banco (ARS)");
-    expect(await offered("Hacia")).toEqual(["Efectivo (ARS)", "Dólares (USD)", "Euros (EUR)"]);
+    expect(await offered("Hacia")).toEqual(["Dólares (USD)", "Euros (EUR)", "Caja en dólares (USD)"]);
+  });
+
+  it("says so when every account holds the same currency", async () => {
+    await setup({ "account.list": () => WALLET_ACCOUNTS.filter((a) => a.id !== DOLARES.accountId) });
+    await openTab("Convertir");
+    expect(panel().getByText("No tiene un par de cuentas para convertir: necesita una en ARS y otra en otra moneda.")).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: /Hacia/ })).not.toBeInTheDocument();
+    await pick("Desde", "Banco (ARS)");
+    expect(panel().getByText("No tiene cuentas en otra moneda para recibir la conversión.")).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: /Hacia/ })).not.toBeInTheDocument();
+  });
+
+  it("says so when a foreign account has no functional one to convert to", async () => {
+    await setup({ "account.list": () => [...WALLET_ACCOUNTS.filter((a) => a.id === DOLARES.accountId), euros] });
+    await openTab("Convertir");
+    await pick("Desde", "Dólares (USD)");
+    expect(panel().getByText("No tiene cuentas en ARS para recibir la conversión.")).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: /Hacia/ })).not.toBeInTheDocument();
   });
 
   it("forgets a rate once it would price another currency", async () => {
-    const euros = account(120, { name: "Euros", kind: "ASSET", currency: "EUR", subtype: "BANK" });
     const currencies = ["ARS", "USD", "EUR"].map((code) => ({ code, kind: "FIAT" as const, scale: 2 }));
-    await setup({ "account.list": () => [...WALLET_ACCOUNTS, euros] }, { currencies });
-    await fillMove("Banco (ARS)", "Dólares (USD)", "10");
-    await userEvent.type(rate(), "1200");
+    await setup(withAccounts(euros), { currencies });
+    await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "10");
+    await quickUser().type(rate(), "1200");
     await pick("Hacia", "Euros (EUR)");
     expect(rate()).toHaveValue("");
     expect(received()).toHaveValue("");
@@ -497,17 +571,60 @@ describe("a move between own accounts", () => {
 
   it("forgets a destination that no longer fits the source, and keeps the rate of the same currency", async () => {
     const { sent } = await setup();
-    await fillMove("Banco (ARS)", "Dólares (USD)", "10");
-    await userEvent.type(rate(), "1200");
+    await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "10");
+    await quickUser().type(rate(), "1200");
     await pick("Desde", "Efectivo (ARS)");
     expect(rate()).toHaveValue("1200");
     await pick("Desde", "Dólares (USD)");
-    expect(panel().getByRole("button", { name: /Hacia/ })).toHaveTextContent("Seleccione una opción");
+    expect(destination()).toHaveTextContent("Seleccione una opción");
     await pick("Hacia", "Banco (ARS)");
     await chooseCategory();
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ accountId: DOLARES.accountId, toAccountId: BANCO.accountId, received: "12000" });
+  });
+});
+
+describe("changing tab", () => {
+  it("keeps neither the destination nor the category of the tab left, and keeps the rest", async () => {
+    const { sent } = await setup();
+    await fillMove("Transferir", "Banco (ARS)", "Efectivo (ARS)", "100");
+    await openTab("Convertir");
+    expect(destination()).toHaveTextContent("Seleccione una opción");
+    expect(radio("Cambio")).not.toBeChecked();
+    expect(amountField()).toHaveValue("100");
+    expect(panel().getByRole("button", { name: /Desde/ })).toHaveTextContent("Banco (ARS)");
+    await openTab("Transferir");
+    expect(destination()).toHaveTextContent("Seleccione una opción");
+    expect(radio("Ahorro")).not.toBeChecked();
+    await save();
+    expect(panel().getByText("Elija la cuenta de destino.")).toBeInTheDocument();
+    expect(panel().getByText("Elija una categoría.")).toBeInTheDocument();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("forgets what arrived, and the rate of the destination left behind", async () => {
+    await setup();
+    await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "10");
+    await quickUser().type(rate(), "1200");
+    await quickUser().clear(received());
+    await quickUser().type(received(), "99");
+    await openTab("Gasto");
+    await openTab("Convertir");
+    await pick("Hacia", "Dólares (USD)");
+    expect(rate()).toHaveValue("");
+    expect(received()).toHaveValue("");
+  });
+
+  it("keeps the rate while the account left on screen is in the currency it prices", async () => {
+    await setup();
+    await fillMove("Convertir", "Dólares (USD)", "Banco (ARS)", "10");
+    await quickUser().type(rate(), "1200");
+    await openTab("Gasto");
+    await openTab("Convertir");
+    await pick("Hacia", "Banco (ARS)");
+    expect(rate()).toHaveValue("1200");
+    expect(received()).toHaveValue("12000");
   });
 });
 
@@ -542,6 +659,8 @@ describe("categories", () => {
   it.each([
     ["Gasto", "Todavía no hay categorías de gastos."],
     ["Ingreso", "Todavía no hay categorías de ingresos."],
+    ["Transferir", "Todavía no hay categorías de transferencias."],
+    ["Convertir", "Todavía no hay categorías de conversiones."],
   ])("says there are none under %s and offers a new one", async (tab, text) => {
     await setup(categoryBook([]));
     await openTab(tab);
@@ -549,17 +668,6 @@ describe("categories", () => {
     expect(panel().getByRole("button", { name: "+ Nueva" })).toBeInTheDocument();
     await save();
     expect(panel().getByText("Elija una categoría.")).toBeInTheDocument();
-  });
-
-  it.each([
-    ["Efectivo (ARS)", "Todavía no hay categorías de transferencias."],
-    ["Dólares (USD)", "Todavía no hay categorías de conversiones."],
-  ])("says there are none for a move to %s", async (to, text) => {
-    await setup(categoryBook([]));
-    await openTab("Mover");
-    await pick("Desde", "Banco (ARS)");
-    await pick("Hacia", to);
-    expect(panel().getByText(text)).toBeInTheDocument();
   });
 
   it("creates one from the panel without saving the movement, and chooses it", async () => {
@@ -591,17 +699,18 @@ describe("categories", () => {
     await userEvent.type(amountField(), "10");
   }
 
-  it("creates one in the list of the move's two accounts", async () => {
+  it.each([
+    ["Transferir", "TRANSFER"],
+    ["Convertir", "CONVERSION"],
+  ])("creates one under %s in that list, and chooses it", async (tab, type) => {
     const { inputsOf } = await setup(categoryBook());
-    await openTab("Mover");
-    await pick("Desde", "Banco (ARS)");
-    await pick("Hacia", "Dólares (USD)");
+    await openTab(tab);
     await addNew();
-    await userEvent.type(dialog().getByLabelText("Nombre"), "Ahorro en dólares");
-    await userEvent.click(dialog().getByRole("button", { name: "Guardar" }));
+    await quickUser().type(dialog().getByLabelText("Nombre"), "Ahorro en dólares");
+    await quickUser().click(dialog().getByRole("button", { name: "Guardar" }));
     await closed();
     expect(radio("Ahorro en dólares")).toBeChecked();
-    expect(inputsOf("category.create")[0]).toMatchObject({ type: "CONVERSION" });
+    expect(inputsOf("category.create")[0]).toMatchObject({ type });
   });
 
   it("chooses nothing when the new one is saved after the person cancelled", async () => {
@@ -624,33 +733,12 @@ describe("categories", () => {
     expect(radio("Comida")).not.toBeChecked();
   });
 
-  it("offers the transfer or the conversion list once both accounts are chosen", async () => {
+  it("offers the transfer and the conversion lists before any account is chosen", async () => {
     await setup();
-    await openTab("Mover");
-    expect(offeredCategories()).toEqual([]);
-    expect(panel().queryByRole("button", { name: "+ Nueva" })).not.toBeInTheDocument();
-    await pick("Desde", "Banco (ARS)");
-    expect(offeredCategories()).toEqual([]);
-    await pick("Hacia", "Efectivo (ARS)");
+    await openTab("Transferir");
     expect(offeredCategories()).toEqual(["Ahorro"]);
-    await pick("Hacia", "Dólares (USD)");
+    await openTab("Convertir");
     expect(offeredCategories()).toEqual(["Cambio"]);
-  });
-
-  it("drops the chosen category when a move turns from one currency into two", async () => {
-    const { sent } = await setup();
-    await openTab("Mover");
-    await pick("Desde", "Banco (ARS)");
-    await pick("Hacia", "Efectivo (ARS)");
-    await userEvent.click(radio("Ahorro"));
-    await userEvent.type(amountField(), "100");
-    await pick("Hacia", "Dólares (USD)");
-    await userEvent.type(panel().getByRole("textbox", { name: "Valor del cambio" }), "1200");
-    await save();
-    expect(panel().getByText("Elija una categoría.")).toBeInTheDocument();
-    expect(sent()).toHaveLength(0);
-    await pick("Hacia", "Efectivo (ARS)");
-    expect(radio("Ahorro")).not.toBeChecked();
   });
 
   it("does not offer the panel until the categories are read", async () => {
@@ -727,7 +815,24 @@ describe("editing a movement", () => {
     expect(sent()[0]).toMatchObject({ replaces: PRECISE.operationId, at });
   });
 
-  it("opens the tab of its kind, and keeps what arrived in a move between currencies", async () => {
+  it("opens a transfer on its tab, with its destination and category", async () => {
+    const transfer = movement({
+      type: "TRANSFER",
+      direction: "MOVE",
+      draft: { kind: "MOVE", accountId: BANCO.accountId, toAccountId: EFECTIVO.accountId, categoryId: AHORRO_ID, amount: "100", received: "", note: "" },
+    });
+    const { sent } = await setupEdit(transfer);
+    await press("Editar este");
+    expect(panel().getByRole("tab", { name: "Transferir" })).toHaveAttribute("aria-selected", "true");
+    expect(destination()).toHaveTextContent("Efectivo (ARS)");
+    expect(radio("Ahorro")).toBeChecked();
+    await save();
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ kind: "MOVE", toAccountId: EFECTIVO.accountId, categoryId: AHORRO_ID, replaces: transfer.operationId });
+    expect(sent()[0]).not.toHaveProperty("received");
+  });
+
+  it("opens a conversion on its tab, and keeps what arrived", async () => {
     const move = movement({
       type: "CONVERSION",
       direction: "MOVE",
@@ -735,7 +840,7 @@ describe("editing a movement", () => {
     });
     const { sent } = await setupEdit(move);
     await press("Editar este");
-    expect(panel().getByRole("tab", { name: "Mover" })).toHaveAttribute("aria-selected", "true");
+    expect(panel().getByRole("tab", { name: "Convertir" })).toHaveAttribute("aria-selected", "true");
     expect(panel().getByRole("textbox", { name: /^Recibe \(/ })).toHaveValue("100,5");
     expect(radio("Cambio")).toBeChecked();
     await save();
@@ -794,11 +899,18 @@ describe("editing a movement", () => {
   describe("of its category", () => {
     const HOGAR_ID = "00000000-0000-4000-8000-000000000998";
     const DIVISAS_ID = "00000000-0000-4000-8000-000000000997";
+    const RESERVA_ID = "00000000-0000-4000-8000-000000000996";
     const MORE: typeof CATEGORIES = [
       ...CATEGORIES,
       { id: HOGAR_ID, type: "EXPENSE", name: "Hogar", icon: "other", colour: "neutral", movements: 0 },
       { id: DIVISAS_ID, type: "CONVERSION", name: "Divisas", icon: "other", colour: "neutral", movements: 0 },
+      { id: RESERVA_ID, type: "TRANSFER", name: "Reserva", icon: "other", colour: "neutral", movements: 0 },
     ];
+    const TRANSFER = movement({
+      type: "TRANSFER",
+      direction: "MOVE",
+      draft: { kind: "MOVE", accountId: BANCO.accountId, toAccountId: EFECTIVO.accountId, categoryId: AHORRO_ID, amount: "100", received: "", note: "" },
+    });
     const conversion = (received: string) =>
       movement({
         type: "CONVERSION",
@@ -815,8 +927,6 @@ describe("editing a movement", () => {
     }
     const saved = () => waitFor(() => expect(screen.getByText("sin edición")).toBeInTheDocument());
     const note = () => panel().getByLabelText("Nota (opcional)");
-    const rate = () => panel().getByRole("textbox", { name: "Valor del cambio" });
-    const received = () => panel().getByRole("textbox", { name: /^Recibe \(/ });
     async function retype(field: HTMLElement, text: string) {
       await userEvent.clear(field);
       await userEvent.type(field, text);
@@ -846,9 +956,9 @@ describe("editing a movement", () => {
       ],
       ["its note only gains spaces", () => userEvent.type(note(), "  ")],
       [
-        "a visit to another tab leaves a destination behind",
+        "a destination was picked on a visit to another tab",
         async () => {
-          await openTab("Mover");
+          await openTab("Transferir");
           await pick("Hacia", "Efectivo (ARS)");
           await openTab("Gasto");
         },
@@ -893,16 +1003,45 @@ describe("editing a movement", () => {
       expect(inputsOf("category.assign")).toHaveLength(0);
     });
 
-    it.each([
-      ["what arrived", "Divisas", () => retype(received(), "101"), { received: "101" }],
-      ["the destination", "Ahorro", () => pick("Hacia", "Efectivo (ARS)"), { toAccountId: EFECTIVO.accountId }],
-    ])("records an edit of a move when %s changes too", async (_what, category, change, changed) => {
-      const { sent, inputsOf } = await relabelling(conversion("100"));
-      await change();
-      await userEvent.click(radio(category));
+    it("saves only the category of a transfer when nothing else changed", async () => {
+      const { sent, inputsOf } = await relabelling(TRANSFER);
+      await quickUser().click(radio("Reserva"));
       await save();
       await saved();
-      expect(sent()).toEqual([expect.objectContaining(changed)]);
+      expect(inputsOf("category.assign")).toEqual([{ ledgerId: LEDGER_A, operationId: TRANSFER.operationId, categoryId: RESERVA_ID }]);
+      expect(sent()).toHaveLength(0);
+    });
+
+    it("records an edit of a conversion when what arrived changes too", async () => {
+      const { sent, inputsOf } = await relabelling(conversion("100"));
+      await retype(received(), "101");
+      await quickUser().click(radio("Divisas"));
+      await save();
+      await saved();
+      expect(sent()).toEqual([expect.objectContaining({ received: "101", categoryId: DIVISAS_ID })]);
+      expect(inputsOf("category.assign")).toHaveLength(0);
+    });
+
+    it("records an edit of a transfer when the destination changes too", async () => {
+      const caja = account(122, { name: "Caja", kind: "ASSET", currency: "ARS", subtype: "CASH" });
+      const { sent, inputsOf } = await relabelling(TRANSFER, withAccounts(caja));
+      await pick("Hacia", "Caja (ARS)");
+      await quickUser().click(radio("Reserva"));
+      await save();
+      await saved();
+      expect(sent()).toEqual([expect.objectContaining({ toAccountId: caja.id, categoryId: RESERVA_ID })]);
+      expect(inputsOf("category.assign")).toHaveLength(0);
+    });
+
+    it("records a conversion when a transfer is moved to that tab", async () => {
+      const { sent, inputsOf } = await relabelling(TRANSFER);
+      await openTab("Convertir");
+      await pick("Hacia", "Dólares (USD)");
+      await quickUser().click(radio("Divisas"));
+      await quickUser().type(received(), "1");
+      await save();
+      await saved();
+      expect(sent()).toEqual([expect.objectContaining({ kind: "MOVE", toAccountId: DOLARES.accountId, categoryId: DIVISAS_ID, received: "1", replaces: TRANSFER.operationId })]);
       expect(inputsOf("category.assign")).toHaveLength(0);
     });
 

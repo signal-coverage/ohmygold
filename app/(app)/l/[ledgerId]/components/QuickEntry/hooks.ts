@@ -11,7 +11,7 @@ import { trpc } from "@/lib/trpc/client";
 import type { WalletMovement } from "@/lib/wallet/types";
 import { EMPTY_VALUES, QuickEntryContext } from "./consts";
 import type { Book, QuickEntryCommand, QuickEntryContextValue, QuickEntryTab, QuickEntryValues } from "./types";
-import { commandSchema, currencyOf, draftValues, isRelabel, onDay } from "./utils";
+import { commandSchema, currencyOf, draftValues, isRelabel, onDay, tabOf, valuesForAnotherTab } from "./utils";
 
 export function useQuickEntry(): QuickEntryContextValue {
   const context = useContext(QuickEntryContext);
@@ -114,9 +114,10 @@ export function useQuickEntryState(): QuickEntryContextValue {
   }
 
   function setTab(next: QuickEntryTab) {
+    if (next === tab) return;
     setTabState(next);
-    // What was wrong with one tab says nothing of another.
-    form.replaceValues(form.values);
+    // Replaced, so the errors go too: what was wrong with one tab says nothing of another.
+    form.replaceValues(valuesForAnotherTab(form.values, book));
   }
 
   /** A new key: what is saved after entering or leaving an edit is never a retry of what came before. */
@@ -129,7 +130,7 @@ export function useQuickEntryState(): QuickEntryContextValue {
   // A save in flight ends by writing over whatever the panel holds then, so meanwhile the panel is not refilled.
   function startEdit(movement: WalletMovement) {
     if (form.isSubmitting || movement.draft === undefined) return;
-    setTabState(movement.draft.kind);
+    setTabState(tabOf(movement, movement.draft));
     fill(draftValues(movement.draft), movement);
     setEditStarts((count) => count + 1);
   }

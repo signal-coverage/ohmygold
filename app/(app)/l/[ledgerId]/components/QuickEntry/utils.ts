@@ -7,7 +7,7 @@ import type { CategoryType } from "@/server/application/categories/consts";
 import type { CategoryListItem } from "@/server/application/use-cases/list-categories";
 import { d, roundHalfEven } from "@/server/domain/money/decimal";
 import { EMPTY_VALUES, NOTE_MAX } from "./consts";
-import type { Book, Exchange, QuickEntryCommand, QuickEntryTab, QuickEntryValues, ReceivedInput } from "./types";
+import type { Book, Exchange, MoveTab, QuickEntryCommand, QuickEntryTab, QuickEntryValues, ReceivedInput } from "./types";
 
 /** More than any currency has: the field's own check says whether a figure has too many decimals. */
 const ANY_SCALE = 18;
@@ -38,10 +38,39 @@ export function moneyAccounts(book: Book): Account[] {
   return holdingAccounts(book.accounts, ["ASSET"]);
 }
 
-/** Where money can go from an account: the same currency or the functional one, and anywhere from the functional one. */
-export function destinations(fromId: string | null, book: Book): Account[] {
+export function isMoveTab(tab: QuickEntryTab): tab is MoveTab {
+  return tab === "TRANSFER" || tab === "CONVERSION";
+}
+
+/** The tab that holds a movement: a move is a transfer or a conversion, as it was recorded. */
+export function tabOf({ type }: WalletMovement, { kind }: NonNullable<WalletMovement["draft"]>): QuickEntryTab {
+  if (kind !== "MOVE") return kind;
+  return type === "CONVERSION" ? "CONVERSION" : "TRANSFER";
+}
+
+/** A transfer stays in one currency. A conversion changes it, and one of its two sides is the functional one. */
+function reaches(tab: MoveTab, from: Account, to: Account, functional: string): boolean {
+  if (from.id === to.id) return false;
+  if (tab === "TRANSFER") return from.currency === to.currency;
+  return from.currency !== to.currency && (from.currency === functional || to.currency === functional);
+}
+
+/** Where money can go from an account. While none is chosen, wherever it could go from any of them. */
+export function destinations(tab: MoveTab, fromId: string | null, book: Book): Account[] {
+  const money = moneyAccounts(book);
+  const from = book.accounts.find((a) => a.id === fromId);
+  const origins = from === undefined ? money : [from];
+  return money.filter((to) => origins.some((origin) => reaches(tab, origin, to, book.functional)));
+}
+
+/** Why there is no destination to choose, for when there is none. */
+export function noDestinationText(tab: MoveTab, fromId: string | null, book: Book): string {
   const from = currencyOf(fromId, book)?.code;
-  return moneyAccounts(book).filter((a) => a.id !== fromId && (from === undefined || from === book.functional || a.currency === from || a.currency === book.functional));
+  if (tab === "TRANSFER") {
+    return from === undefined ? "No tiene dos cuentas en la misma moneda para transferir." : `No tiene otra cuenta en ${from} para recibir la transferencia.`;
+  }
+  if (from === undefined) return `No tiene un par de cuentas para convertir: necesita una en ${book.functional} y otra en otra moneda.`;
+  return `No tiene cuentas en ${from === book.functional ? "otra moneda" : book.functional} para recibir la conversión.`;
 }
 
 /** The currencies of a move from one to another; undefined while there is nothing to exchange. */
@@ -69,16 +98,19 @@ export function foreignCurrency({ accountId, toAccountId }: QuickEntryValues, bo
   return [accountId, toAccountId].map((id) => currencyOf(id, book)?.code).find((code) => code !== undefined && code !== book.functional);
 }
 
-/** The list a tab takes its category from. A move has none until both accounts say whether it changes currency. */
-export function categoryTypeOf(tab: QuickEntryTab, { accountId, toAccountId }: QuickEntryValues, book: Book): CategoryType | undefined {
-  if (tab !== "MOVE") return tab;
-  const from = currencyOf(accountId, book);
-  const to = currencyOf(toAccountId, book);
-  if (from === undefined || to === undefined) return undefined;
-  return from.code === to.code ? "TRANSFER" : "CONVERSION";
+/** A rate is the price of one currency: whether the draft stops being about the one it was typed for. */
+export function pricesAnotherCurrency(before: QuickEntryValues, after: QuickEntryValues, book: Book): boolean {
+  const priced = foreignCurrency(before, book);
+  return priced !== undefined && foreignCurrency(after, book) !== priced;
 }
 
-export function categoriesFor(type: CategoryType | undefined, book: Book): CategoryListItem[] {
+/** What stays of the draft on another tab: no destination, received amount or category, which belong to the one left. */
+export function valuesForAnotherTab(values: QuickEntryValues, book: Book): QuickEntryValues {
+  const next = { ...values, toAccountId: null, received: null, categoryId: null };
+  return pricesAnotherCurrency(values, next, book) ? { ...next, rate: "" } : next;
+}
+
+export function categoriesFor(type: CategoryType, book: Book): CategoryListItem[] {
   return book.categories.filter((category) => category.type === type);
 }
 
@@ -96,10 +128,7 @@ const plain = (value: string) => (value === "" ? "" : d(value).toFixed());
 /** `figureOf` for a field that may hold nothing at all. */
 const figure = (text: string | null) => (text === null ? null : figureOf(text));
 
-/**
- * Whether the category is the one thing that differs from a draft. Only what the draft's kind shows counts: the tabs share
- * the values, so another one may have left some behind.
- */
+/** Whether the category is the one thing that differs from a draft. Only what the draft's kind shows counts. */
 export function onlyCategoryChanged(values: QuickEntryValues, draft: NonNullable<WalletMovement["draft"]>): boolean {
   const saved = draftValues(draft);
   return (
@@ -134,14 +163,13 @@ export function commandSchema(tab: QuickEntryTab, book: Book) {
     const note = values.note.trim();
     if (note.length > NOTE_MAX) check.fail("note", `Use como máximo ${NOTE_MAX} caracteres.`);
     const date = values.date === null ? undefined : check.localDate("date", values.date);
-    const offered = categoriesFor(categoryTypeOf(tab, values, book), book);
-    const categoryId = check.choice("categoryId", values.categoryId, ids(offered), "Elija una categoría.");
+    const categoryId = check.choice("categoryId", values.categoryId, ids(categoriesFor(tab, book)), "Elija una categoría.");
     const shared = { accountId, categoryId, amount, note };
     const command = (movement: QuickEntryCommand["movement"]): QuickEntryCommand => ({ ...(date !== undefined && { date }), movement });
 
-    if (tab === "MOVE") {
-      const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(values.accountId, book)), "Elija la cuenta de destino.");
-      const received = receivedOf(values, book, check);
+    if (isMoveTab(tab)) {
+      const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(tab, values.accountId, book)), "Elija la cuenta de destino.");
+      const received = tab === "CONVERSION" ? receivedOf(values, book, check) : undefined;
       return command({ ...shared, kind: "MOVE", toAccountId, ...(received !== undefined && { received }) });
     }
     if (tab === "EXPENSE") return command({ ...shared, kind: "EXPENSE" });

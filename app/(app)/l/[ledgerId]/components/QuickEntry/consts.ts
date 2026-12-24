@@ -6,10 +6,11 @@ export const QuickEntryContext = createContext<QuickEntryContextValue | null>(nu
 export const TABS: readonly { id: QuickEntryTab; label: string }[] = [
   { id: "EXPENSE", label: "Gasto" },
   { id: "INCOME", label: "Ingreso" },
-  { id: "MOVE", label: "Mover" },
+  { id: "TRANSFER", label: "Transferir" },
+  { id: "CONVERSION", label: "Convertir" },
 ];
 
-export const ACCOUNT_LABELS: Readonly<Record<QuickEntryTab, string>> = { EXPENSE: "Pagado con", INCOME: "Recibido en", MOVE: "Desde" };
+export const ACCOUNT_LABELS: Readonly<Record<QuickEntryTab, string>> = { EXPENSE: "Pagado con", INCOME: "Recibido en", TRANSFER: "Desde", CONVERSION: "Desde" };
 
 export const EMPTY_VALUES: QuickEntryValues = {
   accountId: null,

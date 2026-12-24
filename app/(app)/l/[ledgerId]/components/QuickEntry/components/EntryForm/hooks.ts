@@ -1,7 +1,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { wallClock } from "@/lib/format";
 import { useQuickEntry } from "../../hooks";
-import { categoryTypeOf, destinations, foreignCurrency } from "../../utils";
+import { destinations, isMoveTab, pricesAnotherCurrency } from "../../utils";
 import { CLOCK_TICK_MS } from "./consts";
 
 function everyTick(look: () => void) {
@@ -33,16 +33,11 @@ export function useDraftChanges() {
       const next = { ...values, [field]: id };
       setField(field, id);
       setField("received", null);
-      if (next.toAccountId !== null && !destinations(next.accountId, book).some((a) => a.id === next.toAccountId)) {
+      if (isMoveTab(tab) && next.toAccountId !== null && !destinations(tab, next.accountId, book).some((a) => a.id === next.toAccountId)) {
         setField("toAccountId", null);
         next.toAccountId = null;
       }
-      // A category belongs to one list.
-      const list = categoryTypeOf(tab, values, book);
-      if (list !== undefined && categoryTypeOf(tab, next, book) !== list) setField("categoryId", null);
-      // A rate is the price of one currency.
-      const priced = foreignCurrency(values, book);
-      if (priced !== undefined && foreignCurrency(next, book) !== priced) setField("rate", "");
+      if (pricesAnotherCurrency(values, next, book)) setField("rate", "");
     },
   };
 }

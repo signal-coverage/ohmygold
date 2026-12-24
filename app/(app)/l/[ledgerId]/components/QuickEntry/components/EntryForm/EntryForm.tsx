@@ -10,7 +10,7 @@ import { toLocalDateTime } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { ACCOUNT_LABELS } from "../../consts";
 import { useQuickEntry } from "../../hooks";
-import { askedRate, categoriesFor, categoryTypeOf, currencyOf, destinations, exchangeOf, moneyAccounts, receivedText } from "../../utils";
+import { askedRate, categoriesFor, currencyOf, destinations, exchangeOf, isMoveTab, moneyAccounts, noDestinationText, receivedText } from "../../utils";
 import { AccountSelect } from "../AccountSelect";
 import { CategoryPicker } from "../CategoryPicker";
 import { NewCategoryModal } from "../NewCategoryModal";
@@ -26,9 +26,8 @@ export function EntryForm() {
   const today = useTodayOnTheWall();
   const newCategory = useNewCategory();
   const { values, errors, setField } = form;
-  const list = categoryTypeOf(tab, values, book);
   const currency = currencyOf(values.accountId, book) ?? { code: book.functional, scale: scaleOf(currencies, book.functional) };
-  const exchange = tab === "MOVE" ? exchangeOf(values, book) : undefined;
+  const exchange = tab === "CONVERSION" ? exchangeOf(values, book) : undefined;
   const asked = tab === "INCOME" ? askedRate(values, book) : undefined;
   const date = values.date ?? (editing === undefined ? today : toLocalDateTime(editing.effectiveAt).date);
   const isSavedBefore = form.errorCode === "IDEMPOTENCY_CONFLICT" && editing === undefined;
@@ -51,20 +50,25 @@ export function EntryForm() {
         }
       >
         <AccountSelect label={ACCOUNT_LABELS[tab]} offered={moneyAccounts(book)} value={values.accountId} errorMessage={errors.accountId} onChange={(id) => pickAccount("accountId", id)} />
-        {tab === "MOVE" && (
-          <AccountSelect label="Hacia" offered={destinations(values.accountId, book)} value={values.toAccountId} errorMessage={errors.toAccountId} onChange={(id) => pickAccount("toAccountId", id)} />
-        )}
-        {list !== undefined && (
-          <CategoryPicker
-            type={list}
-            categories={categoriesFor(list, book)}
-            value={values.categoryId}
-            errorMessage={errors.categoryId}
-            onChange={(id) => setField("categoryId", id)}
-            onNew={newCategory.open}
-            readOnlyReason={readOnlyReason}
+        {isMoveTab(tab) && (
+          <AccountSelect
+            label="Hacia"
+            offered={destinations(tab, values.accountId, book)}
+            emptyText={noDestinationText(tab, values.accountId, book)}
+            value={values.toAccountId}
+            errorMessage={errors.toAccountId}
+            onChange={(id) => pickAccount("toAccountId", id)}
           />
         )}
+        <CategoryPicker
+          type={tab}
+          categories={categoriesFor(tab, book)}
+          value={values.categoryId}
+          errorMessage={errors.categoryId}
+          onChange={(id) => setField("categoryId", id)}
+          onNew={newCategory.open}
+          readOnlyReason={readOnlyReason}
+        />
         <div data-amount>
           <MoneyField label="Importe" currency={currency.code} scale={currency.scale} value={values.amount} onChange={changeAmount} errorMessage={errors.amount} isRequired />
         </div>
@@ -88,7 +92,7 @@ export function EntryForm() {
         <DatePicker label="Fecha" value={date} onChange={(next) => setField("date", next)} errorMessage={errors.date} />
         <TextField label="Nota (opcional)" value={values.note} onChange={(note) => setField("note", note)} errorMessage={errors.note} />
       </Form>
-      {list !== undefined && <NewCategoryModal type={list} isOpen={newCategory.isOpen} onSaved={newCategory.choose} onClose={newCategory.close} />}
+      <NewCategoryModal type={tab} isOpen={newCategory.isOpen} onSaved={newCategory.choose} onClose={newCategory.close} />
     </>
   );
 }

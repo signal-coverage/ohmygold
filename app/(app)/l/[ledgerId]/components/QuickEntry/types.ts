@@ -4,6 +4,7 @@ import type { Account } from "@/lib/accounts/types";
 import type { Scaled } from "@/lib/forms/checker";
 import type { FormState } from "@/lib/forms/useForm";
 import type { WalletMovement } from "@/lib/wallet/types";
+import type { CategoryType } from "@/server/application/categories/consts";
 import type { CategoryListItem } from "@/server/application/use-cases/list-categories";
 import type { WalletMovementInput } from "@/server/application/use-cases/record-wallet-movement";
 
@@ -17,7 +18,9 @@ export interface ReceivedInput {
   scale: number;
 }
 
-export type QuickEntryTab = "EXPENSE" | "INCOME" | "MOVE";
+/** One per type of category: the last two are the ways of moving between own accounts, both of kind `MOVE`. */
+export type QuickEntryTab = CategoryType;
+export type MoveTab = Extract<QuickEntryTab, "TRANSFER" | "CONVERSION">;
 
 /** The draft. The tabs share it: each one shows and sends only its own fields. */
 export interface QuickEntryValues {
