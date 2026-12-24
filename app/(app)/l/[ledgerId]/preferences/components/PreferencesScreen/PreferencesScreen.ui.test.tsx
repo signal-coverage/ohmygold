@@ -10,6 +10,7 @@ describe("Ajustes", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Ajustes");
     expect(screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Cuentas y categorías", `/l/${LEDGER_A}/accounts`],
+      ["Categorías", `/l/${LEDGER_A}/categories`],
       ["Tipos de cambio", `/l/${LEDGER_A}/rates`],
       ["Saldos declarados", `/l/${LEDGER_A}/assertions`],
       ["Importar y exportar", `/l/${LEDGER_A}/import-export`],

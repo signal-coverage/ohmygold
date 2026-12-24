@@ -77,6 +77,21 @@ describe("CategoryForm", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(NEW_ID));
   });
 
+  it("changes the category it is given instead of creating one", async () => {
+    const category = { id: NEW_ID, name: "Farmacia", icon: "health", colour: "sky" } as const;
+    const onSaved = vi.fn();
+    const view = await renderInLedger(<CategoryForm type="EXPENSE" category={category} onSaved={onSaved} onCancel={() => {}} />, { "category.update": () => undefined });
+    expect(screen.getByRole("form", { name: "Editar categoría" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Nombre")).toHaveValue("Farmacia");
+    expect(screen.getByRole("radio", { name: "Salud" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Celeste" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Rosa" }));
+    await save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(NEW_ID));
+    expect(view.inputsOf("category.update")).toEqual([{ ledgerId: LEDGER_A, categoryId: NEW_ID, name: "Farmacia", icon: "health", colour: "rose" }]);
+    expect(view.inputsOf("category.create")).toEqual([]);
+  });
+
   it("is left without saving", async () => {
     const { creations, onCancel } = await setup();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));

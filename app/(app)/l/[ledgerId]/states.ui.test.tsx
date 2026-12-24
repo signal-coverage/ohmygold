@@ -12,6 +12,7 @@ import { CATEGORIES, movement, overview } from "@/lib/testing/wallet";
 import { AccountsScreen } from "./accounts/components/AccountsScreen";
 import { AssertionsScreen } from "./assertions/components/AssertionsScreen";
 import { AuditScreen } from "./audit/components/AuditScreen";
+import { CategoriesScreen } from "./categories/components/CategoriesScreen";
 import { HomeScreen } from "./components/HomeScreen";
 import { ImportExportScreen } from "./import-export/components/ImportExportScreen";
 import { JournalScreen } from "./journal/components/JournalScreen";
@@ -91,6 +92,7 @@ const DATA: ApiHandlers = {
 const LOADED: [string, ReactNode][] = [
   ["Inicio", <HomeScreen key="" />],
   ["Cuentas", <AccountsScreen key="" />],
+  ["Categorías", <CategoriesScreen key="" />],
   ["Nueva operación", <NewOperationScreen key="" />],
   ["Movimientos", <JournalScreen key="" />],
   ["Tipos de cambio", <RatesScreen key="" />],

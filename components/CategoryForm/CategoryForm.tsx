@@ -10,9 +10,9 @@ import { useCategoryForm } from "./hooks";
 import { COLOUR_ROW, ICON_GRID, OPTION } from "./styles";
 import type { CategoryFormProps } from "./types";
 
-/** A new category for the list of one movement type: its name and how it looks. */
-export function CategoryForm({ type, onSaved, onCancel }: CategoryFormProps) {
-  const { form, readOnlyReason } = useCategoryForm({ type, onSaved });
+/** A category of one movement type's list, new or being changed: its name and how it looks. */
+export function CategoryForm({ type, category, onSaved, onCancel }: CategoryFormProps) {
+  const { form, readOnlyReason } = useCategoryForm({ type, category, onSaved });
   const { values, errors, setField } = form;
   const cancel = (
     <Button variant="ghost" onPress={onCancel}>
@@ -20,7 +20,7 @@ export function CategoryForm({ type, onSaved, onCancel }: CategoryFormProps) {
     </Button>
   );
   return (
-    <Form label="Nueva categoría" submitLabel="Guardar" onSubmit={form.submit} isSubmitting={form.isSubmitting} readOnlyReason={readOnlyReason} error={form.formError} actions={cancel}>
+    <Form label={category === undefined ? "Nueva categoría" : "Editar categoría"} submitLabel="Guardar" onSubmit={form.submit} isSubmitting={form.isSubmitting} readOnlyReason={readOnlyReason} error={form.formError} actions={cancel}>
       <TextField label="Nombre" value={values.name} onChange={(name) => setField("name", name)} errorMessage={errors.name} isRequired />
       <RadioGroup
         label="Icono"

@@ -11,6 +11,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Ajustes",
     section: "/preferences",
     icon: SettingsIcon,
-    covers: ["/preferences", "/accounts", "/rates", "/assertions", "/audit", "/import-export", "/settings"],
+    covers: ["/preferences", "/accounts", "/categories", "/rates", "/assertions", "/audit", "/import-export", "/settings"],
   },
 ];

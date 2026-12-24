@@ -54,6 +54,7 @@ describe("AppShell", () => {
     ["/reports/bridge", "Reportes"],
     ["/preferences", "Ajustes"],
     ["/accounts", "Ajustes"],
+    ["/categories", "Ajustes"],
     ["/rates", "Ajustes"],
     ["/assertions", "Ajustes"],
     ["/audit", "Ajustes"],
