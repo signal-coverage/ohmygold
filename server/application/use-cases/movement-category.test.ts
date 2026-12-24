@@ -102,6 +102,52 @@ describe("the category of a new movement", () => {
   });
 });
 
+describe("the category of a correction that names none", () => {
+  it.each([
+    ["TRANSFER", () => w.commands.transfer()],
+    ["CONVERSION", () => w.commands.conversion()],
+    ["EXPENSE", () => w.commands.expenseArs("10")],
+  ] as const)("is the original's, for a replacement of the same type (%s)", async (type, command) => {
+    const id = await category("Ahorro", type);
+    const original = await post(command(), id);
+    const result = await correct(original.operationId, command());
+    expect(await labelOf(result.operationId)).toBe(id);
+  });
+
+  it("stays none when the replacement is of another type, or the original had none", async () => {
+    const labelled = await post(w.commands.expenseArs("10"), await category("Comida"));
+    const retyped = await correct(labelled.operationId, w.commands.transfer());
+    const bare = await post(w.commands.expenseArs("20"));
+    const again = await correct(bare.operationId, w.commands.expenseArs("25"));
+    expect([await labelOf(retyped.operationId), await labelOf(again.operationId)]).toEqual([null, null]);
+  });
+
+  it("replays without writing anything, even after the label was changed", async () => {
+    const [savings, rent] = [await category("Ahorro", "TRANSFER"), await category("Alquiler", "TRANSFER")];
+    const original = await post(w.commands.transfer(), savings);
+    const replacement = w.commands.transfer();
+    const first = await correct(original.operationId, replacement);
+    const before = await w.stats();
+
+    expect(await correct(original.operationId, replacement)).toEqual({ ...first, replayed: true });
+    expect(await correct(original.operationId, replacement, savings)).toEqual({ ...first, replayed: true });
+    expect(await w.stats()).toEqual(before);
+    expect(await labelOf(first.operationId)).toBe(savings);
+
+    await assignCategory(w.world.deps, { ...base(), operationId: first.operationId, categoryId: rent });
+    expect(await correct(original.operationId, replacement)).toEqual({ ...first, replayed: true });
+    expect(await labelOf(first.operationId)).toBe(rent);
+  });
+
+  it("is still the original's when that category was deleted meanwhile", async () => {
+    const savings = await category("Ahorro", "TRANSFER");
+    const original = await post(w.commands.transfer(), savings);
+    await w.run("write", (tx) => tx.categories.update(savings, { status: "DELETED" }));
+    const result = await correct(original.operationId, w.commands.transfer());
+    expect(await labelOf(result.operationId)).toBe(savings);
+  });
+});
+
 describe("assignCategory", () => {
   const assign = (operationId: string, categoryId: string) => assignCategory(w.world.deps, { ...base(), operationId, categoryId });
   const changes = () => w.run("read", async (tx) => (await tx.audit.all()).filter((row) => row.action === "CATEGORY_CHANGED"));

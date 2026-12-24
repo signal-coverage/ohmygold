@@ -19,7 +19,10 @@ export interface CorrectOperationInput {
   reason: string;
   /** The `PostCommand` that takes the original's place. Its idempotency key makes the whole call replay-safe. */
   replacement: unknown;
-  /** The replacement's category. The original keeps its own, and so does its reversal. */
+  /**
+   * The replacement's category; without one it keeps the original's, if it is of the same type. The original keeps its
+   * own, and so does its reversal.
+   */
   categoryId?: string;
   /** Date of the reversal; defaults to now. The replacement keeps the date its own command carries. */
   reverseAt?: Date;
@@ -76,7 +79,7 @@ export interface CorrectInTxInput {
    * the original, or with the operation already stored under the key when this is a replay.
    */
   build: (prior: OperationRecord | null) => Promise<PostCommand>;
-  /** The replacement's category. */
+  /** The replacement's category; see `CorrectOperationInput`. */
   categoryId?: string;
 }
 
@@ -113,6 +116,12 @@ export async function correctInTx(tx: LedgerTx, deps: UseCaseDeps, input: Correc
     // A correction of a correction still points at the very first record.
     original: { recordedAt: original.originalRecordedAt ?? original.recordedAt, createdBy: original.originalCreatedBy ?? original.createdBy },
   });
+  // A correction that names no category leaves it as it was. As on the reversal, the label is copied rather than checked:
+  // nobody is choosing it, so one deleted since is no reason to refuse.
+  if (categoryId === undefined && replacement.type === original.type) {
+    const kept = await tx.categories.labelOf(operationId);
+    if (kept !== null) await tx.categories.label(posted.operationId, kept);
+  }
 
   await tx.audit.append({
     actorId: input.actor.userId,
