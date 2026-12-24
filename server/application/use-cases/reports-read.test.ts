@@ -4,11 +4,13 @@ import { AccountNotFoundError, NotAMemberError, ValidationError } from "@/server
 import { OWNER } from "@/server/application/testing/fixtures";
 import { NOON, setupPostingWorld } from "@/server/application/testing/posting-world";
 import { archiveLedger } from "@/server/application/use-cases/archive-ledger";
+import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { createCategory } from "@/server/application/use-cases/create-category";
 import { getAccountStatement } from "@/server/application/use-cases/get-account-statement";
 import { getBalances } from "@/server/application/use-cases/get-balances";
 import { getJournal } from "@/server/application/use-cases/get-journal";
 import { getNetWorth } from "@/server/application/use-cases/get-net-worth";
+import { listCategories } from "@/server/application/use-cases/list-categories";
 import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 
@@ -117,6 +119,35 @@ describe("read use cases", () => {
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, accountId: randomUUID() })).rejects.toBeInstanceOf(AccountNotFoundError);
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, cursor: "nope" })).rejects.toBeInstanceOf(ValidationError);
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, limit: 201 })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("filters the live movements of a category", async () => {
+    const { world, ledgerId, commands } = await setup();
+    const base = { ledgerId, actor: OWNER };
+    const category = async (name: string) => (await createCategory(world.deps, { ...base, type: "EXPENSE", name, icon: "food", colour: "orange" })).id;
+    const [food, other] = [await category("Comida"), await category("Delivery")];
+    const spend = (amount: string, categoryId: string) => postOperation(world.deps, { ...base, command: commands.expenseArs(amount), categoryId });
+    const correct = (operationId: string, amount: string, categoryId: string) =>
+      correctOperation(world.deps, { ...base, operationId, reason: "wrong", replacement: commands.expenseArs(amount), categoryId });
+    const kept = await spend("1", food);
+    const annulled = await spend("2", food);
+    const replaced = await spend("3", food);
+    const movedAway = await spend("4", food);
+    await spend("5", other);
+    await reverseOperation(world.deps, { ...base, operationId: annulled.operationId, idempotencyKey: "annul", reason: "oops" });
+    const replacement = await correct(replaced.operationId, "30", food);
+    await correct(movedAway.operationId, "40", other);
+    const inForce = [replacement.operationId, kept.operationId];
+
+    const all = await getJournal(world.deps, { ...base, categoryId: food });
+    expect(all.items.map((i) => i.operationId)).toEqual(inForce);
+    expect(all.nextCursor).toBeUndefined();
+    expect((await listCategories(world.deps, base)).find((c) => c.id === food)?.movements).toBe(all.items.length);
+
+    const first = await getJournal(world.deps, { ...base, categoryId: food, limit: 1 });
+    const second = await getJournal(world.deps, { ...base, categoryId: food, limit: 1, cursor: first.nextCursor! });
+    expect([...first.items, ...second.items].map((i) => i.operationId)).toEqual(inForce);
+    expect(second.nextCursor).toBeUndefined();
   });
 
   it("getJournal carries each movement's category, deleted ones included", async () => {

@@ -16,6 +16,11 @@ export function isCurrentPath(pathname: string, href: string): boolean {
   return !isDashboard && pathname.startsWith(`${href}/`);
 }
 
+/** Movimientos showing only the movements of a category. */
+export function categoryMovementsPath(ledgerId: string, categoryId: string): string {
+  return `${ledgerPath(ledgerId, "/journal")}?${new URLSearchParams({ category: categoryId })}`;
+}
+
 /** The rates page with its form open for a pair. `at` is the instant the rate is needed for. */
 export function addRatePath(ledgerId: string, { base, quote, at }: { base: string; quote: string; at?: string }): string {
   const query = new URLSearchParams({ base, quote, ...(at !== undefined && { at }) });

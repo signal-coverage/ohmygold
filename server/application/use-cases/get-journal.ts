@@ -3,6 +3,7 @@ import { AccountNotFoundError, StoreInvariantError, ValidationError } from "@/se
 import type { Actor, CategoryRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { categoryOf, localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
+import { liveEntries } from "@/server/application/wallet/live-entries";
 import { dateOf } from "@/server/domain";
 
 const schema = z.object({
@@ -10,6 +11,7 @@ const schema = z.object({
   from: localDate.optional(),
   to: localDate.optional(),
   accountId: z.uuid().optional(),
+  categoryId: z.uuid().optional(),
   cursor: z.string().optional(),
   limit: z.number().int().min(1).max(200).default(50),
 });
@@ -20,6 +22,8 @@ export interface GetJournalInput {
   from?: string;
   to?: string;
   accountId?: string;
+  /** Only the live movements under this category, as `listCategories` counts them. */
+  categoryId?: string;
   /** The `nextCursor` of the previous page. */
   cursor?: string;
   /** 1 to 200, default 50. */
@@ -75,7 +79,8 @@ export async function getJournal(deps: UseCaseDeps, input: GetJournalInput): Pro
     const names = new Map(ctx.accounts.map((a) => [a.id, a.name]));
     if (parsed.accountId !== undefined && !names.has(parsed.accountId)) throw new AccountNotFoundError(parsed.accountId);
 
-    const matching = ctx.entries
+    const entries = parsed.categoryId === undefined ? ctx.entries : liveEntries(ctx.entries).filter((e) => ctx.labels.get(e.operationId) === parsed.categoryId);
+    const matching = entries
       .filter((e) => {
         if (e.seq >= before) return false;
         if (parsed.accountId !== undefined && !e.postings.some((p) => p.accountId === parsed.accountId)) return false;

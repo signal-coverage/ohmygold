@@ -7,6 +7,7 @@ import { TextLink } from "@/components/TextLink";
 import { Button } from "@/components/ui/Button";
 import { submitErrorMessage } from "@/lib/forms/errors";
 import { CategoryDialog } from "../CategoryDialog";
+import { CategoryFilter } from "../CategoryFilter";
 import { CorrectDialog } from "../CorrectDialog";
 import { FilterBar } from "../FilterBar";
 import { JournalTable } from "../JournalTable";
@@ -15,7 +16,8 @@ import { useJournalScreen } from "./hooks";
 import { MORE, SCREEN } from "./styles";
 
 export function JournalScreen() {
-  const { newOperationPath, accounts, categories, journal, filters, setFilters, reversals, reversal, correction, categoryChange } = useJournalScreen();
+  const { newOperationPath, accounts, categories, journal, filters, setFilters, filterBarKey, isFiltered, categoryFilter, reversals, reversal, correction, categoryChange } =
+    useJournalScreen();
   return (
     <div className={SCREEN}>
       <PageHeader
@@ -23,14 +25,15 @@ export function JournalScreen() {
         description="Todo lo registrado, de lo más nuevo a lo más antiguo. Nada se borra: si algo se corrige o se edita, el original queda en el historial."
         actions={<TextLink href={newOperationPath}>Nueva operación</TextLink>}
       />
-      <FilterBar accounts={accounts.data ?? []} filters={filters} onChange={setFilters} />
+      <FilterBar key={filterBarKey} accounts={accounts.data ?? []} filters={filters} onChange={setFilters} />
+      {categoryFilter !== undefined && <CategoryFilter {...categoryFilter} />}
       <QueryState query={journal} loadingLabel="Cargando los movimientos" errorTitle="No se pudieron cargar los movimientos">
         {({ pages }) => (
           <>
             <JournalTable
               items={pages.flatMap((page) => page.items)}
               reversals={reversals}
-              isFiltered={Object.values(filters).some((value) => value !== undefined)}
+              isFiltered={isFiltered}
               onReverse={reversal.open}
               onCorrect={correction.open}
               onChangeCategory={categoryChange.open}

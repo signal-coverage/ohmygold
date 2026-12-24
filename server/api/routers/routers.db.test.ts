@@ -270,6 +270,7 @@ describe("wallet router", () => {
       ],
     });
     expect((await api.wallet.movements({ ledgerId, limit: 1 })).items).toHaveLength(1);
+    expect((await api.operation.journal({ ledgerId, categoryId: leisure })).items).toMatchObject([{ description: "Ocio" }]);
     await expect(api.wallet.movements({ ledgerId, limit: 201 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 

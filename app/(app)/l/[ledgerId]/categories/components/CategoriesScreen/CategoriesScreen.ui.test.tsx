@@ -49,6 +49,23 @@ describe("Categorías", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("está en 1 movimiento. Cámbiele la categoría antes de eliminarla.");
   });
 
+  it("links a category in use to its movements", async () => {
+    await setup();
+    const link = within(listed()[0]!).getByRole("link", { name: "Ver movimientos de Comida" });
+    expect(link).toHaveTextContent("Ver movimientos");
+    expect(link).toHaveAttribute("href", `/l/${LEDGER_A}/journal?category=${COMIDA_ID}`);
+
+    await click("tab", "Ingresos");
+    expect(within(listed()[0]!).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("links to the movements from where it says they keep the category", async () => {
+    await setup();
+    await click("button", "Eliminar Comida");
+    const dialog = await screen.findByRole("dialog", { name: "Eliminar Comida" });
+    expect(within(dialog).getByRole("link", { name: "Ver movimientos de Comida" })).toHaveAttribute("href", `/l/${LEDGER_A}/journal?category=${COMIDA_ID}`);
+  });
+
   it("says when a type has no categories yet", async () => {
     await setup({ "category.list": () => [] });
     expect(within(screen.getByRole("tabpanel")).getByText("Todavía no hay categorías de este tipo.")).toBeInTheDocument();

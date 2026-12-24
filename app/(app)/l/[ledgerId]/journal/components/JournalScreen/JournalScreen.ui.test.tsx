@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { TOAST_API } from "@/components/ui/Toast/hooks";
@@ -6,12 +6,18 @@ import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARIN
 import { CATEGORIES, EXCHANGE, GROCERIES, PHARMACY, SAVING } from "@/lib/testing/categories";
 import { entry, HEALTH_CATEGORY, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
 import { LEDGER_A } from "@/lib/testing/ledgers";
+import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
 import { choose, dateValue, fieldBox, optionsOf, quickUser, selectTrigger, typeDate } from "@/lib/testing/user";
 import { JournalScreen } from ".";
 
-beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") }));
+vi.mock("next/navigation", async () => (await import("@/lib/testing/navigation")).navigationMock("/l/x/journal"));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") });
+  nav.reset();
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -193,6 +199,90 @@ describe("the journal", () => {
       await userEvent.keyboard("{Enter}");
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     }
+  });
+});
+
+describe("the movements of one category", () => {
+  const address = `category=${PHARMACY.id}`;
+  const banner = "Solo los movimientos vigentes de «Pharmacy».";
+  const letGo = () => quickUser().click(screen.getByRole("button", { name: "Quitar filtro" }));
+  /** All that is asked: `direction` is what the infinite query adds. */
+  const asked = (filters: object) => ({ ledgerId: LEDGER_A, direction: "forward", ...filters });
+  const byCategory = ({ categoryId }: { categoryId?: string }) => ({ items: categoryId === undefined ? [entry(2), entry(1)] : [spent()] });
+
+  it("shows the movements of the category in the address, and lets the filter go", async () => {
+    nav.reset(address);
+    const { inputsOf } = await setup([], { "operation.journal": byCategory });
+    expect(await screen.findByText(banner)).toBeInTheDocument();
+    await screen.findByText("Lunch 1");
+    expect(screen.queryByText("Lunch 2")).not.toBeInTheDocument();
+    expect(inputsOf("operation.journal")).toEqual([asked({ categoryId: PHARMACY.id })]);
+
+    await letGo();
+    expect(await screen.findByText("Lunch 2")).toBeInTheDocument();
+    expect(nav.replace).toHaveBeenCalledWith(`/l/${LEDGER_A}/journal`);
+    expect(screen.queryByText(banner)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Quitar filtro" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the category on every page", async () => {
+    nav.reset(address);
+    const { inputsOf } = await setup([], {
+      "operation.journal": ({ cursor }: { cursor?: string }) => (cursor === undefined ? { items: [spent({ ...entry(2), category: HEALTH_CATEGORY })], nextCursor: "2" } : { items: [spent()] }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Cargar más" }));
+    await screen.findByText("Lunch 1");
+    expect(inputsOf("operation.journal")[1]).toMatchObject({ categoryId: PHARMACY.id, cursor: "2" });
+  });
+
+  it("drops the other filters when a category arrives in the address, so they do not hide any of its movements", async () => {
+    const { inputsOf } = await setup([entry(1)]);
+    await screen.findByText("Lunch 1");
+    await choose("Cuenta", "Cash (ARS)");
+    await typeDate("Desde", "2026-12-01");
+
+    act(() => nav.go(`/l/${LEDGER_A}/journal?${address}`));
+
+    await waitFor(() => expect(inputsOf("operation.journal").at(-1)).toEqual(asked({ categoryId: PHARMACY.id })));
+    expect(selectTrigger("Cuenta")).toHaveTextContent("Todas las cuentas");
+    expect(dateValue("Desde")).toBe("");
+  });
+
+  it("keeps the other filters when the category is let go", async () => {
+    nav.reset(address);
+    const { inputsOf } = await setup([spent()]);
+    await screen.findByText("Lunch 1");
+    await choose("Cuenta", "Bank (ARS)");
+    await waitFor(() => expect(inputsOf("operation.journal").at(-1)).toEqual(asked({ accountId: BANK_ARS.id, categoryId: PHARMACY.id })));
+
+    await letGo();
+
+    await waitFor(() => expect(inputsOf("operation.journal").at(-1)).toEqual(asked({ accountId: BANK_ARS.id })));
+    expect(selectTrigger("Cuenta")).toHaveTextContent("Bank (ARS)");
+  });
+
+  it("looks for no later reversals, as all of a category's movements are in force", async () => {
+    nav.reset(address);
+    const { inputsOf } = await setup([spent()]);
+    await screen.findByText("Lunch 1");
+    await typeDate("Hasta", "2026-12-01");
+    await waitFor(() => expect(inputsOf("operation.journal").at(-1)).toMatchObject({ to: "2026-12-01" }));
+    await screen.findByText("Lunch 1");
+    expect(inputsOf("operation.journal").every((input) => input.from === undefined)).toBe(true);
+    expect(screen.getByRole("button", { name: "Anular Lunch 1" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("says nothing matches rather than that nothing was recorded", async () => {
+    nav.reset(address);
+    await setup([]);
+    expect(await screen.findByText("Nada coincide con estos filtros.")).toBeInTheDocument();
+  });
+
+  it("does not name a category it does not know, and still lets it go", async () => {
+    nav.reset("category=99999999-9999-4999-8999-999999999999");
+    await setup([]);
+    expect(await screen.findByText("Solo los movimientos vigentes de la categoría elegida.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Quitar filtro" })).toBeInTheDocument();
   });
 });
 

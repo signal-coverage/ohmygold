@@ -2,7 +2,9 @@
 
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { MovementsLink } from "../MovementsLink";
 import { RemoveCategoryForm } from "./components/RemoveCategoryForm";
+import { IN_USE } from "./styles";
 import type { RemoveCategoryDialogProps } from "./types";
 import { inUseText } from "./utils";
 
@@ -22,7 +24,15 @@ export function RemoveCategoryDialog({ category, onClose }: RemoveCategoryDialog
         ) : undefined
       }
     >
-      {category !== undefined && (isInUse ? <p>{inUseText(category)}</p> : <RemoveCategoryForm category={category} onDone={onClose} />)}
+      {category !== undefined &&
+        (isInUse ? (
+          <div className={IN_USE}>
+            <p>{inUseText(category)}</p>
+            <MovementsLink category={category} />
+          </div>
+        ) : (
+          <RemoveCategoryForm category={category} onDone={onClose} />
+        ))}
     </Modal>
   );
 }

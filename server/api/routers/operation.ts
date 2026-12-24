@@ -37,6 +37,7 @@ export const operationRouter = router({
         from: localDate.optional(),
         to: localDate.optional(),
         accountId: accountId.optional(),
+        categoryId: z.uuid().optional(),
         cursor: z.string().optional(),
         limit: z.number().int().optional(),
         recordedUpTo: instant.optional(),

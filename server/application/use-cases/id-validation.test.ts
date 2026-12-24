@@ -35,6 +35,7 @@ describe("id validation", () => {
       ["postOperation line accountId", () => postOperation(world.deps, { ...base, command: commands.expenseArs("1", { lines: [{ accountId: bad, amount: { currency: "ARS", amount: "1" } }] }) })],
       ["getAccountStatement", () => getAccountStatement(world.deps, { ...base, accountId: bad })],
       ["getJournal", () => getJournal(world.deps, { ...base, accountId: bad })],
+      ["getJournal categoryId", () => getJournal(world.deps, { ...base, categoryId: bad })],
       ["postOperation categoryId", () => postOperation(world.deps, { ...base, command: commands.expenseArs("1"), categoryId: bad })],
       ["assignCategory operationId", () => assignCategory(world.deps, { ...base, operationId: bad, categoryId: randomUUID() })],
       ["assignCategory categoryId", () => assignCategory(world.deps, { ...base, operationId: randomUUID(), categoryId: bad })],
