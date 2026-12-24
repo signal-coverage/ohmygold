@@ -8,6 +8,7 @@ import { setupWalletWorld, walletCommands } from "@/server/application/testing/w
 import { assignCategory } from "@/server/application/use-cases/assign-category";
 import { closeAccount } from "@/server/application/use-cases/close-account";
 import { createCategory } from "@/server/application/use-cases/create-category";
+import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
 import { getWalletOverview } from "@/server/application/use-cases/get-wallet-overview";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 
@@ -155,11 +156,30 @@ describe("getWalletOverview", () => {
     expect(o.flows[0]).toMatchObject({ spent: "30", earned: "0" });
   });
 
-  it("counts only what reaches the books' own expense and income accounts", async () => {
-    const { commands, overview, post, run } = await setup();
-    const own = randomUUID();
-    await run("write", (tx) => tx.accounts.create({ id: own, kind: "EXPENSE", name: "Kiosco", subtype: "FOOD", openedAt: "2026-01-01" }));
-    await post(commands.expense("30", "Comida", "2026-03-02", { lines: [{ accountId: own, amount: { currency: "ARS", amount: "30" } }] }));
+  // Only an import or the API writes to such an account.
+  it("counts what an income or expense account of one's own took, as the income and expense report does", async () => {
+    const { world, ledgerId, category, commands, overview, post, run } = await setup();
+    const kiosk = randomUUID();
+    const tips = randomUUID();
+    await run("write", async (tx) => {
+      await tx.accounts.create({ id: kiosk, kind: "EXPENSE", name: "Kiosco", subtype: "FOOD", openedAt: "2026-01-01" });
+      await tx.accounts.create({ id: tips, kind: "INCOME", name: "Propinas", subtype: "SALARY", openedAt: "2026-01-01" });
+    });
+    await post(commands.expense("30", "Comida", "2026-03-02", { lines: [{ accountId: kiosk, amount: { currency: "ARS", amount: "30" } }] }));
+    await post(commands.income("500", "2026-03-03", { incomeLines: [{ accountId: tips, amount: { currency: "ARS", amount: "500" } }] }));
+
+    const o = await overview();
+    const report = await getIncomeExpense(world.deps, { ledgerId, actor: OWNER, from: "2026-03-01", to: "2026-03-31" });
+
+    expect(report.totals).toEqual({ income: "500.00", expense: "30.00", net: "470.00" });
+    expect(o.flows[0]).toMatchObject({ spent: "30", earned: "500" });
+    expect(o.spending[0]!.categories).toEqual([expect.objectContaining({ categoryId: category("Comida"), name: "Comida", amount: "30" })]);
+    expect(report.categories).toContainEqual(expect.objectContaining({ accountId: category("Comida"), name: "Comida", total: "30.00" }));
+  });
+
+  it("counts none of the books' own result accounts but the two for spending and income", async () => {
+    const { id, commands, overview, post } = await setup();
+    await post(commands.expense("4", "Comida", "2026-03-02", { lines: [{ accountId: id("Redondeo"), amount: { currency: "ARS", amount: "4" } }] }));
 
     const o = await overview();
 

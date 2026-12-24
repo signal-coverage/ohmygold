@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ACCOUNTS, BANK_ARS, CASH_ARS, EARNINGS, FOOD, SALARY, SPENDING, UNRECONCILED, account, type TestAccount } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, CASH_ARS, EARNINGS, FOOD, FX_GAIN, OPENING, SALARY, SPENDING, UNRECONCILED, account, type TestAccount } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
@@ -32,11 +32,21 @@ describe("AccountsScreen", () => {
   });
 
   it("labels system accounts and gives them no close button", async () => {
-    await setup([UNRECONCILED, FOOD]);
-    const system = (await screen.findByText("Unreconciled Difference")).closest("li")!;
+    await setup([OPENING, FOOD]);
+    const system = (await screen.findByText("Opening Balances")).closest("li")!;
     expect(within(system).getByText("Sistema")).toBeInTheDocument();
     expect(within(system).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cerrar Food" })).toBeInTheDocument();
+  });
+
+  // They hold what was spent and earned, or keep the books balanced: no money is in them.
+  it("leaves out the books' own income and expense accounts, not the person's", async () => {
+    await setup([BANK_ARS, SALARY, OPENING, SPENDING, EARNINGS, FX_GAIN, UNRECONCILED]);
+    await screen.findByText("Bank");
+    expect(within(screen.getByRole("list", { name: "Ingresos" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("list", { name: "Ingresos" })).toHaveTextContent("Salary");
+    expect(screen.queryByRole("list", { name: "Gastos" })).not.toBeInTheDocument();
+    expect(screen.getByText("Opening Balances")).toBeInTheDocument();
   });
 
   it("creates an asset account under an id made here and refreshes the list", async () => {
@@ -89,6 +99,7 @@ describe("AccountsScreen", () => {
   it("speaks only of where the money is, not of categories", async () => {
     await setup([SPENDING, EARNINGS]);
     expect(await screen.findByText("Todavía no tiene cuentas")).toBeInTheDocument();
+    expect(screen.getByText("Las cuentas marcadas «Sistema» vienen con cada libro y mantienen la contabilidad en orden. Agregue dónde está su dinero.")).toBeInTheDocument();
     expect(screen.getByText("Dónde está su dinero.")).toBeInTheDocument();
     expect(screen.queryByText(/categoría/i)).not.toBeInTheDocument();
   });

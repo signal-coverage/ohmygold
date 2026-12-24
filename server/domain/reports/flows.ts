@@ -10,6 +10,14 @@ const FX_KEYS = new Set(["REALIZED_FX_GAIN", "REALIZED_FX_LOSS"]);
 /** The system accounts that hold labelled spending and income; what it was for is the operation's category. */
 const CATEGORY_HOLDER_KEYS = new Set(["EXPENSES", "INCOME"]);
 
+/**
+ * Whether what an income or expense account takes is filed under the operation's category: one of the user's own, or one of
+ * the two system accounts for spending and income. The others only keep the books.
+ */
+export function holdsCategory(account: Pick<ReportAccount, "isSystem" | "systemKey">): boolean {
+  return !account.isSystem || CATEGORY_HOLDER_KEYS.has(account.systemKey ?? "");
+}
+
 interface Range {
   entries: readonly PostedEntry[];
   accounts: readonly ReportAccount[];
@@ -87,9 +95,8 @@ interface CategoryRow {
 
 /** The row a posting counts in: its operation's category, else its account. */
 function rowOf(account: ReportAccount, label: CategoryLabel | undefined): Omit<CategoryRow, "byMonth"> {
-  const holdsCategory = !account.isSystem || CATEGORY_HOLDER_KEYS.has(account.systemKey ?? "");
   // A category's row holds one kind only: the tax withheld from a labelled salary is not salary.
-  if (holdsCategory && label?.type === account.kind) return { id: label.id, name: label.name, kind: account.kind };
+  if (holdsCategory(account) && label?.type === account.kind) return { id: label.id, name: label.name, kind: account.kind };
   return { id: account.id, name: account.name, kind: account.kind, ...(account.parentId !== undefined && { parentId: account.parentId }) };
 }
 

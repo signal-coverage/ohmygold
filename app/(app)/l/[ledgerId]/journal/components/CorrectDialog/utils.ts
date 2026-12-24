@@ -2,6 +2,7 @@ import type { OperationValues } from "@/components/OperationForm";
 import { isBookkeeping } from "@/lib/accounts/options";
 import type { Account } from "@/lib/accounts/types";
 import { toInputText, toLocalDateTime } from "@/lib/format";
+import { SYSTEM_KEYS } from "@/server/application/system-keys";
 import type { JournalItem } from "../JournalScreen/types";
 import type { OriginalOperation } from "./types";
 
@@ -13,8 +14,9 @@ const typed = (amount: string) => toInputText(amount.replace("-", ""));
 
 /**
  * The form values of a recorded operation, read back from its movements: the API does not serve the stored command.
- * Undefined when it has more category lines than the form can hold. The reasons of an adjustment and of a rate given for
- * the operation are not in the journal, so they stay empty and the form asks for them.
+ * Undefined when the form cannot hold them: several income or expense lines, or one on an account other than the books'
+ * own, where saving would move the amount unseen. The reasons of an adjustment and of a rate given for the operation are
+ * not in the journal, so they stay empty and the form asks for them.
  */
 export function originalValues(item: JournalItem, accounts: readonly Account[], { functional }: { functional: string }): OriginalOperation | undefined {
   const byId = new Map(accounts.map((a) => [a.id, a]));
@@ -28,6 +30,8 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
   const income = own.filter((p) => kindOf(p) === "INCOME");
   const expenses = own.filter((p) => kindOf(p) === "EXPENSE");
 
+  const isOnBooks = (p: Posting, key: string) => byId.get(p.accountId)?.systemKey === key;
+
   const overridden = item.postings.find((p) => p.rateOrigin === "USER_OVERRIDE");
   const common: Partial<OperationValues> = {
     at: toLocalDateTime(item.effectiveAt),
@@ -40,10 +44,10 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
 
   switch (item.type) {
     case "INCOME":
-      if (income.length !== 1 || expenses.length > 0) return undefined;
+      if (income.length !== 1 || expenses.length > 0 || !isOnBooks(income[0]!, SYSTEM_KEYS.income)) return undefined;
       return { type: "INCOME", values: { ...common, accountId: first.accountId, amount: typed(income[0]!.amount) } };
     case "EXPENSE":
-      if (expenses.length !== 1) return undefined;
+      if (expenses.length !== 1 || !isOnBooks(expenses[0]!, SYSTEM_KEYS.expenses)) return undefined;
       return { type: "EXPENSE", values: { ...common, accountId: first.accountId, amount: typed(expenses[0]!.amount) } };
     case "TRANSFER": {
       const to = held.find((p) => !isCredit(p));

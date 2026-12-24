@@ -6,6 +6,7 @@ import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { assignCategory } from "@/server/application/use-cases/assign-category";
+import { closeAccount } from "@/server/application/use-cases/close-account";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { createAccount } from "@/server/application/use-cases/create-account";
 import { createCategory } from "@/server/application/use-cases/create-category";
@@ -184,6 +185,40 @@ describe("getWalletMovements", () => {
     const list = await items();
 
     expect(list.filter((m) => m.draft !== undefined).map((m) => m.description)).toEqual([]);
+  });
+
+  // The panel files everything on the books' own two accounts, so saving an edit would move the amount there unseen.
+  it("gives no draft for a movement on an income or expense account of one's own", async () => {
+    const { post, commands, items, run } = await setup();
+    const kiosk = randomUUID();
+    const tips = randomUUID();
+    await run("write", async (tx) => {
+      await tx.accounts.create({ id: kiosk, kind: "EXPENSE", name: "Kiosco", subtype: "FOOD", openedAt: "2026-01-01" });
+      await tx.accounts.create({ id: tips, kind: "INCOME", name: "Propinas", subtype: "SALARY", openedAt: "2026-01-01" });
+    });
+    await post(commands.expense("30", "Comida", "2026-03-02", { lines: [{ accountId: kiosk, amount: money("ARS", "30") }] }));
+    await post(commands.income("500", "2026-03-03", { incomeLines: [{ accountId: tips, amount: money("ARS", "500") }] }));
+
+    const list = await items();
+
+    expect(list.map((m) => [m.categoryName, m.draft])).toEqual([
+      ["Sueldo", undefined],
+      ["Comida", undefined],
+    ]);
+  });
+
+  it("gives no draft for a movement of a closed account, which the panel would refuse", async () => {
+    const { world, ledgerId, post, commands, items, id } = await setup();
+    await post(commands.transfer("100", "2026-03-02", { description: "to cash" }));
+    await post(commands.expense("100", "Comida", "2026-03-03", { assetAccountId: id("Efectivo"), description: "paid in cash" }));
+    await post(commands.expense("10", "Comida", "2026-03-04", { description: "paid by bank" }));
+    await closeAccount(world.deps, { ledgerId, actor: OWNER, accountId: id("Efectivo") });
+
+    expect((await items()).map((m) => [m.description, m.draft !== undefined])).toEqual([
+      ["paid by bank", true],
+      ["paid in cash", false],
+      ["to cash", false],
+    ]);
   });
 
   it("says a dollar expense with later dollar activity would lose its date", async () => {

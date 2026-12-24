@@ -91,7 +91,7 @@ describe("the journal", () => {
     ["Corregir", "¿Por qué se corrige?", "Guardar corrección", "Se corrigió Pharmacy."],
   ] as const)("names a movement without note by its category after %s", async (action, reason, submit, message) => {
     const success = vi.spyOn(TOAST_API, "success");
-    await setup([entry(1, { description: "", category: HEALTH_CATEGORY })], { "operation.reverse": () => ({}), "operation.correct": () => ({}) });
+    await setup([spent({ description: "" })], { "operation.reverse": () => ({}), "operation.correct": () => ({}) });
     const dialog = await openDialog(action, "Pharmacy");
     // The message names the movement as it was, not by the note just typed.
     if (action === "Corregir") await userEvent.type(dialog.getByRole("textbox", { name: /^Nota/ }), "New note");
@@ -598,11 +598,11 @@ describe("correcting", () => {
     });
   });
 
-  it("says when an operation has more lines than the form can hold", async () => {
+  it("says when the form cannot read an operation back, and points to what still works", async () => {
     const leisure = account(40, { name: "Leisure", kind: "EXPENSE" });
     await setup([entry(1, { postings: [posting(FOOD, "60"), posting(leisure, "40"), posting(BANK_ARS, "-100")] })], { "account.list": () => [...ACCOUNTS, leisure] });
     const dialog = await openDialog("Corregir", "Lunch 1");
-    expect(dialog.getByText(/varias categorías/)).toBeInTheDocument();
+    expect(dialog.getByText(/^Este formulario no puede leerla tal como está registrada/)).toHaveTextContent("para cambiar solo su categoría, use «Cambiar categoría»");
     expect(dialog.queryByRole("form")).not.toBeInTheDocument();
   });
 });

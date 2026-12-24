@@ -1,15 +1,15 @@
 import type { AccountInfo } from "@/server/application/ports";
 import { SYSTEM_KEYS } from "@/server/application/system-keys";
+import { holdsCategory } from "@/server/domain";
 
-/**
- * The books' own accounts for spending and income, the only ones that hold something the user spent or earned: what it was
- * for is the movement's category. The other system accounts only keep the books balanced.
- */
-const COUNTED_SYSTEM_KEYS: ReadonlySet<string> = new Set([SYSTEM_KEYS.expenses, SYSTEM_KEYS.income]);
-
-/** Whether what is posted to the account counts as the user's spending or income. */
+/** Whether what is posted to the account counts as the user's spending or income, as in the income and expense report. */
 export function isCategory(account: AccountInfo): boolean {
-  return COUNTED_SYSTEM_KEYS.has(account.systemKey ?? "");
+  return (account.kind === "INCOME" || account.kind === "EXPENSE") && holdsCategory(account);
+}
+
+/** Whether it is the books' own account that the wallet posts that kind of movement to. */
+export function isBooksAccount(account: AccountInfo, kind: "EXPENSE" | "INCOME"): boolean {
+  return account.systemKey === (kind === "EXPENSE" ? SYSTEM_KEYS.expenses : SYSTEM_KEYS.income);
 }
 
 /** Whether the account holds the user's money. */

@@ -6,7 +6,7 @@ import type { AccountInfo, Actor, LedgerTx, OperationRecord } from "@/server/app
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import type { Figure } from "@/server/application/use-cases/get-wallet-overview";
 import { categoryOf, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
-import { isCategory, isMoney } from "@/server/application/wallet/accounts";
+import { isBooksAccount, isMoney } from "@/server/application/wallet/accounts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
 import { reversalDateFor, type LotActivity } from "@/server/application/wallet/reversal-date";
 import { d, type PostedEntry } from "@/server/domain";
@@ -25,7 +25,7 @@ export type WalletDraft = { accountId: string; categoryId: string; amount: strin
 export interface WalletMovement {
   operationId: string;
   type: OperationType;
-  /** What was typed, or else the category's name. Never empty. */
+  /** What was typed, or else the category's name, or else `UNCATEGORIZED`. Never empty. */
   description: string;
   effectiveAt: string;
   /** When it was recorded, only when it takes the place of an earlier version. */
@@ -201,16 +201,20 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
 }
 
 /**
- * For a labelled movement only. The panel holds an expense or an income, or a move, between accounts it offers, with the
- * functional currency on at least one side of an exchange.
+ * For a labelled movement only. The panel holds an expense or an income, or a move, between accounts it offers (open ones),
+ * with the functional currency on at least one side of an exchange. It files the other side of an expense or an income on
+ * the books' own account, so one recorded elsewhere has no draft: saving it would move the amount unseen.
  */
 function draftOf(books: Books, command: PostCommand, categoryId: string, note: string): WalletDraft | undefined {
-  const holdsMoney = (id: string) => isMoney(accountOf(books, id));
+  const holdsMoney = (id: string) => {
+    const account = accountOf(books, id);
+    return isMoney(account) && account.status === "OPEN";
+  };
 
   const categorized = (kind: "EXPENSE" | "INCOME", accountId: string, lines: readonly { accountId: string; amount: Figure }[]): WalletDraft | undefined => {
     const [line] = lines;
     if (!line) return undefined;
-    if (!holdsMoney(accountId) || !isCategory(accountOf(books, line.accountId))) return undefined;
+    if (!holdsMoney(accountId) || !isBooksAccount(accountOf(books, line.accountId), kind)) return undefined;
     return { kind, accountId, categoryId, amount: line.amount.amount, note };
   };
   const moved = (accountId: string, toAccountId: string, amount: string, received: string): WalletDraft | undefined =>

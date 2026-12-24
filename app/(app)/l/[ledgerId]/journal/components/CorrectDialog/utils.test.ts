@@ -131,6 +131,18 @@ describe("originalValues", () => {
     expect(fromTable.original).toMatchObject({ bookedValue: "4800" });
   });
 
+  it.each([
+    ["expense", SYSTEM_KEYS.expenses, SEEDED.food, async (w: World) => w.commands.expenseArs("1")],
+    ["income", SYSTEM_KEYS.income, SEEDED.salary, async (w: World) => w.commands.income()],
+  ])("refuses an %s on an account of one's own, which saving would move to the books' account", async (_name, key, ownName, build) => {
+    const { item, accounts } = await roundTrip(build);
+    const books = accounts.find((a) => a.systemKey === key)!;
+    const own = accounts.find((a) => a.name === ownName)!;
+    const postings = item.postings.map((p) => (p.accountId === books.id ? { ...p, accountId: own.id } : p));
+    expect(postings).not.toEqual(item.postings);
+    expect(originalValues({ ...item, postings }, accounts, { functional: "ARS" })).toBeUndefined();
+  });
+
   it("refuses an operation with several lines, which the form cannot hold", async () => {
     // Nothing writes one any more, so it is made from a recorded one.
     const withAnotherCategoryLine = async (prepare: (world: World) => Promise<Record<string, unknown>>) => {

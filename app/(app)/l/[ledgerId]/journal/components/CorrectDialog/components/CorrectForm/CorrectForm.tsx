@@ -14,7 +14,7 @@ export function CorrectForm({ item, accounts, categories, onDone }: CorrectFormP
   if (original === undefined) {
     return (
       <Alert tone="info" title="Esta operación no se puede corregir aquí">
-        Está dividida en varias categorías, algo que este formulario no admite. Anúlela y regístrela de nuevo.
+        Este formulario no puede leerla tal como está registrada, y guardarla podría cambiar dónde quedan sus importes. Anúlela y regístrela de nuevo; para cambiar solo su categoría, use «Cambiar categoría».
       </Alert>
     );
   }
