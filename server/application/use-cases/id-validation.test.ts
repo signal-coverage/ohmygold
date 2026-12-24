@@ -13,6 +13,7 @@ import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reopenAccount } from "@/server/application/use-cases/reopen-account";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
+import { assignCategory } from "@/server/application/use-cases/assign-category";
 
 /** A malformed id must be a clean ValidationError, never a database type error surfacing as a 500. */
 describe("id validation", () => {
@@ -32,6 +33,9 @@ describe("id validation", () => {
       ["postOperation line accountId", () => postOperation(world.deps, { ...base, command: commands.expenseArs("1", { lines: [{ accountId: bad, amount: { currency: "ARS", amount: "1" } }] }) })],
       ["getAccountStatement", () => getAccountStatement(world.deps, { ...base, accountId: bad })],
       ["getJournal", () => getJournal(world.deps, { ...base, accountId: bad })],
+      ["postOperation categoryId", () => postOperation(world.deps, { ...base, command: commands.expenseArs("1"), categoryId: bad })],
+      ["assignCategory operationId", () => assignCategory(world.deps, { ...base, operationId: bad, categoryId: randomUUID() })],
+      ["assignCategory categoryId", () => assignCategory(world.deps, { ...base, operationId: randomUUID(), categoryId: bad })],
     ];
     for (const [name, run] of cases) await expect(run(), name).rejects.toBeInstanceOf(ValidationError);
     // a well-formed id that does not exist is a different error (not found), not a validation error

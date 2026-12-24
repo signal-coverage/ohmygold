@@ -16,6 +16,7 @@ import { IdempotencyConflictError, StoreInvariantError } from "@/server/applicat
 import { planOperation } from "@/server/application/plan-operation";
 import type { Ids, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
+import { requireCategory } from "@/server/application/use-cases/guards";
 import { RULE_VERSION, assertPostable, canonicalJson, type PostedPosting } from "@/server/domain";
 
 /** Who first recorded an operation and when, for one that repeats an earlier record (a correction, an import). */
@@ -48,11 +49,13 @@ export function postingIndexOf(ref: string): number {
 /**
  * R15: the operation already stored under `key`, if any. The same payload is the same request (returns it); another
  * payload is a conflict. Runs under the ledger lock, so two identical concurrent commands cannot both miss it.
+ * The category is not in the payload (it can be changed afterwards), so one stated here is checked against the label.
  */
-export async function findReplay(tx: LedgerTx, key: string, payload: unknown): Promise<OperationRecord | null> {
+export async function findReplay(tx: LedgerTx, key: string, payload: unknown, categoryId?: string): Promise<OperationRecord | null> {
   const prior = await tx.operations.byIdempotencyKey(key);
   if (!prior) return null;
   if (canonicalJson(toJson(prior.payload)) !== canonicalJson(toJson(payload))) throw new IdempotencyConflictError(key);
+  if (categoryId !== undefined && (await tx.categories.labelOf(prior.id)) !== categoryId) throw new IdempotencyConflictError(key);
   return prior;
 }
 
@@ -73,6 +76,8 @@ export async function postInTx(
   input: {
     ledger: LedgerRecord;
     command: PostCommand;
+    /** The movement's category. It is stored beside the operation, never in its payload. */
+    categoryId?: string;
     /** Set when the operation replaces another one (a correction). */
     supersedes?: { operationId: string };
     original?: Provenance;
@@ -80,7 +85,7 @@ export async function postInTx(
     lotIds?: Ids;
   },
 ): Promise<PostedOperation> {
-  const { ledger, command } = input;
+  const { ledger, command, categoryId } = input;
   const { ids } = deps;
   const postable = (accounts: Array<{ id: string; status: "OPEN" | "CLOSED"; openedAt: string }>) =>
     assertPostable({
@@ -93,6 +98,7 @@ export async function postInTx(
 
   // Ledger-wide guards first, so an archived ledger or a locked period is reported before anything else.
   postable([]);
+  if (categoryId !== undefined) await requireCategory(tx, categoryId, command.type);
 
   await ensureFxClearing(tx, fxClearingCodes(command, ledger.functional.code), ids);
   const { ctx, accounts } = await loadPostingContext(tx, { ledger, effectiveAt: command.effectiveAt, currencyCodes: currencyCodesOf(command), ids: input.lotIds ?? ids });
@@ -118,7 +124,8 @@ export async function postInTx(
   const duplicates = new Map<string, OperationRecord>();
   for (const posting of planned.postings) {
     for (const found of await tx.operations.findDuplicates({ accountId: posting.accountId, effectiveDate, amount: posting.amount, description: command.description })) {
-      duplicates.set(found.id, found);
+      // The same figures under another category are another movement, not this one entered twice.
+      if ((await tx.categories.labelOf(found.id)) === (categoryId ?? null)) duplicates.set(found.id, found);
     }
   }
 
@@ -138,6 +145,7 @@ export async function postInTx(
     ...(input.supersedes !== undefined && { supersedesOperationId: input.supersedes.operationId }),
     ...provenanceFields(input.original),
   });
+  if (categoryId !== undefined) await tx.categories.label(operationId, categoryId);
 
   const postings: PostedPosting[] = planned.postings.map((p) => ({ ...p, id: ids.newId() }));
   const entryId = ids.newId();

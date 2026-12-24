@@ -19,6 +19,8 @@ export interface CorrectOperationInput {
   reason: string;
   /** The `PostCommand` that takes the original's place. Its idempotency key makes the whole call replay-safe. */
   replacement: unknown;
+  /** The replacement's category. The original keeps its own, and so does its reversal. */
+  categoryId?: string;
   /** Date of the reversal; defaults to now. The replacement keeps the date its own command carries. */
   reverseAt?: Date;
   /**
@@ -53,6 +55,7 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
       operationId,
       reason,
       idempotencyKey: requested.idempotencyKey,
+      ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
       ...(input.reverseAt !== undefined && { reverseAt: input.reverseAt }),
       // Redating is deterministic for a given lock date, so the stored payload (which carries the date) replays identically.
       build: async () => (input.redateIfLocked ? redatedAfterLock(requested, ledger) : requested),
@@ -73,15 +76,17 @@ export interface CorrectInTxInput {
    * the original, or with the operation already stored under the key when this is a replay.
    */
   build: (prior: OperationRecord | null) => Promise<PostCommand>;
+  /** The replacement's category. */
+  categoryId?: string;
 }
 
 /** The body of `correctOperation`, for a caller that owns the write unit of work. It handles the replay and the audit row. */
 export async function correctInTx(tx: LedgerTx, deps: UseCaseDeps, input: CorrectInTxInput): Promise<CorrectOperationResult> {
-  const { ledger, operationId, reason, idempotencyKey } = input;
+  const { ledger, operationId, reason, idempotencyKey, categoryId } = input;
 
   const prior = await tx.operations.byIdempotencyKey(idempotencyKey);
   if (prior) {
-    await findReplay(tx, idempotencyKey, commandPayload(await input.build(prior)));
+    await findReplay(tx, idempotencyKey, commandPayload(await input.build(prior)), categoryId);
     // The key must belong to *this* correction, not to an unrelated post that happens to carry the same payload.
     if (prior.supersedesOperationId !== operationId) throw new IdempotencyConflictError(idempotencyKey);
     const reversal = await tx.operations.reversalOf(operationId);
@@ -103,6 +108,7 @@ export async function correctInTx(tx: LedgerTx, deps: UseCaseDeps, input: Correc
   const posted = await postInTx(tx, deps, {
     ledger,
     command: replacement,
+    ...(categoryId !== undefined && { categoryId }),
     supersedes: { operationId },
     // A correction of a correction still points at the very first record.
     original: { recordedAt: original.originalRecordedAt ?? original.recordedAt, createdBy: original.originalCreatedBy ?? original.createdBy },

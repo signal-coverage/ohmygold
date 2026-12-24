@@ -195,6 +195,7 @@ describe("access control", () => {
       ["report.bridge", () => stranger.report.bridge(range)],
       ["settings.setDisplayCurrency", () => stranger.settings.setDisplayCurrency({ ledgerId, currency: "USDC" })],
       ["audit.integrityCheck", () => stranger.audit.integrityCheck({ ledgerId })],
+      ["category.assign", () => stranger.category.assign({ ledgerId, operationId: randomUUID(), categoryId: randomUUID() })],
       ["wallet.overview", () => stranger.wallet.overview({ ledgerId })],
       ["wallet.movements", () => stranger.wallet.movements({ ledgerId })],
       ["wallet.record", () => stranger.wallet.record({ ledgerId, movement: { kind: "OPENING", accountId: ids.cash, amount: "1", idempotencyKey: "k" } })],
@@ -326,6 +327,27 @@ describe("category router", () => {
     const { id } = await api.category.create(input);
     expect(await api.category.list({ ledgerId })).toEqual([{ id, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", movements: 0 }]);
     await expect(api.category.create(input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("labels a movement on post and on correct, and changes the label afterwards", async () => {
+    const { api, ledgerId, commands } = await bootstrap();
+    const create = async (name: string) => (await api.category.create({ ledgerId, type: "EXPENSE", name, icon: "food", colour: "orange" })).id;
+    const [food, delivery] = [await create("Comida"), await create("Delivery")];
+    await api.operation.post({ ledgerId, command: commands.income("100", { effectiveAt: "2026-03-10T10:00:00.000Z" }) });
+    const movements = async () => Object.fromEntries((await api.category.list({ ledgerId })).map((c) => [c.name, c.movements]));
+
+    const command = commands.expense("10");
+    const posted = await api.operation.post({ ledgerId, command, categoryId: food });
+    await expect(api.operation.post({ ledgerId, command, categoryId: delivery })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await movements()).toEqual({ Comida: 1, Delivery: 0 });
+
+    const corrected = await api.operation.correct({ ledgerId, operationId: posted.operationId, reason: "it was 12", replacement: commands.expense("12"), categoryId: delivery });
+    expect(await movements()).toEqual({ Comida: 0, Delivery: 1 });
+
+    await api.category.assign({ ledgerId, operationId: corrected.operationId, categoryId: food });
+    expect(await movements()).toEqual({ Comida: 1, Delivery: 0 });
+    await expect(api.category.assign({ ledgerId, operationId: posted.operationId, categoryId: food })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("ya no está vigente") });
+    expect((await api.audit.integrityCheck({ ledgerId })).findings).toEqual([]);
   });
 });
 

@@ -19,26 +19,31 @@ export interface PostOperationResult {
  * Posts one operation (any of the six types) to a ledger, atomically. `command` is untrusted input.
  * The unit of work enforces membership and role and holds the ledger lock for the whole run.
  */
-export async function postOperation(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; command: unknown }): Promise<PostOperationResult> {
+export async function postOperation(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; command: unknown; categoryId?: string }): Promise<PostOperationResult> {
   const command = parsePostCommand(input.command);
   requireUuidAccountIds(command);
   const payload = commandPayload(command);
+  const { categoryId } = input;
 
   return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
-    const prior = await findReplay(tx, command.idempotencyKey, payload);
+    const prior = await findReplay(tx, command.idempotencyKey, payload, categoryId);
     if (prior) return { ...(await resultOfReplay(tx, prior)), replayed: true };
 
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
 
-    return { ...(await postAuditedInTx(tx, deps, { ledger, actor: input.actor, command })), replayed: false };
+    return { ...(await postAuditedInTx(tx, deps, { ledger, actor: input.actor, command, ...(categoryId !== undefined && { categoryId }) })), replayed: false };
   });
 }
 
 /** Posts a new operation with its audit row, for a caller that owns the write unit of work and has ruled out a replay. */
-export async function postAuditedInTx(tx: LedgerTx, deps: UseCaseDeps, input: { ledger: LedgerRecord; actor: Actor; command: PostCommand }): Promise<PostedOperation> {
-  const { ledger, actor, command } = input;
-  const posted = await postInTx(tx, deps, { ledger, command });
+export async function postAuditedInTx(
+  tx: LedgerTx,
+  deps: UseCaseDeps,
+  input: { ledger: LedgerRecord; actor: Actor; command: PostCommand; categoryId?: string },
+): Promise<PostedOperation> {
+  const { ledger, actor, command, categoryId } = input;
+  const posted = await postInTx(tx, deps, { ledger, command, ...(categoryId !== undefined && { categoryId }) });
   await tx.audit.append({
     actorId: actor.userId,
     action: "OPERATION_POSTED",
