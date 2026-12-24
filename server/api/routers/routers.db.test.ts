@@ -220,8 +220,25 @@ describe("access control", () => {
   });
 });
 
+describe("wallet router", () => {
+  it("makes one ready wallet when a new user asks twice at once", async () => {
+    const api = world().as(`new-${randomUUID()}`);
+    const [a, b] = await Promise.all([api.wallet.createStarter(), api.wallet.createStarter()]);
+    const { ledgerId } = a;
+    expect(b.ledgerId).toBe(ledgerId);
+    expect([a.created, b.created].sort()).toEqual([false, true]);
+    expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "Mi billetera", functionalCurrency: "ARS", status: "ACTIVE", role: "OWNER" }]);
+    expect((await api.account.list({ ledgerId })).filter((account) => !account.isSystem)).toHaveLength(12);
+    expect((await api.audit.integrityCheck({ ledgerId })).findings).toEqual([]);
+  });
+
+  it("answers UNAUTHORIZED without a user", async () => {
+    await expect(world().as(null).wallet.createStarter()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});
+
 describe("the router", () => {
   it("exposes the expected top-level namespaces", () => {
-    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "ledger", "operation", "rate", "report", "settings", "workbook"]);
+    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "ledger", "operation", "rate", "report", "settings", "wallet", "workbook"]);
   });
 });
