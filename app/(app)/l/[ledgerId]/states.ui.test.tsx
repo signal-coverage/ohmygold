@@ -16,10 +16,12 @@ import { HomeScreen } from "./components/HomeScreen";
 import { ImportExportScreen } from "./import-export/components/ImportExportScreen";
 import { JournalScreen } from "./journal/components/JournalScreen";
 import { NewOperationScreen } from "./operations/new/components/NewOperationScreen";
+import { PreferencesScreen } from "./preferences/components/PreferencesScreen";
 import { RatesScreen } from "./rates/components/RatesScreen";
 import { BridgeScreen } from "./reports/bridge/components/BridgeScreen";
 import { CashFlowScreen } from "./reports/cash-flow/components/CashFlowScreen";
 import { IncomeExpenseScreen } from "./reports/income-expense/components/IncomeExpenseScreen";
+import { ReportsScreen } from "./reports/components/ReportsScreen";
 import { NetWorthScreen } from "./reports/net-worth/components/NetWorthScreen";
 import { StatementScreen } from "./reports/statement/components/StatementScreen";
 import { SettingsScreen } from "./settings/components/SettingsScreen";
@@ -88,7 +90,7 @@ const LOADED: [string, ReactNode][] = [
   ["Inicio", <HomeScreen key="" />],
   ["Cuentas", <AccountsScreen key="" />],
   ["Nueva operación", <NewOperationScreen key="" />],
-  ["Diario", <JournalScreen key="" />],
+  ["Movimientos", <JournalScreen key="" />],
   ["Tipos de cambio", <RatesScreen key="" />],
   ["Saldos declarados", <AssertionsScreen key="" />],
   ["Patrimonio neto", <NetWorthScreen key="" />],
@@ -102,6 +104,8 @@ const LOADED: [string, ReactNode][] = [
 const STILL: [string, ReactNode][] = [
   ["Configuración", <SettingsScreen key="" />],
   ["Auditoría", <AuditScreen key="" />],
+  ["Reportes", <ReportsScreen key="" />],
+  ["Ajustes", <PreferencesScreen key="" />],
 ];
 const PAGES = [...LOADED, ...STILL];
 
@@ -179,7 +183,7 @@ describe("a ledger with nothing in it", () => {
     ["Inicio", <HomeScreen key="" />, "Todavía no se registró nada. Así se empieza."],
     ["Cuentas", <AccountsScreen key="" />, "Todavía no tiene cuentas"],
     ["Nueva operación", <NewOperationScreen key="" />, "Todavía no hay una cuenta en la que registrar"],
-    ["Diario", <JournalScreen key="" />, "Todavía no se registró nada."],
+    ["Movimientos", <JournalScreen key="" />, "Todavía no se registró nada."],
     ["Saldos declarados", <AssertionsScreen key="" />, "Todavía no hay una cuenta para la cual declarar un saldo"],
     ["Patrimonio neto", <NetWorthScreen key="" />, "Ninguna cuenta tenía saldo entonces."],
     ["Ingresos y gastos", <IncomeExpenseScreen key="" />, "No hubo ingresos ni gastos en este período"],

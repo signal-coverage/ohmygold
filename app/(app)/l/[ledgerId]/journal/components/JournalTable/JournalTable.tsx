@@ -14,7 +14,7 @@ export function JournalTable({ items, reversals, isFiltered, onReverse, onCorrec
   const disabledReason = readOnlyReason ?? (reversals.isComplete ? undefined : "Comprobando si ya fue anulada.");
   return (
     <Table
-      label="Diario"
+      label="Movimientos"
       rows={items}
       rowKey={(item) => item.entryId}
       emptyContent={isFiltered ? "Nada coincide con estos filtros." : "Todavía no se registró nada."}

@@ -24,6 +24,12 @@ async function openDialog(action: "Anular" | "Corregir", description: string) {
 }
 
 describe("the journal", () => {
+  it("is called Movimientos and links to Nueva operación", async () => {
+    await setup([entry(1)]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Movimientos");
+    expect(screen.getByRole("link", { name: "Nueva operación" })).toHaveAttribute("href", `/l/${LEDGER_A}/operations/new`);
+  });
+
   it("lists operations as they come, newest first, with every movement and its sign", async () => {
     await setup([entry(2), entry(1)]);
     await screen.findByText("Lunch 2");

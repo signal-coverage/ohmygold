@@ -3,6 +3,7 @@
 import { ErrorState } from "@/components/ErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { QueryState } from "@/components/QueryState";
+import { TextLink } from "@/components/TextLink";
 import { Button } from "@/components/ui/Button";
 import { submitErrorMessage } from "@/lib/forms/errors";
 import { CorrectDialog } from "../CorrectDialog";
@@ -13,12 +14,16 @@ import { useJournalScreen } from "./hooks";
 import { MORE, SCREEN } from "./styles";
 
 export function JournalScreen() {
-  const { accounts, journal, filters, setFilters, reversals, reversal, correction } = useJournalScreen();
+  const { newOperationPath, accounts, journal, filters, setFilters, reversals, reversal, correction } = useJournalScreen();
   return (
     <div className={SCREEN}>
-      <PageHeader title="Diario" description="Todo lo registrado, de lo más nuevo a lo más antiguo. Aquí nada se edita ni se borra: un error se anula o se corrige, y ambos quedan." />
+      <PageHeader
+        title="Movimientos"
+        description="Todo lo registrado, de lo más nuevo a lo más antiguo. Aquí nada se edita ni se borra: un error se anula o se corrige, y ambos quedan."
+        actions={<TextLink href={newOperationPath}>Nueva operación</TextLink>}
+      />
       <FilterBar accounts={accounts.data ?? []} filters={filters} onChange={setFilters} />
-      <QueryState query={journal} loadingLabel="Cargando el diario" errorTitle="No se pudo cargar el diario">
+      <QueryState query={journal} loadingLabel="Cargando los movimientos" errorTitle="No se pudieron cargar los movimientos">
         {({ pages }) => (
           <>
             <JournalTable

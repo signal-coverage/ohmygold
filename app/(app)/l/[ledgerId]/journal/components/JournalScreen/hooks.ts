@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { addDays } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
+import { ledgerPath } from "@/lib/ledger/routes";
 import { trpc } from "@/lib/trpc/client";
 import { useDialog } from "@/lib/ui/dialog";
 import type { JournalFilters, JournalItem } from "./types";
@@ -17,6 +18,7 @@ export function useJournalScreen() {
   const later = useLaterReversals(filters);
   const items = [...(journal.data?.pages ?? []), ...later.pages].flatMap((page) => page.items);
   return {
+    newOperationPath: ledgerPath(ledgerId, "/operations/new"),
     accounts,
     journal,
     filters,

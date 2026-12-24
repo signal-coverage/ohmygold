@@ -5,7 +5,7 @@ import { JournalScreen } from "./components/JournalScreen";
 // The ledger boundary renders this page only once the ledger has loaded, so Next cannot validate it as instant.
 export const instant = false;
 
-export const metadata: Metadata = { title: "Diario" };
+export const metadata: Metadata = { title: "Movimientos" };
 
 export default async function JournalPage() {
   await auth.protect();
