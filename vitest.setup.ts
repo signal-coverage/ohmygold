@@ -12,5 +12,8 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+// jsdom does no scrolling either.
+Element.prototype.scrollIntoView ??= () => {};
+
 // jsdom has no Web Animations; an element with nothing running is what "no animation" looks like.
 Element.prototype.getAnimations ??= () => [];

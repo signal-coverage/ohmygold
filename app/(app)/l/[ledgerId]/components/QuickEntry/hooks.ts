@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { appCodeOf } from "@/lib/forms/errors";
 import { useForm } from "@/lib/forms/useForm";
 import { wallClock } from "@/lib/format";
@@ -16,6 +16,24 @@ export function useQuickEntry(): QuickEntryContextValue {
   const context = useContext(QuickEntryContext);
   if (context === null) throw new Error("useQuickEntry needs a QuickEntryProvider above it");
   return context;
+}
+
+/**
+ * Brings the panel into view and puts the focus on its amount when an edit starts, since it may be far from the movement
+ * that was chosen. Returns the ref of the panel.
+ */
+export function useShowOnEdit(editStarts: number) {
+  const panel = useRef<HTMLElement>(null);
+  // What was started before the panel was on screen is not shown again.
+  const shown = useRef(editStarts);
+  useEffect(() => {
+    if (shown.current === editStarts) return;
+    shown.current = editStarts;
+    panel.current?.scrollIntoView({ block: "nearest" });
+    // The tab being left stays on screen a moment, inert and no longer a tab panel, with an amount of its own.
+    panel.current?.querySelector<HTMLInputElement>("[role=tabpanel] [data-amount] input")?.focus();
+  }, [editStarts]);
+  return panel;
 }
 
 /**
@@ -46,6 +64,7 @@ export function useQuickEntryState(): QuickEntryContextValue {
   const record = trpc.wallet.record.useMutation({ onSettled: refreshBooks });
   const [tab, setTabState] = useState<QuickEntryTab>("EXPENSE");
   const [editing, setEditing] = useState<WalletMovement>();
+  const [editStarts, setEditStarts] = useState(0);
   const dated = useInstantOfAttempt();
   // The same as `editing`, for whoever asks renders later: an annulment is answered after it was asked for.
   const editedId = useRef<string>(undefined);
@@ -93,6 +112,7 @@ export function useQuickEntryState(): QuickEntryContextValue {
     if (form.isSubmitting || movement.draft === undefined) return;
     setTabState(movement.draft.kind);
     fill(draftValues(movement.draft), movement);
+    setEditStarts((count) => count + 1);
   }
 
   function cancelEdit() {
@@ -103,5 +123,5 @@ export function useQuickEntryState(): QuickEntryContextValue {
     if (editedId.current === operationId) fill(EMPTY_VALUES, undefined);
   }
 
-  return { form, tab, setTab, editing, startEdit, cancelEdit, forgetRemoved, book, accounts };
+  return { form, tab, setTab, editing, startEdit, cancelEdit, forgetRemoved, book, accounts, editStarts };
 }

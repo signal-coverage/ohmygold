@@ -6,7 +6,7 @@ import { SYSTEM_ACCOUNTS, account } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { BANCO, COMIDA_ID, DOLARES, EFECTIVO, WALLET_ACCOUNTS, flow, movement, overview } from "@/lib/testing/wallet";
+import { BANCO, COMIDA_ID, DOLARES, EFECTIVO, SUELDO_ID, WALLET_ACCOUNTS, flow, movement, overview } from "@/lib/testing/wallet";
 import type { TestWalletMovement } from "@/lib/testing/wallet";
 import { HomeScreen } from ".";
 
@@ -337,6 +337,28 @@ describe("an opening balance", () => {
     expect(sentIn(inputsOf("wallet.record"))).toEqual([{ kind: "OPENING", accountId: EFECTIVO.accountId, amount: "1250.50", idempotencyKey: expect.any(String) }]);
   });
 
+  it("says when the account already has movements, and the offer goes away", async () => {
+    let hasMovements = false;
+    const { inputsOf } = await setup({
+      "wallet.overview": () => overview({ accounts: [BANCO, { ...PESOS, hasMovements }, DOLARES] }),
+      "wallet.record": () => {
+        hasMovements = true;
+        throw apiError("raw server text", { code: "UNPROCESSABLE_CONTENT", appCode: "ACCOUNT_HAS_MOVEMENTS" });
+      },
+    });
+    await loaded();
+    await open("Efectivo");
+    await userEvent.type(field("Importe (ARS)"), "10");
+    await save();
+    expect(await within(dialog()).findByRole("alert")).toHaveTextContent(
+      "La cuenta ya tiene movimientos, así que no se puede cargar un saldo inicial. Para corregir el saldo, registre un ajuste desde «Movimientos».",
+    );
+    await waitFor(() => expect(inputsOf("wallet.overview").length).toBeGreaterThan(1));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Cerrar" }));
+    await closed();
+    expect(card("Efectivo").queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("is not sent without a positive amount and, for dollars, a rate", async () => {
     const { inputsOf } = await setup(HANDLING);
     await loaded();
@@ -421,6 +443,52 @@ describe("editing a movement from the home", () => {
     await press("Editar Supermercado");
     await userEvent.click(panel().getByRole("button", { name: "Guardar" }));
     for (const name of ["Editar Supermercado", "Anular Supermercado", "Editar Sueldo de diciembre", "Cancelar"]) expect(button(name)).toBeDisabled();
+  });
+});
+
+describe("starting an edit", () => {
+  const panelRegion = () => screen.getByRole("region", { name: "Editar movimiento" });
+  const scrolled = () => vi.spyOn(Element.prototype, "scrollIntoView");
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("brings the panel into view and puts the focus on the amount", async () => {
+    await setup();
+    await loaded();
+    const scroll = scrolled();
+    await press("Editar Supermercado");
+    expect(amountField()).toHaveFocus();
+    expect(scroll.mock.contexts).toContain(panelRegion());
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  it("does so from the keyboard too, on another tab, saving nothing", async () => {
+    const salary = movement({ operationId: "in", description: "Sueldo", direction: "IN", amount: "500", draft: { kind: "INCOME", accountId: BANCO.accountId, categoryId: SUELDO_ID, amount: "500", note: "" } });
+    const { inputsOf } = await setup({ "wallet.movements": () => ({ items: [salary], hasMore: false }) });
+    await loaded();
+    button("Editar Sueldo").focus();
+    await userEvent.keyboard("{Enter}");
+    expect(panel().getByRole("tab", { name: "Ingreso" })).toHaveAttribute("aria-selected", "true");
+    expect(amountField()).toHaveFocus();
+    expect(inputsOf("wallet.record")).toHaveLength(0);
+  });
+
+  it("does so again for the movement already being edited", async () => {
+    await setup();
+    await loaded();
+    await press("Editar Supermercado");
+    const scroll = scrolled();
+    await press("Editar Supermercado");
+    expect(amountField()).toHaveFocus();
+    expect(scroll.mock.contexts).toContain(panelRegion());
+  });
+
+  it("leaves the focus alone when the tab is changed during the edit", async () => {
+    await setup();
+    await loaded();
+    await press("Editar Supermercado");
+    await userEvent.click(panel().getByRole("tab", { name: "Ingreso" }));
+    expect(panel().getByRole("tab", { name: "Ingreso" })).toHaveFocus();
   });
 });
 

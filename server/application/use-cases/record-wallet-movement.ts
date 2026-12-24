@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { commandPayload, parsePostCommand, positiveDecimal, type PostCommand } from "@/server/application/commands";
 import { DAY_MS, type DuplicateWarning } from "@/server/application/context";
-import { IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
+import { AccountHasMovementsError, IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
 import type { AccountInfo, Actor, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
 import { correctInTx } from "@/server/application/use-cases/correct-operation";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
@@ -90,9 +90,17 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
       if (prior.supersedesOperationId !== undefined) throw new IdempotencyConflictError(idempotencyKey);
       return { operationId: prior.id, replayed: true, warnings: [] };
     }
+    // After the replay check: the request that set the balance is not refused for having done so.
+    if (movement.kind === "OPENING") await requireNoMovements(tx, movement.accountId);
     const { operationId, warnings } = await postAuditedInTx(tx, deps, { ledger, actor, command });
     return { operationId, replayed: false, warnings };
   });
+}
+
+/** A second opening balance would double the account's money. "Live" is what the home goes by to offer one. */
+async function requireNoMovements(tx: LedgerTx, accountId: string): Promise<void> {
+  const live = liveEntries(await tx.entries.all());
+  if (live.some((entry) => entry.postings.some((p) => p.accountId === accountId))) throw new AccountHasMovementsError(accountId);
 }
 
 interface Books {

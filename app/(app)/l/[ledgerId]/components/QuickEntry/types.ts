@@ -81,6 +81,8 @@ export interface QuickEntryState {
 export interface QuickEntryContextValue extends QuickEntryState {
   book: Book;
   accounts: QueryStateProps<readonly Account[]>["query"];
+  /** How many edits have been started: the panel shows itself at each. */
+  editStarts: number;
 }
 
 export interface QuickEntryProviderProps {

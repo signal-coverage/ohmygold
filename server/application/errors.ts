@@ -47,6 +47,13 @@ export class IdempotencyConflictError extends ApplicationError {
   }
 }
 
+/** An opening balance is what an account held before anything recorded, so only one with no live movement takes it. */
+export class AccountHasMovementsError extends ApplicationError {
+  constructor(accountId: string) {
+    super("ACCOUNT_HAS_MOVEMENTS", `la cuenta ${accountId} ya tiene movimientos y no admite un saldo inicial`);
+  }
+}
+
 /** Lot activity must be chronological per account and currency (decision 9 of the plan). */
 export class OutOfOrderLotActivityError extends ApplicationError {
   constructor(accountId: string, currency: string, latest: Date) {

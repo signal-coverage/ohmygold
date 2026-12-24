@@ -54,7 +54,9 @@ export function EntryForm() {
       ) : (
         <CategoryPicker categories={categoriesOf(book.accounts, tab)} value={values.categoryId} errorMessage={errors.categoryId} onChange={(id) => setField("categoryId", id)} />
       )}
-      <MoneyField label="Importe" currency={currency.code} scale={currency.scale} value={values.amount} onChange={changeAmount} errorMessage={errors.amount} isRequired />
+      <div data-amount>
+        <MoneyField label="Importe" currency={currency.code} scale={currency.scale} value={values.amount} onChange={changeAmount} errorMessage={errors.amount} isRequired />
+      </div>
       <Keypad onKey={(key) => changeAmount(pressKey(values.amount, key))} />
       {exchange !== undefined && (
         <>

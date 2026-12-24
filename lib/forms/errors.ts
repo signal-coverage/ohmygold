@@ -3,6 +3,7 @@ const UNKNOWN = "Algo salió mal. Inténtelo de nuevo.";
 
 /** Rejections whose own message names ids or machine dates, in words a reader can act on. */
 const EXPLANATIONS: Readonly<Record<string, string>> = {
+  ACCOUNT_HAS_MOVEMENTS: "La cuenta ya tiene movimientos, así que no se puede cargar un saldo inicial. Para corregir el saldo, registre un ajuste desde «Movimientos».",
   ACCOUNT_CLOSED: "Una de estas cuentas está cerrada. Primero reábrala desde Cuentas.",
   ALREADY_REVERSED: "Esta operación ya fue anulada.",
   BEFORE_ACCOUNT_OPEN: "Esa fecha es anterior a la apertura de una de las cuentas. Elija una fecha posterior u otra cuenta.",

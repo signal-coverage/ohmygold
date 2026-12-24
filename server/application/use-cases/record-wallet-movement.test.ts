@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ForbiddenError, IdempotencyConflictError, OperationNotFoundError, OutOfOrderLotActivityError, ValidationError } from "@/server/application/errors";
+import { AccountHasMovementsError, ForbiddenError, IdempotencyConflictError, OperationNotFoundError, OutOfOrderLotActivityError, ValidationError } from "@/server/application/errors";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { createAccount } from "@/server/application/use-cases/create-account";
@@ -141,6 +141,52 @@ describe("recordWalletMovement", () => {
       const { record, movement, openUsd } = await setup();
       const opening = await openUsd();
       await expect(record(movement.opening("Dólares", "50", { rate: "1000", replaces: opening.operationId }))).rejects.toThrow(ValidationError);
+    });
+
+    it("is refused, writing nothing, for an account that already has one: two would double its money", async () => {
+      const { record, movement, openUsd, books } = await setup();
+      await openUsd("100", "1000");
+      const before = await books();
+      await expect(record(movement.opening("Dólares", "100", { rate: "1000" }))).rejects.toThrow(AccountHasMovementsError);
+      expect(await books()).toEqual(before);
+    });
+
+    it("is refused for an account with any live movement, on either side of it", async () => {
+      const { record, movement, books } = await setup();
+      await record(movement.move("Banco", "Efectivo", "10", "2026-03-05"));
+      const before = await books();
+      for (const account of ["Banco", "Efectivo"]) {
+        await expect(record(movement.opening(account, "100"))).rejects.toThrow(AccountHasMovementsError);
+      }
+      expect(await books()).toEqual(before);
+    });
+
+    it("is posted once when two are sent at the same time", async () => {
+      const { record, movement, movements } = await setup();
+      const results = await Promise.allSettled([record(movement.opening("Banco", "100")), record(movement.opening("Banco", "100"))]);
+      expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect(await movements()).toHaveLength(1);
+    });
+
+    it("answers the same request again as a replay, not as a second one", async () => {
+      const { record, movement, books } = await setup();
+      const request = movement.opening("Dólares", "100", { rate: "1000", idempotencyKey: "opening" });
+      const first = await record(request);
+      const before = await books();
+      expect(await record(request)).toEqual({ operationId: first.operationId, replayed: true, warnings: [] });
+      expect(await books()).toEqual(before);
+    });
+
+    it("can be set again once annulled, along with everything else on the account", async () => {
+      const { record, remove, movement, openUsd, overview, usd } = await setup();
+      const account = async () => (await overview()).accounts.find((a) => a.accountId === usd);
+      const opening = await openUsd("100", "1000");
+      const lunch = await record(movement.expense("Dólares", "10", "2026-03-05"));
+      await remove(lunch.operationId);
+      await remove(opening.operationId);
+      expect(await account()).toMatchObject({ hasMovements: false, balance: "0" });
+      await expect(openUsd("80", "1000")).resolves.toMatchObject({ replayed: false });
+      expect(await account()).toMatchObject({ hasMovements: true, balance: "80" });
     });
   });
 
