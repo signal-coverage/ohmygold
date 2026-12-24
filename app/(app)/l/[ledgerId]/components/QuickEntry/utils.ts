@@ -1,8 +1,10 @@
-import { categoriesOf, holdingAccounts } from "@/lib/accounts/options";
+import { holdingAccounts } from "@/lib/accounts/options";
 import type { Account } from "@/lib/accounts/types";
 import { formSchema, type Checker, type Scaled } from "@/lib/forms/checker";
 import { parseAmountInput, toInputText } from "@/lib/format";
 import type { WalletMovement } from "@/lib/wallet/types";
+import type { CategoryType } from "@/server/application/categories/consts";
+import type { CategoryListItem } from "@/server/application/use-cases/list-categories";
 import { d, roundHalfEven } from "@/server/domain/money/decimal";
 import { EMPTY_VALUES, NOTE_MAX } from "./consts";
 import type { Book, Exchange, QuickEntryCommand, QuickEntryTab, QuickEntryValues, ReceivedInput } from "./types";
@@ -67,13 +69,26 @@ export function foreignCurrency({ accountId, toAccountId }: QuickEntryValues, bo
   return [accountId, toAccountId].map((id) => currencyOf(id, book)?.code).find((code) => code !== undefined && code !== book.functional);
 }
 
+/** The list a tab takes its category from. A move has none until both accounts say whether it changes currency. */
+export function categoryTypeOf(tab: QuickEntryTab, { accountId, toAccountId }: QuickEntryValues, book: Book): CategoryType | undefined {
+  if (tab !== "MOVE") return tab;
+  const from = currencyOf(accountId, book);
+  const to = currencyOf(toAccountId, book);
+  if (from === undefined || to === undefined) return undefined;
+  return from.code === to.code ? "TRANSFER" : "CONVERSION";
+}
+
+export function categoriesFor(type: CategoryType | undefined, book: Book): CategoryListItem[] {
+  return book.categories.filter((category) => category.type === type);
+}
+
 export function draftValues(draft: NonNullable<WalletMovement["draft"]>): QuickEntryValues {
-  const shared = { ...EMPTY_VALUES, accountId: draft.accountId, amount: toInputText(draft.amount), note: draft.note };
-  if (draft.kind !== "MOVE") return { ...shared, categoryId: draft.categoryId };
+  const shared = { ...EMPTY_VALUES, accountId: draft.accountId, categoryId: draft.categoryId, amount: toInputText(draft.amount), note: draft.note };
+  if (draft.kind !== "MOVE") return shared;
   return { ...shared, toAccountId: draft.toAccountId, received: draft.received === "" ? null : toInputText(draft.received) };
 }
 
-const ids = (accounts: readonly Account[]) => accounts.map((a) => a.id);
+const ids = (items: readonly { id: string }[]) => items.map((item) => item.id);
 
 /** `1.250,50` as the API takes it, without the zeros that say nothing: `1250.5`. */
 const plain = (value: string) => (value === "" ? "" : d(value).toFixed());
@@ -88,7 +103,9 @@ export function commandSchema(tab: QuickEntryTab, book: Book) {
     const note = values.note.trim();
     if (note.length > NOTE_MAX) check.fail("note", `Use como máximo ${NOTE_MAX} caracteres.`);
     const date = values.date === null ? undefined : check.localDate("date", values.date);
-    const shared = { accountId, amount, note };
+    const offered = categoriesFor(categoryTypeOf(tab, values, book), book);
+    const categoryId = check.choice("categoryId", values.categoryId, ids(offered), "Elija una categoría.");
+    const shared = { accountId, categoryId, amount, note };
     const command = (movement: QuickEntryCommand["movement"]): QuickEntryCommand => ({ ...(date !== undefined && { date }), movement });
 
     if (tab === "MOVE") {
@@ -96,10 +113,9 @@ export function commandSchema(tab: QuickEntryTab, book: Book) {
       const received = receivedOf(values, book, check);
       return command({ ...shared, kind: "MOVE", toAccountId, ...(received !== undefined && { received }) });
     }
-    const categoryId = check.choice("categoryId", values.categoryId, ids(categoriesOf(book.accounts, tab)), "Elija una categoría.");
-    if (tab === "EXPENSE") return command({ ...shared, kind: "EXPENSE", categoryId });
+    if (tab === "EXPENSE") return command({ ...shared, kind: "EXPENSE" });
     const rate = askedRate(values, book) === undefined ? undefined : plain(check.rate("rate", values.rate));
-    return command({ ...shared, kind: "INCOME", categoryId, ...(rate !== undefined && { rate }) });
+    return command({ ...shared, kind: "INCOME", ...(rate !== undefined && { rate }) });
   });
 }
 

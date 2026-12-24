@@ -386,7 +386,8 @@ function operationRow(r: Row, keys: UniqueKeys): OperationRow[] {
       key: r.key("Key", keys),
       type,
       effectiveAt: r.instant("EffectiveAt"),
-      description: r.required("Description"),
+      // Blank for a movement its category titles; the payload is checked against it either way.
+      description: r.text("Description") ?? "",
       ...optional("externalRef", r.text("ExternalRef")),
       ...optional("evidenceRef", r.text("EvidenceRef")),
       ...optional("reverses", r.token("Reverses")),

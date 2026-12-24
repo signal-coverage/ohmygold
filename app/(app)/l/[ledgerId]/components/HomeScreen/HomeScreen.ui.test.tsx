@@ -7,7 +7,7 @@ import { SYSTEM_ACCOUNTS, account } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { BANCO, COMIDA_ID, DOLARES, EFECTIVO, SUELDO_ID, WALLET_ACCOUNTS, flow, movement, overview } from "@/lib/testing/wallet";
+import { BANCO, CATEGORIES, COMIDA_ID, DOLARES, EFECTIVO, SUELDO_ID, WALLET_ACCOUNTS, flow, movement, overview } from "@/lib/testing/wallet";
 import type { TestWalletMovement } from "@/lib/testing/wallet";
 import { HomeScreen } from ".";
 
@@ -34,6 +34,7 @@ const HANDLERS: ApiHandlers = {
   "wallet.overview": () => overview(),
   "wallet.movements": () => ({ items: MOVEMENTS, hasMore: false }),
   "account.list": () => WALLET_ACCOUNTS,
+  "category.list": () => CATEGORIES,
 };
 
 const setup = (handlers: ApiHandlers = {}, ledger = {}) => renderInLedger(<HomeScreen />, { ...HANDLERS, ...handlers }, ledger);

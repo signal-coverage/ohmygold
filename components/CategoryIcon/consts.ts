@@ -40,7 +40,7 @@ export const COLOUR_BY_KEY: Readonly<Record<CategoryColourKey, CategoryColour>> 
   neutral: NEUTRAL,
 };
 
-/** The categories a new wallet starts with, by name. */
+/** Looks for common category names, used by what carries no icon and colour of its own. */
 export const STARTER_LOOKS: ReadonlyMap<string, CategoryLook> = new Map([
   ["Comida", { Icon: FoodIcon, ...ORANGE }],
   ["Transporte", { Icon: TransportIcon, ...SKY }],

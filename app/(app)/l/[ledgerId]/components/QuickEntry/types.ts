@@ -4,6 +4,7 @@ import type { Account } from "@/lib/accounts/types";
 import type { Scaled } from "@/lib/forms/checker";
 import type { FormState } from "@/lib/forms/useForm";
 import type { WalletMovement } from "@/lib/wallet/types";
+import type { CategoryListItem } from "@/server/application/use-cases/list-categories";
 import type { WalletMovementInput } from "@/server/application/use-cases/record-wallet-movement";
 
 export interface ReceivedInput {
@@ -38,6 +39,8 @@ export interface QuickEntryValues {
 /** What the panel knows of the ledger. */
 export interface Book {
   accounts: readonly Account[];
+  /** Every type together. */
+  categories: readonly CategoryListItem[];
   currencies: readonly Scaled[];
   functional: string;
 }
@@ -76,6 +79,7 @@ export interface QuickEntryState {
 export interface QuickEntryContextValue extends QuickEntryState {
   book: Book;
   accounts: QueryStateProps<readonly Account[]>["query"];
+  categories: QueryStateProps<readonly CategoryListItem[]>["query"];
   /** How many edits have been started: the panel shows itself at each. */
   editStarts: number;
   /** Whether what was saved last looks like a movement already there. */

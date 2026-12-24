@@ -13,14 +13,18 @@ import type { QuickEntryTab } from "./types";
 
 /** The home's third column: an expense, an income or a move between own accounts, recorded in a few seconds. */
 export function QuickEntry() {
-  const { tab, setTab, editing, accounts, editStarts, isDuplicate } = useQuickEntry();
+  const { tab, setTab, editing, accounts, categories, editStarts, isDuplicate } = useQuickEntry();
   const { ledgerId } = useCurrentLedger();
   const panel = useShowOnEdit(editStarts);
   return (
     <HomeSection ref={panel} title={editing === undefined ? "Nuevo movimiento" : "Editar movimiento"}>
       {isDuplicate && <DuplicateWarning journalPath={ledgerPath(ledgerId, "/journal")} />}
       <QueryState query={accounts} loadingLabel="Cargando las cuentas" errorTitle="No se pudieron cargar las cuentas">
-        {() => <Tabs label="Tipo de movimiento" items={TABS.map((item) => ({ ...item, content: <EntryForm /> }))} selected={tab} onChange={(id) => setTab(id as QuickEntryTab)} />}
+        {() => (
+          <QueryState query={categories} loadingLabel="Cargando las categorías" errorTitle="No se pudieron cargar las categorías">
+            {() => <Tabs label="Tipo de movimiento" items={TABS.map((item) => ({ ...item, content: <EntryForm /> }))} selected={tab} onChange={(id) => setTab(id as QuickEntryTab)} />}
+          </QueryState>
+        )}
       </QueryState>
     </HomeSection>
   );

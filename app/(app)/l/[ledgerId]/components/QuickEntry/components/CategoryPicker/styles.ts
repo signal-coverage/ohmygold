@@ -1,3 +1,5 @@
+export const PICKER = "flex flex-col items-start gap-2";
+export const EMPTY = "text-sm text-muted";
 export const OPTIONS = "grid grid-cols-3 gap-1";
 export const OPTION =
   "flex w-full min-w-0 flex-col items-center gap-1 rounded-2xl border border-transparent px-0.5 py-2 text-center data-[focus-visible=true]:ring-2 data-[focus-visible=true]:ring-focus data-[selected=true]:border-foreground";

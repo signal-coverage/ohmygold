@@ -53,8 +53,14 @@ describe("system account keys", () => {
       [SYSTEM_KEYS.fees]: "EXPENSE",
       [SYSTEM_KEYS.taxes]: "EXPENSE",
       [SYSTEM_KEYS.interestIncome]: "INCOME",
+      [SYSTEM_KEYS.expenses]: "EXPENSE",
+      [SYSTEM_KEYS.income]: "INCOME",
     });
     expect(SYSTEM_ACCOUNT_SPECS.every((spec) => spec.currency === undefined)).toBe(true);
+  });
+
+  it("seeds an account for every key, once", () => {
+    expect(SYSTEM_ACCOUNT_SPECS.map((spec) => spec.key).sort()).toEqual(Object.values(SYSTEM_KEYS).sort());
   });
 
   it("describes an FX clearing account as an asset held in its own currency", () => {

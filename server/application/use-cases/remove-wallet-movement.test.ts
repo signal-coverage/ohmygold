@@ -11,7 +11,7 @@ async function setup() {
   const wallet = await setupWalletWorld();
   const { id, run, record } = wallet;
   const spend = (account: string, amount: string, date: string, over: Record<string, unknown> = {}) =>
-    record({ kind: "EXPENSE", accountId: id(account), categoryId: id("Comida"), amount, at: at(date), note: "", ...over });
+    record({ kind: "EXPENSE", accountId: id(account), categoryId: wallet.category("Comida"), amount, at: at(date), note: "", ...over });
   await record({ kind: "OPENING", accountId: id("Dólares"), amount: "100", rate: "1000" });
   const operationOf = async (operationId: string) => (await run("read", (tx) => tx.operations.get(operationId)))!;
   return { ...wallet, spend, operationOf };
@@ -31,7 +31,7 @@ describe("removeWalletMovement", () => {
       action: "OPERATION_REVERSED",
       entityId: removed.reversalOperationId,
       actorId: OWNER.userId,
-      before: { operationId: lunch.operationId, type: "EXPENSE", description: "Comida" },
+      before: { operationId: lunch.operationId, type: "EXPENSE", description: "" },
       after: { reversalOperationId: removed.reversalOperationId, reason: "Anulado desde el inicio" },
     });
   });
@@ -57,8 +57,8 @@ describe("removeWalletMovement", () => {
   });
 
   it("refuses, writing nothing, what cannot be annulled", async () => {
-    const { id, record, spend, remove, seqCount } = await setup();
-    const income = await record({ kind: "INCOME", accountId: id("Dólares"), categoryId: id("Sueldo"), amount: "10", at: at("2026-03-05"), note: "" });
+    const { id, category, record, spend, remove, seqCount } = await setup();
+    const income = await record({ kind: "INCOME", accountId: id("Dólares"), categoryId: category("Sueldo"), amount: "10", at: at("2026-03-05"), note: "" });
     await spend("Dólares", "105", "2026-03-06");
     const lunch = await spend("Banco", "1", "2026-03-05", { idempotencyKey: "lunch" });
     const dinner = await spend("Banco", "2", "2026-03-05");

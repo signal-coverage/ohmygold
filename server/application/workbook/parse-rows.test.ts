@@ -66,6 +66,12 @@ describe("parseRows", () => {
     expect(issuesWith("Rates", 2, "Rate", text)).toEqual([]);
   });
 
+  it("reads a blank description as none, which the payload is then checked against", () => {
+    const all = grids();
+    all.Operations![1]![SHEETS.Operations.columns.indexOf("Description")] = "";
+    expect(parseRows(toSheets(all)).operations[0]!.description).toBe("");
+  });
+
   it("is the inverse of toRows", () => {
     expect(parseRows(toSheets(grids()))).toEqual(sampleWorkbook());
   });

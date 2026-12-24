@@ -4,7 +4,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import type { ApiHandlers } from "@/lib/testing/renderWithApi";
-import { WALLET_ACCOUNTS, movement, overview } from "@/lib/testing/wallet";
+import { CATEGORIES, WALLET_ACCOUNTS, movement, overview } from "@/lib/testing/wallet";
 import { HomeScreen } from "../HomeScreen";
 import { rectOf, stubViewport } from "./testing";
 
@@ -15,6 +15,7 @@ const HANDLERS: ApiHandlers = {
   "wallet.overview": () => overview(),
   "wallet.movements": () => ({ items: [movement()], hasMore: false }),
   "account.list": () => WALLET_ACCOUNTS,
+  "category.list": () => CATEGORIES,
 };
 
 const DEFAULT = [["Disponible", "Gasto por categoría", "Este mes"], ["Movimientos"], ["Nuevo movimiento"]];

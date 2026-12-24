@@ -6,8 +6,8 @@ import type { AccountInfo, Actor, LedgerTx, OperationRecord } from "@/server/app
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import type { Figure } from "@/server/application/use-cases/get-wallet-overview";
 import { categoryOf, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
-import { isCategory, isMoney } from "@/server/application/wallet/accounts";
-import { MOVE_DESCRIPTION } from "@/server/application/wallet/consts";
+import { isCategory, isMoney, takesLabel } from "@/server/application/wallet/accounts";
+import { UNTITLED_MOVE } from "@/server/application/wallet/consts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
 import { reversalDateFor, type LotActivity } from "@/server/application/wallet/reversal-date";
 import { d, type PostedEntry } from "@/server/domain";
@@ -18,14 +18,15 @@ const schema = z.object({
   limit: z.number().int().min(1).max(200).default(30),
 });
 
-export type WalletDraft =
-  | { kind: "EXPENSE" | "INCOME"; accountId: string; categoryId: string; amount: string; note: string }
-  | { kind: "MOVE"; accountId: string; toAccountId: string; amount: string; received: string; note: string };
+export type WalletDraft = { accountId: string; categoryId: string; amount: string; note: string } & (
+  | { kind: "EXPENSE" | "INCOME" }
+  | { kind: "MOVE"; toAccountId: string; received: string }
+);
 
 export interface WalletMovement {
   operationId: string;
   type: OperationType;
-  /** What was typed, or else the category's name. */
+  /** What was typed, or else the category's name. Never empty. */
   description: string;
   effectiveAt: string;
   /** When it was recorded, only when it takes the place of an earlier version. */
@@ -146,13 +147,14 @@ function accountOf(books: Books, id: string): AccountInfo {
 function movementOf(books: Books, { operation, entry }: LiveOperation, keepsDate: boolean): WalletMovement {
   // The stored payload is the validated command without its key; parsing it again gives the typed command back.
   const command = parsePostCommand({ ...(operation.payload as Record<string, unknown>), idempotencyKey: operation.idempotencyKey });
-  const draft = draftOf(books, command, operation.description);
   const figures = figuresOf(books, command, entry);
   const label = categoryOf(books, operation.id);
+  const draft = label && draftOf(books, command, label.id, operation.description);
   return {
     operationId: operation.id,
     type: command.type,
-    description: operation.description || (label?.name ?? figures.categoryName ?? ""),
+    // Only a move can be left with neither: whatever else has no category still has the account it was posted to.
+    description: operation.description || (label?.name ?? figures.categoryName ?? UNTITLED_MOVE),
     effectiveAt: entry.effectiveAt.toISOString(),
     ...(operation.supersedesOperationId !== undefined && { editedAt: operation.recordedAt.toISOString() }),
     ...figures,
@@ -207,22 +209,22 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
 }
 
 /**
- * The panel holds one category and no deductions, or a move with no fee, between accounts and categories it offers, with
- * the functional currency on at least one side of an exchange. The note is empty when the description is the automatic one.
+ * For a labelled movement only. The panel holds one line and no deductions, or a move with no fee, between accounts it
+ * offers, with the functional currency on at least one side of an exchange. A line on fees, taxes or interest stays where
+ * it is: saving from the panel would move it.
  */
-function draftOf(books: Books, command: PostCommand, description: string): WalletDraft | undefined {
+function draftOf(books: Books, command: PostCommand, categoryId: string, note: string): WalletDraft | undefined {
   const holdsMoney = (id: string) => isMoney(accountOf(books, id));
-  const noteUnless = (automatic: string) => (description === automatic ? "" : description);
 
   const categorized = (kind: "EXPENSE" | "INCOME", accountId: string, lines: readonly { accountId: string; amount: Figure }[]): WalletDraft | undefined => {
     const [line, ...rest] = lines;
     if (!line || rest.length > 0) return undefined;
-    const category = accountOf(books, line.accountId);
-    if (!holdsMoney(accountId) || !isCategory(category)) return undefined;
-    return { kind, accountId, categoryId: category.id, amount: line.amount.amount, note: noteUnless(category.name) };
+    const posted = accountOf(books, line.accountId);
+    if (!holdsMoney(accountId) || !isCategory(posted) || !takesLabel(posted)) return undefined;
+    return { kind, accountId, categoryId, amount: line.amount.amount, note };
   };
   const moved = (accountId: string, toAccountId: string, amount: string, received: string): WalletDraft | undefined =>
-    holdsMoney(accountId) && holdsMoney(toAccountId) ? { kind: "MOVE", accountId, toAccountId, amount, received, note: noteUnless(MOVE_DESCRIPTION) } : undefined;
+    holdsMoney(accountId) && holdsMoney(toAccountId) ? { kind: "MOVE", accountId, toAccountId, categoryId, amount, received, note } : undefined;
 
   switch (command.type) {
     case "EXPENSE":

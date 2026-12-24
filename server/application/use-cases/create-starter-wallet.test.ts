@@ -13,7 +13,7 @@ const read = <T>(world: TestWorld, ledgerId: string, fn: Parameters<typeof world
 const ownAccounts = (world: TestWorld, ledgerId: string) => read(world, ledgerId, async (tx) => (await tx.accounts.info()).filter((a) => !a.isSystem));
 
 describe("createStarterWallet", () => {
-  it("gives a new user a wallet in pesos with its money accounts and categories", async () => {
+  it("gives a new user a wallet in pesos with its money accounts", async () => {
     const world = testWorld();
     const first = await createStarterWallet(world.deps, { actor: OWNER });
     expect(first.created).toBe(true);
@@ -25,17 +25,23 @@ describe("createStarterWallet", () => {
         ["Banco", "ASSET", "BANK", "ARS", "2000-01-01"],
         ["Efectivo", "ASSET", "CASH", "ARS", "2000-01-01"],
         ["Dólares", "ASSET", "BANK", "USD", "2000-01-01"],
-        ...["Comida", "Transporte", "Servicios", "Salud", "Hogar", "Ocio", "Otros"].map((name) => [name, "EXPENSE", "CUSTOM", undefined, "2000-01-01"]),
-        ...["Sueldo", "Otros ingresos"].map((name) => [name, "INCOME", "CUSTOM", undefined, "2000-01-01"]),
       ].sort(),
     );
+  });
+
+  it("starts with no categories and no movements", async () => {
+    const world = testWorld();
+    const { ledgerId } = await createStarterWallet(world.deps, { actor: OWNER });
+    expect(await read(world, ledgerId, (tx) => tx.categories.all())).toEqual([]);
+    expect(await read(world, ledgerId, (tx) => tx.operations.all())).toEqual([]);
+    expect(await read(world, ledgerId, (tx) => tx.entries.all())).toEqual([]);
   });
 
   it("audits the ledger and then each account it opens", async () => {
     const world = testWorld();
     const { ledgerId } = await createStarterWallet(world.deps, { actor: OWNER });
     const rows = await read(world, ledgerId, (tx) => tx.audit.all());
-    expect(rows.map((r) => r.action)).toEqual(["LEDGER_CREATED", ...Array<string>(12).fill("ACCOUNT_CREATED")]);
+    expect(rows.map((r) => r.action)).toEqual(["LEDGER_CREATED", ...Array<string>(3).fill("ACCOUNT_CREATED")]);
     const bank = (await ownAccounts(world, ledgerId)).find((a) => a.name === "Banco")!;
     expect(rows[1]).toMatchObject({ actorId: OWNER.userId, entityType: "account", entityId: bank.id });
     expect(rows[1]?.after).toEqual({ kind: "ASSET", name: "Banco", subtype: "BANK", currency: "ARS", openedAt: "2000-01-01" });
@@ -48,7 +54,7 @@ describe("createStarterWallet", () => {
     expect(a.ledgerId).toBe(b.ledgerId);
     expect([a.created, b.created].sort()).toEqual([false, true]);
     expect(await world.deps.uow.listLedgers(OWNER)).toHaveLength(1);
-    expect(await ownAccounts(world, a.ledgerId)).toHaveLength(12);
+    expect(await ownAccounts(world, a.ledgerId)).toHaveLength(3);
   });
 
   it("gives nothing new to someone who already has a ledger", async () => {

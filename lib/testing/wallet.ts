@@ -10,21 +10,21 @@ export const EFECTIVO: TestWalletAccount = { accountId: uuid(102), name: "Efecti
 export const DOLARES: TestWalletAccount = { accountId: uuid(103), name: "Dólares", subtype: "BANK", currency: "USD", balance: "90", hasMovements: false };
 export const COMIDA_ID = uuid(111);
 export const SUELDO_ID = uuid(112);
+export const AHORRO_ID = uuid(131);
+export const CAMBIO_ID = uuid(132);
 
-/** What `category.list` answers for that wallet: the categories of the same two ids. */
+/** What `category.list` answers for that wallet: one category of each type. */
 export const CATEGORIES: RouterOutputs["category"]["list"] = [
   { id: COMIDA_ID, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", movements: 3 },
   { id: SUELDO_ID, type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald", movements: 0 },
+  { id: AHORRO_ID, type: "TRANSFER", name: "Ahorro", icon: "transfer", colour: "teal", movements: 0 },
+  { id: CAMBIO_ID, type: "CONVERSION", name: "Cambio", icon: "transfer", colour: "sky", movements: 0 },
 ];
 
 const holding = ({ accountId, name, currency, subtype }: TestWalletAccount): TestAccount => ({ ...account(0, { name, kind: "ASSET", currency, subtype }), id: accountId });
 
-/** What `account.list` answers for the wallet of `overview()`: its money accounts and a category of each kind. */
-export const WALLET_ACCOUNTS: TestAccount[] = [
-  ...[BANCO, EFECTIVO, DOLARES].map(holding),
-  account(111, { name: "Comida", kind: "EXPENSE" }),
-  account(112, { name: "Sueldo", kind: "INCOME" }),
-];
+/** What `account.list` answers for the wallet of `overview()`: its money accounts. */
+export const WALLET_ACCOUNTS: TestAccount[] = [BANCO, EFECTIVO, DOLARES].map(holding);
 
 const MONTHS = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
 

@@ -63,6 +63,7 @@ function useInstantOfAttempt() {
 export function useQuickEntryState(): QuickEntryContextValue {
   const { ledgerId, ledger, currencies } = useCurrentLedger();
   const accounts = trpc.account.list.useQuery({ ledgerId });
+  const categories = trpc.category.list.useQuery({ ledgerId });
   const refreshBooks = useRefreshBooks();
   // Settled, not only succeeded: when the reply is lost the movement may exist all the same.
   const record = trpc.wallet.record.useMutation({ onSettled: refreshBooks });
@@ -73,7 +74,7 @@ export function useQuickEntryState(): QuickEntryContextValue {
   const toast = useToast();
   // The same as `editing`, for whoever asks renders later: an annulment is answered after it was asked for.
   const editedId = useRef<string>(undefined);
-  const book: Book = { accounts: accounts.data ?? [], currencies, functional: ledger.functionalCurrency };
+  const book: Book = { accounts: accounts.data ?? [], categories: categories.data ?? [], currencies, functional: ledger.functionalCurrency };
   const form = useForm<QuickEntryValues, QuickEntryCommand>({
     schema: commandSchema(tab, book),
     initial: EMPTY_VALUES,
@@ -132,5 +133,5 @@ export function useQuickEntryState(): QuickEntryContextValue {
   // Of the last save only: the next one forgets it as it starts.
   const isDuplicate = (record.data?.warnings.length ?? 0) > 0;
 
-  return { form, tab, setTab, editing, startEdit, cancelEdit, forgetRemoved, book, accounts, editStarts, isDuplicate };
+  return { form, tab, setTab, editing, startEdit, cancelEdit, forgetRemoved, book, accounts, categories, editStarts, isDuplicate };
 }

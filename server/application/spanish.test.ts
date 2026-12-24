@@ -16,6 +16,8 @@ describe("what the server writes for people", () => {
       "Comisiones",
       "Impuestos",
       "Intereses ganados",
+      "Gastos",
+      "Ingresos",
       "Cambio de moneda USD",
     ]);
   });

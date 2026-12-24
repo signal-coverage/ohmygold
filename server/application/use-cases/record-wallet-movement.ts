@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { commandPayload, parsePostCommand, positiveDecimal, type PostCommand } from "@/server/application/commands";
 import { DAY_MS, type DuplicateWarning } from "@/server/application/context";
-import { AccountHasMovementsError, IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
+import { AccountHasMovementsError, IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, StoreInvariantError, ValidationError } from "@/server/application/errors";
 import type { AccountInfo, Actor, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
 import { correctInTx } from "@/server/application/use-cases/correct-operation";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { findReplay } from "@/server/application/use-cases/post-in-tx";
 import { postAuditedInTx } from "@/server/application/use-cases/post-operation";
-import { isCategory, isMoney } from "@/server/application/wallet/accounts";
-import { MOVE_DESCRIPTION, OPENING_DESCRIPTION, WALLET_REASONS } from "@/server/application/wallet/consts";
+import { SYSTEM_KEYS } from "@/server/application/system-keys";
+import { isMoney } from "@/server/application/wallet/accounts";
+import { OPENING_DESCRIPTION, WALLET_REASONS } from "@/server/application/wallet/consts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
 import { reversalDateFor } from "@/server/application/wallet/reversal-date";
 import { RateNotFoundError, d, peekFifoCost, roundHalfEven, type Decimal, type Lot } from "@/server/domain";
@@ -31,7 +32,7 @@ const dated = {
 export const walletMovementSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...dated, kind: z.literal("EXPENSE"), categoryId: z.uuid() }),
   z.strictObject({ ...dated, kind: z.literal("INCOME"), categoryId: z.uuid(), rate: positiveDecimal.optional() }),
-  z.strictObject({ ...dated, kind: z.literal("MOVE"), toAccountId: z.uuid(), received: positiveDecimal.optional() }),
+  z.strictObject({ ...dated, kind: z.literal("MOVE"), toAccountId: z.uuid(), categoryId: z.uuid(), received: positiveDecimal.optional() }),
   z.strictObject({ ...keyed, kind: z.literal("OPENING"), accountId: z.uuid(), amount: positiveDecimal, rate: positiveDecimal.optional() }),
 ]);
 
@@ -60,6 +61,8 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
   const { ledgerId, actor } = input;
   const { idempotencyKey } = movement;
   const replaces = movement.kind === "OPENING" ? undefined : movement.replaces;
+  // Every other movement is filed under a category, which the write path checks against the type it turns out to be.
+  const categoryId = movement.kind === "OPENING" ? undefined : movement.categoryId;
 
   return deps.uow.run({ ledgerId, actor, mode: "write" }, async (tx) => {
     const ledger = await tx.ledgers.get();
@@ -76,6 +79,7 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
         operationId: replaces,
         reason: WALLET_REASONS.edit,
         idempotencyKey,
+        ...(categoryId !== undefined && { categoryId }),
         ...(reverseAt !== undefined && { reverseAt }),
         build: (prior) => commandOf({ tx, ledger, prior, replaced }, movement),
       });
@@ -85,14 +89,14 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
     const prior = await tx.operations.byIdempotencyKey(idempotencyKey);
     const command = await commandOf({ tx, ledger, prior, replaced: null }, movement);
     if (prior) {
-      await findReplay(tx, idempotencyKey, commandPayload(command));
+      await findReplay(tx, idempotencyKey, commandPayload(command), categoryId);
       // The same movement, but recorded as an edit of another one: not this request.
       if (prior.supersedesOperationId !== undefined) throw new IdempotencyConflictError(idempotencyKey);
       return { operationId: prior.id, replayed: true, warnings: [] };
     }
     // After the replay check: the request that set the balance is not refused for having done so.
     if (movement.kind === "OPENING") await requireNoMovements(tx, movement.accountId);
-    const { operationId, warnings } = await postAuditedInTx(tx, deps, { ledger, actor, command });
+    const { operationId, warnings } = await postAuditedInTx(tx, deps, { ledger, actor, command, ...(categoryId !== undefined && { categoryId }) });
     return { operationId, replayed: false, warnings };
   });
 }
@@ -141,7 +145,7 @@ async function commandOf(books: Books, movement: WalletMovement): Promise<PostCo
 
   if (movement.kind === "MOVE") {
     const to = moneyAccount(accounts, "toAccountId", movement.toAccountId);
-    const move = { ...common, description: movement.note || MOVE_DESCRIPTION, fromAccountId: from.id, toAccountId: to.id };
+    const move = { ...common, description: movement.note, fromAccountId: from.id, toAccountId: to.id };
     if (from.currency === to.currency) return parsePostCommand({ ...move, type: "TRANSFER", amount });
     if (from.currency !== functional && to.currency !== functional) {
       throw new ValidationError([`toAccountId: para cambiar ${from.currency} por ${to.currency} use Nueva operación`]);
@@ -150,20 +154,23 @@ async function commandOf(books: Books, movement: WalletMovement): Promise<PostCo
     return parsePostCommand({ ...move, type: "CONVERSION", from: amount, to: { currency: to.currency, amount: movement.received } });
   }
 
-  const category = accounts.get(movement.categoryId);
-  if (!category || !isCategory(category) || category.kind !== movement.kind) {
-    throw new ValidationError([`categoryId: debe ser una categoría de ${movement.kind === "EXPENSE" ? "gastos" : "ingresos"}`]);
-  }
-  const lines = [{ accountId: category.id, amount }];
+  const lines = [{ accountId: await booksAccount(tx, movement.kind === "EXPENSE" ? SYSTEM_KEYS.expenses : SYSTEM_KEYS.income), amount }];
   const rateOverrides = from.currency === functional ? undefined : await ratesFor(books, movement, from.currency);
   return parsePostCommand({
     ...common,
     type: movement.kind,
-    description: movement.note || category.name,
+    description: movement.note,
     assetAccountId: from.id,
     ...(movement.kind === "EXPENSE" ? { lines } : { incomeLines: lines }),
     ...(rateOverrides !== undefined && { rateOverrides }),
   });
+}
+
+/** One of the accounts every ledger owns. */
+async function booksAccount(tx: LedgerTx, key: string): Promise<string> {
+  const id = (await tx.accounts.systemKeys()).get(key);
+  if (id === undefined) throw new StoreInvariantError(`the ledger has no system account "${key}"`);
+  return id;
 }
 
 function moneyAccount(accounts: ReadonlyMap<string, AccountInfo>, field: string, id: string): AccountInfo & { currency: string } {

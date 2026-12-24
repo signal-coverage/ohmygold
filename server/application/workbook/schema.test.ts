@@ -77,6 +77,8 @@ describe("the names the file shows", () => {
       "Comisiones",
       "Impuestos",
       "Intereses ganados",
+      "Gastos",
+      "Ingresos",
       "Cambio de moneda ARS",
     ]);
     expect(keys.map((key) => systemKeyOf(systemLabel(key)))).toEqual(keys);

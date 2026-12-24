@@ -63,6 +63,8 @@ export const SYSTEM_ACCOUNT_SPECS: readonly SystemAccountSpec[] = [
   { key: SYSTEM_KEYS.fees, name: "Comisiones", kind: "EXPENSE", subtype: "SYSTEM" },
   { key: SYSTEM_KEYS.taxes, name: "Impuestos", kind: "EXPENSE", subtype: "TAXES" },
   { key: SYSTEM_KEYS.interestIncome, name: "Intereses ganados", kind: "INCOME", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.expenses, name: "Gastos", kind: "EXPENSE", subtype: "SYSTEM" },
+  { key: SYSTEM_KEYS.income, name: "Ingresos", kind: "INCOME", subtype: "SYSTEM" },
 ];
 
 export function fxClearingSpec(currencyCode: string): SystemAccountSpec {

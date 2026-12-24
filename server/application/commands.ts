@@ -28,14 +28,19 @@ const rateOverride = z.strictObject({
 
 const fee = z.strictObject({ amount: money, expenseAccountId: accountId });
 
+const note = z.string().trim().max(500);
+
 const common = {
   idempotencyKey: z.string().min(1).max(200),
   effectiveAt: z.iso.datetime().transform((text) => new Date(text)),
-  description: z.string().trim().min(1).max(500),
+  description: note.min(1),
   externalRef: z.string().trim().min(1).max(200).optional(),
   evidenceRef: z.string().trim().min(1).max(500).optional(),
   rateOverrides: z.array(rateOverride).optional(),
 };
+
+/** For the types that take a category: its name titles the movement when there is no description. */
+const categorized = { ...common, description: note };
 
 const openingCost = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("EXPLICIT"), functional: money }),
@@ -44,11 +49,11 @@ const openingCost = z.discriminatedUnion("kind", [
 
 export const postCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...common, type: z.literal("OPENING_BALANCE"), accountId, amount: money, cost: openingCost.optional() }),
-  z.strictObject({ ...common, type: z.literal("INCOME"), assetAccountId: accountId, incomeLines: lines, deductionLines: lines.optional() }),
-  z.strictObject({ ...common, type: z.literal("EXPENSE"), assetAccountId: accountId, lines }),
-  z.strictObject({ ...common, type: z.literal("TRANSFER"), fromAccountId: accountId, toAccountId: accountId, amount: money, fee: fee.optional() }),
+  z.strictObject({ ...categorized, type: z.literal("INCOME"), assetAccountId: accountId, incomeLines: lines, deductionLines: lines.optional() }),
+  z.strictObject({ ...categorized, type: z.literal("EXPENSE"), assetAccountId: accountId, lines }),
+  z.strictObject({ ...categorized, type: z.literal("TRANSFER"), fromAccountId: accountId, toAccountId: accountId, amount: money, fee: fee.optional() }),
   z.strictObject({
-    ...common,
+    ...categorized,
     type: z.literal("CONVERSION"),
     fromAccountId: accountId,
     toAccountId: accountId,

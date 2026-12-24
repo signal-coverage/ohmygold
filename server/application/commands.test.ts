@@ -42,18 +42,25 @@ describe("parsePostCommand", () => {
     }
   });
 
-  it("rejects an unknown type, a missing key, a zone offset, a blank description and unknown fields", () => {
+  it("rejects an unknown type, a missing key, a zone offset and unknown fields", () => {
     expect(issuesOf({ ...META, type: "GIFT" }).length).toBeGreaterThan(0);
     const { idempotencyKey: _omitted, ...withoutKey } = { ...META, ...VALID.INCOME };
     void _omitted;
     expect(issuesOf(withoutKey).join(" ")).toContain("idempotencyKey");
     expect(issuesOf({ ...META, ...VALID.INCOME, effectiveAt: "2026-03-10T12:00:00+02:00" }).length).toBeGreaterThan(0);
-    expect(issuesOf({ ...META, ...VALID.INCOME, description: "   " }).length).toBeGreaterThan(0);
     expect(issuesOf({ ...META, ...VALID.INCOME, surprise: true }).length).toBeGreaterThan(0);
   });
 
+  it.each(["INCOME", "EXPENSE", "TRANSFER", "CONVERSION"] as const)("takes a %s with no description, which its category titles", (type) => {
+    expect(parsePostCommand({ ...META, ...VALID[type], description: "   " }).description).toBe("");
+  });
+
+  it.each(["OPENING_BALANCE", "ADJUSTMENT"] as const)("rejects a blank description for a %s, which has no category", (type) => {
+    expect(issuesOf({ ...META, ...VALID[type], description: "   " }).join(" ")).toContain("description");
+  });
+
   it("reports every problem, not only the first", () => {
-    expect(issuesOf({ ...META, ...VALID.INCOME, description: "", incomeLines: [] }).length).toBeGreaterThanOrEqual(2);
+    expect(issuesOf({ ...META, ...VALID.ADJUSTMENT, description: "", reason: "" }).length).toBeGreaterThanOrEqual(2);
   });
 
   it("requires a reason for every rate override", () => {

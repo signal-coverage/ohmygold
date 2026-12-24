@@ -4,6 +4,7 @@ import { IdempotencyConflictError, NotAMemberError, ValidationError } from "@/se
 import type { LedgerTx, UnitOfWork } from "@/server/application/ports";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { FILE_HASH, setupRichLedger } from "@/server/application/testing/rich-ledger";
+import { setupWalletWorld } from "@/server/application/testing/wallet-world";
 import { inCodeNames } from "@/server/application/testing/workbook";
 import { exportLedger } from "@/server/application/use-cases/export-ledger";
 import { importWorkbook } from "@/server/application/use-cases/import-workbook";
@@ -37,6 +38,19 @@ describe("importWorkbook", () => {
     const idsOf = async (id: string) => inCopy(id, async (tx) => [...(await tx.accounts.all()), ...(await tx.operations.all()), ...(await tx.entries.all()), ...(await tx.lots.all()), ...(await tx.rates.all())].map((r) => r.id));
     const original = new Set(await idsOf(source));
     expect((await idsOf(ledgerId)).filter((id) => original.has(id))).toEqual([]);
+  });
+
+  it("imports movements recorded from the home with no note, and keeps them without one", async () => {
+    const { world, ledgerId, record, id, category } = await setupWalletWorld();
+    const shared = { accountId: id("Banco"), amount: "10", at: "2026-03-05T12:00:00.000Z", note: "" };
+    await record({ ...shared, kind: "EXPENSE", categoryId: category("Comida") });
+    await record({ ...shared, kind: "MOVE", toAccountId: id("Efectivo"), categoryId: category("Transferencias") });
+    const { data } = await exportLedger(world.deps, { ledgerId, actor: OWNER });
+
+    const copy = await importWorkbook(world.deps, { actor: OWNER, data, fileHash: FILE_HASH, name: "Copy", ledgerId: randomUUID(), mode: "new" });
+
+    const exported = (await exportLedger(world.deps, { ledgerId: copy.ledgerId, actor: OWNER })).data;
+    expect(exported.operations.map((o) => o.description)).toEqual(["", ""]);
   });
 
   it("keeps the lots: same quantities and costs left, account by account", async () => {

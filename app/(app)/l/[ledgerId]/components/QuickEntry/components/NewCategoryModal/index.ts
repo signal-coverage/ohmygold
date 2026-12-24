@@ -1,0 +1,1 @@
+export { NewCategoryModal } from "./NewCategoryModal";

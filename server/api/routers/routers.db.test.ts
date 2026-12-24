@@ -226,6 +226,10 @@ describe("access control", () => {
 });
 
 describe("wallet router", () => {
+  type Caller = ReturnType<ReturnType<typeof world>["as"]>;
+  const newCategory = async (api: Caller, ledgerId: string, type: "EXPENSE" | "INCOME", name: string) =>
+    (await api.category.create({ ledgerId, type, name, icon: "other", colour: "neutral" })).id;
+
   it("makes one ready wallet when a new user asks twice at once", async () => {
     const api = world().as(`new-${randomUUID()}`);
     const [a, b] = await Promise.all([api.wallet.createStarter(), api.wallet.createStarter()]);
@@ -233,7 +237,9 @@ describe("wallet router", () => {
     expect(b.ledgerId).toBe(ledgerId);
     expect([a.created, b.created].sort()).toEqual([false, true]);
     expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "Mi billetera", functionalCurrency: "ARS", status: "ACTIVE", role: "OWNER" }]);
-    expect((await api.account.list({ ledgerId })).filter((account) => !account.isSystem)).toHaveLength(12);
+    expect((await api.account.list({ ledgerId })).filter((account) => !account.isSystem)).toHaveLength(3);
+    expect(await api.category.list({ ledgerId })).toEqual([]);
+    expect((await api.wallet.movements({ ledgerId })).items).toEqual([]);
     expect((await api.audit.integrityCheck({ ledgerId })).findings).toEqual([]);
   });
 
@@ -242,11 +248,13 @@ describe("wallet router", () => {
     const { ledgerId } = await api.wallet.createStarter();
     const accounts = await api.account.list({ ledgerId });
     const id = (name: string) => accounts.find((account) => account.name === name)!.id;
-    const post = (command: Record<string, unknown>) => api.operation.post({ ledgerId, command: { idempotencyKey: randomUUID(), effectiveAt: NOON, ...command } });
+    const post = (command: Record<string, unknown>, categoryId?: string) =>
+      api.operation.post({ ledgerId, command: { idempotencyKey: randomUUID(), effectiveAt: NOON, ...command }, categoryId });
+    const leisure = await newCategory(api, ledgerId, "EXPENSE", "Ocio");
     const usd = (amount: string) => ({ currency: "USD", amount });
     await post({ type: "OPENING_BALANCE", accountId: id("Dólares"), amount: usd("100"), cost: { kind: "EXPLICIT", functional: { currency: "ARS", amount: "100000" } }, effectiveAt: "2000-01-01T00:00:00.000Z", description: "Saldo inicial" });
     const rateOverrides = [{ base: "USD", quote: "ARS", rate: "1000", reason: "test rate" }];
-    await post({ type: "EXPENSE", assetAccountId: id("Dólares"), lines: [{ accountId: id("Ocio"), amount: usd("10") }], description: "Ocio", rateOverrides });
+    await post({ type: "EXPENSE", assetAccountId: id("Dólares"), lines: [{ accountId: id("Gastos"), amount: usd("10") }], description: "Ocio", rateOverrides }, leisure);
 
     expect((await api.wallet.overview({ ledgerId })).available).toEqual([
       { currency: "ARS", amount: "0" },
@@ -269,7 +277,7 @@ describe("wallet router", () => {
     const accounts = await api.account.list({ ledgerId });
     const id = (name: string) => accounts.find((account) => account.name === name)!.id;
     await api.wallet.record({ ledgerId, movement: { kind: "OPENING", accountId: id("Dólares"), amount: "3", rate: "1000.01", idempotencyKey: randomUUID() } });
-    const lunch = { kind: "EXPENSE" as const, accountId: id("Dólares"), categoryId: id("Comida"), amount: "0.7", at: NOON, note: "", idempotencyKey: randomUUID() };
+    const lunch = { kind: "EXPENSE" as const, accountId: id("Dólares"), categoryId: await newCategory(api, ledgerId, "EXPENSE", "Comida"), amount: "0.7", at: NOON, note: "", idempotencyKey: randomUUID() };
 
     const first = await api.wallet.record({ ledgerId, movement: lunch });
     expect(first).toMatchObject({ replayed: false, warnings: [] });
@@ -289,12 +297,14 @@ describe("wallet router", () => {
     const { ledgerId } = await api.wallet.createStarter();
     const accounts = await api.account.list({ ledgerId });
     const id = (name: string) => accounts.find((account) => account.name === name)!.id;
+    const salary = await newCategory(api, ledgerId, "INCOME", "Sueldo");
     const original = await api.operation.post({
       ledgerId,
+      categoryId: salary,
       command: {
         type: "INCOME",
         assetAccountId: id("Dólares"),
-        incomeLines: [{ accountId: id("Sueldo"), amount: { currency: "USD", amount: "10" } }],
+        incomeLines: [{ accountId: id("Ingresos"), amount: { currency: "USD", amount: "10" } }],
         rateOverrides: [{ base: "USD", quote: "ARS", rate: "1100", reason: "test rate" }],
         effectiveAt: NOON,
         description: "Sueldo",
@@ -303,7 +313,7 @@ describe("wallet router", () => {
         idempotencyKey: randomUUID(),
       },
     });
-    const edit = { kind: "INCOME" as const, accountId: id("Dólares"), categoryId: id("Sueldo"), amount: "20", at: NOON, note: "", replaces: original.operationId, idempotencyKey: randomUUID() };
+    const edit = { kind: "INCOME" as const, accountId: id("Dólares"), categoryId: salary, amount: "20", at: NOON, note: "", replaces: original.operationId, idempotencyKey: randomUUID() };
     const edited = await api.wallet.record({ ledgerId, movement: edit });
     expect(edited).toMatchObject({ replayed: false, warnings: [] });
     expect(await api.wallet.record({ ledgerId, movement: edit })).toMatchObject({ operationId: edited.operationId, replayed: true });

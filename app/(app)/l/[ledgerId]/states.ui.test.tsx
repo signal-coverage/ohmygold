@@ -8,7 +8,7 @@ import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import type { ApiHandlers } from "@/lib/testing/renderWithApi";
 import { NOW, netWorth, partialNetWorth } from "@/lib/testing/reports";
-import { movement, overview } from "@/lib/testing/wallet";
+import { CATEGORIES, movement, overview } from "@/lib/testing/wallet";
 import { AccountsScreen } from "./accounts/components/AccountsScreen";
 import { AssertionsScreen } from "./assertions/components/AssertionsScreen";
 import { AuditScreen } from "./audit/components/AuditScreen";
@@ -52,6 +52,7 @@ const BASIS = { rateSource: "manual", maxAgeMs: 0 };
 const MONTH = { month: "2026-12", income: "0.00", expense: "0.00", net: "0.00", inflow: "0.00", outflow: "0.00" };
 const DATA: ApiHandlers = {
   "account.list": () => ACCOUNTS,
+  "category.list": () => CATEGORIES,
   "wallet.overview": () => overview(),
   "wallet.movements": () => ({ items: [movement()], hasMore: false }),
   "operation.journal": () => ({ items: [entry(1)] }),

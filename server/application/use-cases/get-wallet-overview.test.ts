@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { NotAMemberError } from "@/server/application/errors";
 import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
-import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_KEYS } from "@/server/application/system-keys";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { assignCategory } from "@/server/application/use-cases/assign-category";
@@ -18,7 +17,8 @@ async function setup() {
   const reverse = (operationId: string) =>
     reverseOperation(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
   const base = { ledgerId: wallet.ledgerId, actor: OWNER };
-  const category = async (name: string, type: CategoryType = "EXPENSE", icon: CategoryIconKey = "other", colour: CategoryColourKey = "neutral") =>
+  /** A category beyond the ones the wallet world makes. */
+  const newCategory = async (name: string, type: CategoryType = "EXPENSE", icon: CategoryIconKey = "other", colour: CategoryColourKey = "neutral") =>
     (await createCategory(wallet.world.deps, { ...base, type, name, icon, colour })).id;
   /** Posts `command` and files it under the category. */
   const postUnder = async (categoryId: string, command: Record<string, unknown>) => {
@@ -26,7 +26,7 @@ async function setup() {
     await assignCategory(wallet.world.deps, { ...base, operationId: posted.operationId, categoryId });
     return posted;
   };
-  return { ...wallet, commands, overview, reverse, category, postUnder };
+  return { ...wallet, commands, overview, reverse, newCategory, postUnder };
 }
 
 /** A month of use: pesos and dollars, spending in two months, one income. */
@@ -46,8 +46,9 @@ const balanceOf = (overview: Awaited<ReturnType<typeof getWalletOverview>>, name
 
 describe("getWalletOverview", () => {
   it("adds up what is available per currency and what was spent and earned, never converting", async () => {
-    const { overview, id } = await sampleMonth();
+    const { overview, category } = await sampleMonth();
     const o = await overview();
+    const look = { icon: "other", colour: "neutral" };
 
     expect(o).toMatchObject({ currency: "ARS", month: "2026-03" });
     expect(o.available).toEqual([
@@ -60,8 +61,8 @@ describe("getWalletOverview", () => {
     expect(o.flows[0]!.trend.at(-2)).toEqual({ month: "2026-02", spent: "40", earned: "0" });
     expect(o.flows[1]).toMatchObject({ currency: "USD", spent: "10", earned: "0" });
     expect(o.spending).toEqual([
-      { currency: "ARS", total: "250", categories: [{ categoryId: id("Comida"), name: "Comida", amount: "250", percent: 100 }] },
-      { currency: "USD", total: "10", categories: [{ categoryId: id("Ocio"), name: "Ocio", amount: "10", percent: 100 }] },
+      { currency: "ARS", total: "250", categories: [{ categoryId: category("Comida"), name: "Comida", ...look, amount: "250", percent: 100 }] },
+      { currency: "USD", total: "10", categories: [{ categoryId: category("Ocio"), name: "Ocio", ...look, amount: "10", percent: 100 }] },
     ]);
   });
 
@@ -104,9 +105,9 @@ describe("getWalletOverview", () => {
   });
 
   it("groups spending by category, not by account", async () => {
-    const { commands, overview, reverse, category, postUnder } = await setup();
-    const supermarket = await category("Super", "EXPENSE", "house", "violet");
-    const delivery = await category("Delivery", "EXPENSE", "food", "orange");
+    const { commands, overview, reverse, newCategory, postUnder } = await setup();
+    const supermarket = await newCategory("Super", "EXPENSE", "house", "violet");
+    const delivery = await newCategory("Delivery", "EXPENSE", "food", "orange");
     await postUnder(supermarket, commands.expense("90", "Comida", "2026-03-02"));
     await postUnder(delivery, commands.expense("100", "Comida", "2026-03-03"));
     await postUnder(supermarket, commands.expense("60", "Salud", "2026-03-04"));
@@ -121,26 +122,19 @@ describe("getWalletOverview", () => {
   });
 
   it("keeps a fee under its own account, whatever the category of the movement that paid it", async () => {
-    const { commands, overview, category, postUnder, id } = await setup();
-    const savings = await category("Ahorro", "TRANSFER");
+    const { commands, overview, newCategory, postUnder, id } = await setup();
+    const savings = await newCategory("Ahorro", "TRANSFER");
     await postUnder(savings, commands.transfer("100", "2026-03-04", { fee: { amount: { currency: "ARS", amount: "3" }, expenseAccountId: id("Comisiones") } }));
 
     expect((await overview()).spending[0]!.categories).toEqual([{ categoryId: id("Comisiones"), name: "Comisiones", amount: "3", percent: 100 }]);
   });
 
   it("counts what is posted to the books' own expense and income accounts, under its category", async () => {
-    const { commands, overview, category, postUnder, run } = await setup();
-    const [expenses, income] = [randomUUID(), randomUUID()];
-    await run("write", async (tx) => {
-      const own = { subtype: "SYSTEM", openedAt: SYSTEM_ACCOUNT_OPENED_AT };
-      await tx.accounts.create({ ...own, id: expenses, kind: "EXPENSE", name: "Gastos", systemKey: SYSTEM_KEYS.expenses });
-      await tx.accounts.create({ ...own, id: income, kind: "INCOME", name: "Ingresos", systemKey: SYSTEM_KEYS.income });
-    });
-    const supermarket = await category("Super");
-    const salary = await category("Trabajo", "INCOME");
-    const lines = (accountId: string, amount: string) => [{ accountId, amount: { currency: "ARS", amount } }];
-    await postUnder(supermarket, commands.expense("30", "Comida", "2026-03-02", { lines: lines(expenses, "30") }));
-    await postUnder(salary, commands.income("500", "2026-03-03", { incomeLines: lines(income, "500") }));
+    const { commands, overview, newCategory, postUnder } = await setup();
+    const supermarket = await newCategory("Super");
+    const salary = await newCategory("Trabajo", "INCOME");
+    await postUnder(supermarket, commands.expense("30", "Comida", "2026-03-02"));
+    await postUnder(salary, commands.income("500", "2026-03-03"));
 
     const o = await overview();
 

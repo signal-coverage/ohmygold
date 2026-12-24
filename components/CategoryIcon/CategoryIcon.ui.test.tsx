@@ -2,10 +2,10 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CategoryIcon, categoryLook } from "@/components/CategoryIcon";
 import { FoodIcon, HealthIcon, HouseIcon, IncomeIcon, LeisureIcon, OtherIcon, SalaryIcon, TransferIcon, TransportIcon, UtilitiesIcon, type Icon } from "@/components/icons";
-import { STARTER_WALLET } from "@/server/application/wallet/consts";
 
 const drawing = (ui: React.ReactNode) => render(ui).container.querySelector("svg")!.innerHTML;
 
+/** The names that have a look of their own, for what carries no icon and colour. */
 const STARTERS: [string, Icon][] = [
   ["Comida", FoodIcon],
   ["Transporte", TransportIcon],
@@ -19,11 +19,6 @@ const STARTERS: [string, Icon][] = [
 ];
 
 describe("CategoryIcon", () => {
-  it("knows every category of a new wallet", () => {
-    const names = STARTER_WALLET.accounts.filter((a) => a.kind !== "ASSET").map((a) => a.name);
-    expect(STARTERS.map(([name]) => name).sort()).toEqual(names.sort());
-  });
-
   it.each(STARTERS)("gives %s its own icon", (name, Icon) => {
     expect(drawing(<CategoryIcon name={name} />)).toBe(drawing(<Icon />));
   });
@@ -48,7 +43,7 @@ describe("CategoryIcon", () => {
     expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("tells the categories of a new wallet apart by colour", () => {
+  it("tells the usual names apart by colour", () => {
     expect(new Set(STARTERS.map(([name]) => categoryLook({ name }).stroke)).size).toBe(STARTERS.length);
   });
 

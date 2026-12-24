@@ -17,27 +17,19 @@ async function setup() {
   const base = { ledgerId: wallet.ledgerId, actor: OWNER };
   const movements = (limit?: number) => getWalletMovements(wallet.world.deps, { ...base, ...(limit !== undefined && { limit }) });
   const items = async () => (await movements()).items;
-  const correct = (operationId: string, replacement: Record<string, unknown>) =>
-    correctOperation(wallet.world.deps, { ...base, operationId, reason: "typo", replacement: { idempotencyKey: randomUUID(), ...replacement } });
+  const correct = (operationId: string, { categoryId, ...replacement }: Record<string, unknown>) =>
+    correctOperation(wallet.world.deps, {
+      ...base,
+      operationId,
+      reason: "typo",
+      replacement: { idempotencyKey: randomUUID(), ...replacement },
+      ...(categoryId !== undefined && { categoryId: categoryId as string }),
+    });
   const reverse = (operationId: string) => reverseOperation(wallet.world.deps, { ...base, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
   return { ...wallet, commands, movements, items, correct, reverse };
 }
 
 const money = (currency: string, amount: string) => ({ currency, amount });
-
-/** The movements as they read when nothing was typed. The description is blanked as it is read: a command still demands one. */
-async function untitledMovements({ world, ledgerId }: Awaited<ReturnType<typeof setup>>) {
-  const uow: UnitOfWork = {
-    listLedgers: (actor) => world.deps.uow.listLedgers(actor),
-    run: (scope, fn, opts) =>
-      world.deps.uow.run(
-        scope,
-        (tx) => fn({ ...tx, operations: { ...tx.operations, all: async () => (await tx.operations.all()).map((o) => ({ ...o, description: "" })) } }),
-        opts,
-      ),
-  };
-  return (await getWalletMovements({ ...world.deps, uow }, { ledgerId, actor: OWNER })).items;
-}
 
 describe("getWalletMovements", () => {
   it("lists live movements newest first and marks the edited one", async () => {
@@ -84,25 +76,34 @@ describe("getWalletMovements", () => {
       await assignCategory(world.deps, { ...base, operationId, categoryId });
       return categoryId;
     };
-    const expense = await label((await post(commands.expense("250", "Comida", "2026-03-05", { description: "typed" }))).operationId, "EXPENSE", "Super");
-    await label((await post(commands.transfer("100", "2026-03-04", { description: "typed too" }))).operationId, "TRANSFER", "Ahorro");
-    await post(commands.expense("10", "Salud", "2026-03-03", { description: "unlabelled" }));
+    const expense = await label((await post(commands.expense("250", "Comida", "2026-03-05", { description: "" }))).operationId, "EXPENSE", "Super");
+    await label((await post(commands.transfer("100", "2026-03-04", { description: "" }))).operationId, "TRANSFER", "Ahorro");
+    await post(commands.expense("10", "Comida", "2026-03-03", { description: "", categoryId: undefined }));
+    await post(commands.expense("5", "Comida", "2026-03-02", { description: "typed" }));
     const look = { categoryIcon: "house", categoryColour: "violet" };
 
-    expect(await untitledMovements(wallet)).toMatchObject([
+    expect(await items()).toMatchObject([
       { description: "Super", categoryName: "Super", ...look },
       { description: "Ahorro", categoryName: "Ahorro", direction: "MOVE", ...look },
-      { description: "Salud", categoryName: "Salud" },
+      { description: "Gastos", categoryName: "Gastos" },
+      { description: "typed", categoryName: "Comida" },
     ]);
-    const [typed, , unlabelled] = await items();
-    expect(typed).toMatchObject({ description: "typed", categoryName: "Super" });
+    const [, , unlabelled] = await items();
     expect(unlabelled).not.toHaveProperty("categoryIcon");
     expect(unlabelled).not.toHaveProperty("categoryColour");
 
     await run("write", (tx) => tx.categories.update(expense, { name: "Almacén", colour: "teal" }));
-    expect((await untitledMovements(wallet))[0]).toMatchObject({ description: "Almacén", categoryName: "Almacén", categoryColour: "teal" });
+    expect((await items())[0]).toMatchObject({ description: "Almacén", categoryName: "Almacén", categoryColour: "teal" });
     await run("write", (tx) => tx.categories.update(expense, { status: "DELETED" }));
-    expect((await untitledMovements(wallet))[0]).toMatchObject({ description: "Almacén", categoryName: "Almacén", categoryIcon: "house" });
+    expect((await items())[0]).toMatchObject({ description: "Almacén", categoryName: "Almacén", categoryIcon: "house" });
+  });
+
+  // A move has no account to be named after, so it must not be left with no title at all.
+  it.each(["transfer", "buyUsd"] as const)("titles a %s with no note and no category as a move", async (kind) => {
+    const { post, commands, items } = await setup();
+    const over = { description: "", categoryId: undefined };
+    await post(kind === "transfer" ? commands.transfer("100", "2026-03-04", over) : commands.buyUsd("500", "0.5", "2026-03-04", over));
+    expect((await items())[0]!.description).toBe("Movimiento entre cuentas");
   });
 
   it("leaves out an annulled movement and its reversal", async () => {
@@ -135,32 +136,38 @@ describe("getWalletMovements", () => {
   });
 
   it("gives the draft of what the quick-entry panel can hold", async () => {
-    const { post, commands, items, id } = await setup();
+    const { post, commands, items, id, category } = await setup();
     await post(commands.opening("Banco", "1000"));
-    await post(commands.expense("250", "Comida", "2026-03-02"));
+    await post(commands.expense("250", "Comida", "2026-03-02", { description: "" }));
     await post(commands.income("500", "2026-03-03", { description: "March pay" }));
-    await post(commands.transfer("100", "2026-03-04"));
+    await post(commands.transfer("100", "2026-03-04", { description: "" }));
     await post(commands.buyUsd("500", "0.5", "2026-03-05", { description: "savings" }));
 
     const [purchase, transfer, income, expense, opening] = await items();
 
-    expect(expense!.draft).toEqual({ kind: "EXPENSE", accountId: id("Banco"), categoryId: id("Comida"), amount: "250", note: "" });
-    expect(income!.draft).toEqual({ kind: "INCOME", accountId: id("Banco"), categoryId: id("Sueldo"), amount: "500", note: "March pay" });
-    expect(transfer!.draft).toEqual({ kind: "MOVE", accountId: id("Banco"), toAccountId: id("Efectivo"), amount: "100", received: "", note: "" });
-    expect(purchase!.draft).toEqual({ kind: "MOVE", accountId: id("Banco"), toAccountId: id("Dólares"), amount: "500", received: "0.5", note: "savings" });
+    expect(expense!.draft).toEqual({ kind: "EXPENSE", accountId: id("Banco"), categoryId: category("Comida"), amount: "250", note: "" });
+    expect(income!.draft).toEqual({ kind: "INCOME", accountId: id("Banco"), categoryId: category("Sueldo"), amount: "500", note: "March pay" });
+    expect(transfer!.draft).toEqual({ kind: "MOVE", accountId: id("Banco"), toAccountId: id("Efectivo"), categoryId: category("Transferencias"), amount: "100", received: "", note: "" });
+    expect(purchase!.draft).toEqual({ kind: "MOVE", accountId: id("Banco"), toAccountId: id("Dólares"), categoryId: category("Cambios"), amount: "500", received: "0.5", note: "savings" });
     expect(opening!.draft).toBeUndefined();
   });
 
   it("gives no draft for what the panel cannot hold", async () => {
-    const { world, ledgerId, post, commands, items, id } = await setup();
+    const { world, ledgerId, post, commands, items, id, category } = await setup();
+    const open = async (name: string) =>
+      (await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "EXPENSE", name, subtype: "CUSTOM", openedAt: "2026-01-01" })).accountId;
+    const [food, leisure] = [await open("Comida"), await open("Ocio")];
     await post(commands.opening("Banco", "1000"));
     await post(commands.openingUsd("100", "100000"));
     const { accountId: crypto } = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Cripto", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" });
     const lines = [
-      { accountId: id("Comida"), amount: money("ARS", "1") },
-      { accountId: id("Ocio"), amount: money("ARS", "2") },
+      { accountId: food, amount: money("ARS", "1") },
+      { accountId: leisure, amount: money("ARS", "2") },
     ];
-    await post(commands.expense("3", "Comida", "2026-03-01", { lines, description: "two categories" }));
+    await post(commands.expense("3", "Comida", "2026-03-01", { lines, description: "two categories", categoryId: undefined }));
+    await post(commands.expense("6", "Comida", "2026-03-08", { description: "with no label", categoryId: undefined }));
+    const onTaxes = [{ accountId: id("Impuestos"), amount: money("ARS", "7") }];
+    await post(commands.expense("7", "Comida", "2026-03-09", { lines: onTaxes, description: "labelled, on an account of its own" }));
     await post(commands.income("500", "2026-03-02", { description: "with a deduction", deductionLines: [{ accountId: id("Impuestos"), amount: money("ARS", "50") }] }));
     await post(commands.transfer("100", "2026-03-03", { description: "with a fee", fee: { amount: money("ARS", "3"), expenseAccountId: id("Comisiones") } }));
     await post(commands.buyUsd("500", "0.5", "2026-03-04", { description: "bought with a fee", fee: { amount: money("ARS", "3"), expenseAccountId: id("Comisiones") } }));
@@ -171,11 +178,13 @@ describe("getWalletMovements", () => {
       from: money("USD", "10"),
       to: money("USDC", "10"),
       executedFunctional: money("ARS", "10000"),
+      categoryId: category("Cambios"),
       effectiveAt: "2026-03-05T12:00:00.000Z",
       description: "between foreign currencies",
     });
     await post(commands.adjustment("INCREASE", "5", "2026-03-06", { description: "adjusted" }));
-    await post(commands.expense("4", "Redondeo", "2026-03-07", { description: "on a system account" }));
+    const rounding = [{ accountId: id("Redondeo"), amount: money("ARS", "4") }];
+    await post(commands.expense("4", "Comida", "2026-03-07", { lines: rounding, description: "on a system account" }));
 
     const list = await items();
 
