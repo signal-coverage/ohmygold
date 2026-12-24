@@ -59,6 +59,12 @@ describe("Categorías", () => {
     expect(within(listed()[0]!).queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it("keeps a width for the name, so the actions go below it rather than squeeze it", async () => {
+    await setup();
+    // jsdom lays nothing out: without a minimum the name shrinks to a letter per line next to the actions.
+    expect(screen.getByText("Comida").parentElement).toHaveClass("min-w-32", "flex-1");
+  });
+
   it("links to the movements from where it says they keep the category", async () => {
     await setup();
     await click("button", "Eliminar Comida");
