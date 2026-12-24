@@ -32,7 +32,7 @@ export function parseLayout(stored: string | null): Layout {
 }
 
 /** Where `over` points: a column itself, or the column that holds that section. */
-const columnOf = (layout: Layout, id: SectionId | ColumnId): number => (isSection(id) ? layout.findIndex((ids) => ids.includes(id)) : COLUMN_IDS.indexOf(id));
+export const columnOf = (layout: Layout, id: SectionId | ColumnId): number => (isSection(id) ? layout.findIndex((ids) => ids.includes(id)) : COLUMN_IDS.indexOf(id));
 
 /**
  * The arrangement after `active` is dropped on `over`: it takes that section's place, or goes to the end of that column.

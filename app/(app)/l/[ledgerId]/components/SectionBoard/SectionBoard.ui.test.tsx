@@ -203,6 +203,12 @@ describe("moving a section with the mouse", () => {
     await waitFor(() => expect(arrangement()[1]).toEqual(["Este mes", "Movimientos"]));
   });
 
+  it("takes it after the last section of a column when dropped on its lower half", async () => {
+    await setup();
+    await drag("Este mes", { x: 600, y: 700 });
+    await waitFor(() => expect(arrangement()[1]).toEqual(["Movimientos", "Este mes"]));
+  });
+
   it("takes it to the end of a column when dropped below the last section", async () => {
     await setup();
     await drag("Disponible", { x: 600, y: 1100 });
@@ -279,5 +285,40 @@ describe("a section that was moved", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ir y volver" }));
     await loaded();
     expect(arrangement()[1]).toContain("Este mes");
+  });
+});
+
+/**
+ * Stacked, going before the next column's first section is staying where it was, so a move down has to be able to land
+ * after what it reaches.
+ */
+describe("moving a section down with the columns one below another", () => {
+  // Top to bottom: the first column ends at 998, the second spans 1022 to 1922 and the third 1946 to 2946.
+  beforeEach(() => stubViewport("narrow"));
+
+  it.each([
+    ["Movimientos", "Nuevo movimiento", 2696, [["Disponible", "Gasto por categoría", "Este mes"], [], ["Nuevo movimiento", "Movimientos"]]],
+    ["Este mes", "Movimientos", 1722, [["Disponible", "Gasto por categoría"], ["Movimientos", "Este mes"], ["Nuevo movimiento"]]],
+  ])("takes %s below %s with the mouse", async (section, _target, y, expected) => {
+    await setup();
+    await drag(section, { x: 300, y });
+    await waitFor(() => expect(arrangement()).toEqual(expected));
+  });
+
+  it.each([
+    ["Movimientos", "Nuevo movimiento", 3, [["Disponible", "Gasto por categoría", "Este mes"], [], ["Nuevo movimiento", "Movimientos"]]],
+    ["Este mes", "Movimientos", 2, [["Disponible", "Gasto por categoría"], ["Movimientos", "Este mes"], ["Nuevo movimiento"]]],
+  ])("takes %s below %s with one press of the arrow, and says where", async (section, _target, column, expected) => {
+    await setup();
+    await keyboard(section, "[ArrowDown]");
+    await waitFor(() => expect(arrangement()).toEqual(expected));
+    expect(screen.getByText(`Soltó la sección ${section} sobre la columna ${column}.`)).toBeInTheDocument();
+  });
+
+  it("goes one place further down with each press", async () => {
+    store("user_1", [["available", "spending", "flows"], ["movements", "quickEntry"], []]);
+    await setup();
+    await keyboard("Este mes", "[ArrowDown]", "[ArrowDown]");
+    await waitFor(() => expect(arrangement()).toEqual([["Disponible", "Gasto por categoría"], ["Movimientos", "Nuevo movimiento", "Este mes"], []]));
   });
 });
