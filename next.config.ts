@@ -1,8 +1,12 @@
+import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
+import { ownAddresses } from "./lib/dev/ownAddresses";
 
 const nextConfig: NextConfig = {
-  // Development only: lets another computer on the local network use the dev server, which otherwise serves its resources to localhost alone.
-  allowedDevOrigins: ["192.168.*.*"],
+  // Development only: the dev server serves its resources to localhost alone. This also allows opening it from another computer
+  // at this machine's own IPv4 addresses, and at no other host. They are read when this file loads: after an address
+  // changes, restart the dev server.
+  allowedDevOrigins: ownAddresses(networkInterfaces()),
   cacheComponents: true,
   partialPrefetching: true,
   // Keeps the terminal to what needs attention: the browser console still shows warnings and logs.
