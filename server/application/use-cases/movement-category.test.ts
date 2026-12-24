@@ -8,7 +8,7 @@ import { correctOperation } from "@/server/application/use-cases/correct-operati
 import { createCategory } from "@/server/application/use-cases/create-category";
 import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
-import { LedgerArchivedError, PeriodLockedError } from "@/server/domain";
+import { LedgerArchivedError } from "@/server/domain";
 
 let w: Awaited<ReturnType<typeof setupPostingWorld>>;
 beforeEach(async () => {
@@ -194,9 +194,21 @@ describe("assignCategory", () => {
     }
     await expect(assign(live.operationId, salary)).rejects.toThrow("debe ser una categoría de gastos");
     await w.run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-31" }));
-    await expect(assign(live.operationId, delivery)).rejects.toThrow(PeriodLockedError);
+    // No other date is offered: a category change has none to pick.
+    await expect(assign(live.operationId, delivery)).rejects.toMatchObject({
+      code: "CATEGORY_LOCKED",
+      message: "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, primero hay que reabrir el período en Configuración.",
+    });
     expect(await labelOf(live.operationId)).toBe(food);
     expect(await changes()).toEqual([]);
+  });
+
+  it("changes it when the movement's account is closed", async () => {
+    const [food, delivery] = [await category("Comida"), await category("Delivery")];
+    const { operationId } = await post(w.commands.expenseArs("10"), food);
+    await w.run("write", (tx) => tx.accounts.update(w.ids.bank, { status: "CLOSED" }));
+    await assign(operationId, delivery);
+    expect(await labelOf(operationId)).toBe(delivery);
   });
 
   it("refuses an opening balance, an archived book and a movement that does not exist", async () => {

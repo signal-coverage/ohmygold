@@ -40,6 +40,13 @@ export class OperationNotFoundError extends ApplicationError {
   }
 }
 
+/** A locked period refuses a new category as it refuses an entry, but there is no other date to pick for it. */
+export class CategoryLockedError extends ApplicationError {
+  constructor() {
+    super("CATEGORY_LOCKED", "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, primero hay que reabrir el período en Configuración.");
+  }
+}
+
 /** The idempotency key was already used for a different command. Maps to HTTP 409. */
 export class IdempotencyConflictError extends ApplicationError {
   constructor(key: string) {

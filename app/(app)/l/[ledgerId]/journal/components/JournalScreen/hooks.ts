@@ -28,6 +28,7 @@ export function useJournalScreen() {
     reversals: { byOriginal: reversalsIn(items), isComplete: later.isComplete },
     reversal: useDialog<JournalItem>(),
     correction: useDialog<JournalItem>(),
+    categoryChange: useDialog<JournalItem>(),
   };
 }
 

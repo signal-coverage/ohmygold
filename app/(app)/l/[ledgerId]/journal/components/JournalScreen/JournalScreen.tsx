@@ -6,6 +6,7 @@ import { QueryState } from "@/components/QueryState";
 import { TextLink } from "@/components/TextLink";
 import { Button } from "@/components/ui/Button";
 import { submitErrorMessage } from "@/lib/forms/errors";
+import { CategoryDialog } from "../CategoryDialog";
 import { CorrectDialog } from "../CorrectDialog";
 import { FilterBar } from "../FilterBar";
 import { JournalTable } from "../JournalTable";
@@ -14,7 +15,7 @@ import { useJournalScreen } from "./hooks";
 import { MORE, SCREEN } from "./styles";
 
 export function JournalScreen() {
-  const { newOperationPath, accounts, categories, journal, filters, setFilters, reversals, reversal, correction } = useJournalScreen();
+  const { newOperationPath, accounts, categories, journal, filters, setFilters, reversals, reversal, correction, categoryChange } = useJournalScreen();
   return (
     <div className={SCREEN}>
       <PageHeader
@@ -32,6 +33,7 @@ export function JournalScreen() {
               isFiltered={Object.values(filters).some((value) => value !== undefined)}
               onReverse={reversal.open}
               onCorrect={correction.open}
+              onChangeCategory={categoryChange.open}
             />
             {journal.isFetchNextPageError && <ErrorState title="No se pudieron cargar las siguientes operaciones" message={submitErrorMessage(journal.error)} />}
             {journal.hasNextPage && (
@@ -46,6 +48,7 @@ export function JournalScreen() {
       </QueryState>
       <ReverseDialog item={reversal.subject} onClose={reversal.close} />
       <CorrectDialog item={correction.subject} accounts={accounts} categories={categories} onClose={correction.close} />
+      <CategoryDialog item={categoryChange.subject} categories={categories} onClose={categoryChange.close} />
     </div>
   );
 }

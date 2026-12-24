@@ -10,7 +10,7 @@ import type { CorrectFormProps } from "./types";
 
 /** R2: a correction reverses the original and records its replacement in one step. */
 export function CorrectForm({ item, accounts, categories, onDone }: CorrectFormProps) {
-  const { original, reason, reasonError, changeReason, hasReason, redateIfLocked, setRedate, firstOpenDay, save } = useCorrection({ item, accounts, onDone });
+  const { original, reason, reasonError, changeReason, hasReason, redateIfLocked, setRedate, firstOpenDay, relabel, save } = useCorrection({ item, accounts, onDone });
   if (original === undefined) {
     return (
       <Alert tone="info" title="Esta operación no se puede corregir aquí">
@@ -27,6 +27,7 @@ export function CorrectForm({ item, accounts, categories, onDone }: CorrectFormP
       original={{ values: original.values, effectiveAt: item.effectiveAt, bookedValue: original.bookedValue }}
       submitLabel="Guardar corrección"
       onSubmit={save}
+      onRelabel={relabel}
       validateHeader={hasReason}
       header={
         <>

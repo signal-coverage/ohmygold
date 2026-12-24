@@ -3,13 +3,14 @@
 import { Button } from "@/components/ui/Button";
 import { Table } from "@/components/ui/Table";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
+import { isCategoryType } from "@/server/application/categories/consts";
 import { JournalEntry } from "../JournalEntry";
 import { titleOf } from "../JournalScreen/utils";
 import { Movements } from "./components/Movements";
 import { ACTIONS } from "./styles";
 import type { JournalTableProps } from "./types";
 
-export function JournalTable({ items, reversals, isFiltered, onReverse, onCorrect }: JournalTableProps) {
+export function JournalTable({ items, reversals, isFiltered, onReverse, onCorrect, onChangeCategory }: JournalTableProps) {
   const { readOnlyReason } = useCurrentLedger();
   const loaded = new Set(items.map((item) => item.operationId));
   const disabledReason = readOnlyReason ?? (reversals.isComplete ? undefined : "Comprobando si ya fue anulada.");
@@ -38,6 +39,11 @@ export function JournalTable({ items, reversals, isFiltered, onReverse, onCorrec
                 <Button size="sm" variant="ghost" ariaLabel={`Corregir ${titleOf(item)}`} disabledReason={disabledReason} onPress={() => onCorrect(item)}>
                   Corregir
                 </Button>
+                {isCategoryType(item.type) && (
+                  <Button size="sm" variant="ghost" ariaLabel={`Cambiar categoría de ${titleOf(item)}`} disabledReason={disabledReason} onPress={() => onChangeCategory(item)}>
+                    Cambiar categoría
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" ariaLabel={`Anular ${titleOf(item)}`} disabledReason={disabledReason} onPress={() => onReverse(item)}>
                   Anular
                 </Button>

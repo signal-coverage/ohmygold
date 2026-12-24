@@ -3,12 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { TOAST_API } from "@/components/ui/Toast/hooks";
 import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FOOD, SPENDING, UNRECONCILED, account } from "@/lib/testing/accounts";
-import { CATEGORIES, EXCHANGE, GROCERIES, PHARMACY } from "@/lib/testing/categories";
+import { CATEGORIES, EXCHANGE, GROCERIES, PHARMACY, SAVING } from "@/lib/testing/categories";
 import { entry, HEALTH_CATEGORY, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { choose, dateValue, fieldBox, selectTrigger, typeDate } from "@/lib/testing/user";
+import { choose, dateValue, fieldBox, optionsOf, quickUser, selectTrigger, typeDate } from "@/lib/testing/user";
 import { JournalScreen } from ".";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") }));
@@ -185,7 +185,7 @@ describe("the journal", () => {
     ["an archived ledger", { ledger: { status: "ARCHIVED" as const } }],
   ])("opens no dialog for %s, by mouse or keyboard", async (_who, ledger) => {
     await setup([entry(1)], {}, ledger);
-    for (const action of ["Anular", "Corregir"]) {
+    for (const action of ["Anular", "Corregir", "Cambiar categoría de"]) {
       const button = await screen.findByRole("button", { name: `${action} Lunch 1` });
       expect(button).toHaveAttribute("aria-disabled", "true");
       await userEvent.click(button);
@@ -298,14 +298,68 @@ describe("correcting", () => {
     expect(inputsOf("operation.correct")[0]).toMatchObject({ categoryId: PHARMACY.id, replacement: { description: "", lines: [{ accountId: SPENDING.id }] } });
   });
 
-  it("sends the category it is changed to", async () => {
+  it("sends the category it is changed to along with a correction", async () => {
     const { inputsOf } = await setup([spent()], { "operation.correct": () => ({}) });
     const dialog = await openDialog("Corregir", "Lunch 1");
     await choose("Categoría", GROCERIES.name);
+    await userEvent.type(dialog.getByLabelText("Importe (ARS)"), "0");
     await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
     await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
     await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
     expect(inputsOf("operation.correct")[0]).toMatchObject({ categoryId: GROCERIES.id });
+  });
+
+  describe("when only the category changes", () => {
+    const user = quickUser();
+    const LOCKED = "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar.";
+    const save = (dialog: Awaited<ReturnType<typeof openDialog>>) => user.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+
+    it("assigns instead of correcting, without asking why", async () => {
+      const success = vi.spyOn(TOAST_API, "success");
+      const { inputsOf } = await setup([spent()], { "category.assign": () => undefined });
+      const dialog = await openDialog("Corregir", "Lunch 1");
+      await choose("Categoría", GROCERIES.name);
+      const before = inputsOf("operation.journal").length;
+      await save(dialog);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(inputsOf("category.assign")).toEqual([{ ledgerId: LEDGER_A, operationId: entry(1).operationId, categoryId: GROCERIES.id }]);
+      expect(inputsOf("operation.correct")).toHaveLength(0);
+      expect(success).toHaveBeenCalledWith("Se cambió la categoría de Lunch 1.");
+      await waitFor(() => expect(inputsOf("operation.journal").length).toBeGreaterThan(before));
+    });
+
+    it("does not ask again for the reason of a rate given for the operation", async () => {
+      const dollars = posting(BANK_USD, "-4", { functionalAmount: "-6000", rate: "1500", rateSource: "MANUAL", rateOrigin: "USER_OVERRIDE" });
+      const { inputsOf } = await setup([spent({ postings: [posting(SPENDING, "6000"), dollars] })], { "category.assign": () => undefined });
+      const dialog = await openDialog("Corregir", "Lunch 1");
+      await choose("Categoría", GROCERIES.name);
+      await save(dialog);
+      await waitFor(() => expect(inputsOf("category.assign")).toHaveLength(1));
+      expect(inputsOf("operation.correct")).toHaveLength(0);
+    });
+
+    it("shows the refusal of a locked period and stays open", async () => {
+      await setup([spent()], { "category.assign": reject("CATEGORY_LOCKED", LOCKED) });
+      const dialog = await openDialog("Corregir", "Lunch 1");
+      await choose("Categoría", GROCERIES.name);
+      await save(dialog);
+      expect(await dialog.findByRole("alert")).toHaveTextContent(LOCKED);
+      expect(selectTrigger("Categoría")).toHaveTextContent(GROCERIES.name);
+    });
+
+    it("corrects all the same, and asks why, when moving out of a locked period is ticked", async () => {
+      const { inputsOf } = await setup([spent()], { "operation.correct": () => ({}) }, { ledger: { lockedThrough: "2026-12-15" } });
+      const dialog = await openDialog("Corregir", "Lunch 1");
+      await choose("Categoría", GROCERIES.name);
+      await user.click(dialog.getByRole("checkbox", { name: /^Si su fecha está bloqueada/ }));
+      await save(dialog);
+      expect(await dialog.findByText("Indique qué estaba mal.")).toBeInTheDocument();
+      await user.type(dialog.getByLabelText("¿Por qué se corrige?"), "Wrong day");
+      await save(dialog);
+      await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
+      expect(inputsOf("operation.correct")[0]).toMatchObject({ redateIfLocked: true, categoryId: GROCERIES.id, reason: "Wrong day" });
+      expect(inputsOf("category.assign")).toHaveLength(0);
+    });
   });
 
   it("can move the replacement out of a locked period, when asked to", async () => {
@@ -416,5 +470,76 @@ describe("correcting", () => {
     const dialog = await openDialog("Corregir", "Lunch 1");
     expect(dialog.getByText(/varias categorías/)).toBeInTheDocument();
     expect(dialog.queryByRole("form")).not.toBeInTheDocument();
+  });
+});
+
+describe("changing only the category", () => {
+  const user = quickUser();
+  async function openChange(title: string) {
+    await user.click(await screen.findByRole("button", { name: `Cambiar categoría de ${title}` }));
+    return within(await screen.findByRole("dialog", { name: `Cambiar categoría de ${title}` }));
+  }
+  const save = (dialog: Awaited<ReturnType<typeof openChange>>) => user.click(dialog.getByRole("button", { name: "Guardar categoría" }));
+
+  it("changes the category of a live movement, choosing from the list of its type", async () => {
+    const success = vi.spyOn(TOAST_API, "success");
+    const { inputsOf } = await setup([spent()], { "category.assign": () => undefined });
+    const dialog = await openChange("Lunch 1");
+    expect(selectTrigger("Categoría")).toHaveTextContent("Pharmacy");
+    expect(await optionsOf("Categoría")).toEqual([PHARMACY.name, GROCERIES.name]);
+    await choose("Categoría", GROCERIES.name);
+    const before = inputsOf("operation.journal").length;
+    await save(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(inputsOf("category.assign")).toEqual([{ ledgerId: LEDGER_A, operationId: entry(1).operationId, categoryId: GROCERIES.id }]);
+    expect(success).toHaveBeenCalledWith("Se cambió la categoría de Lunch 1.");
+    await waitFor(() => expect(inputsOf("operation.journal").length).toBeGreaterThan(before));
+  });
+
+  it("asks for one when the movement had none", async () => {
+    const { inputsOf } = await setup([entry(1, { type: "TRANSFER" })], { "category.assign": () => undefined });
+    const dialog = await openChange("Lunch 1");
+    await save(dialog);
+    expect(await dialog.findByText("Elija una categoría.")).toBeInTheDocument();
+    expect(inputsOf("category.assign")).toHaveLength(0);
+    expect(await optionsOf("Categoría")).toEqual([SAVING.name]);
+  });
+
+  it("says when the type has no category yet", async () => {
+    await setup([spent()], { "category.list": () => [] });
+    const dialog = await openChange("Lunch 1");
+    expect(dialog.getByText("Todavía no hay categorías para este tipo. Créelas desde Inicio.")).toBeInTheDocument();
+  });
+
+  it("is possible when the movement's account is closed, which a correction is not", async () => {
+    const accounts = ACCOUNTS.map((a) => (a.id === BANK_ARS.id ? { ...a, status: "CLOSED" as const } : a));
+    const { inputsOf } = await setup([spent()], { "account.list": () => accounts, "category.assign": () => undefined });
+    const dialog = await openChange("Lunch 1");
+    await choose("Categoría", GROCERIES.name);
+    await save(dialog);
+    await waitFor(() => expect(inputsOf("category.assign")).toHaveLength(1));
+  });
+
+  it("shows a refusal as the form's error and keeps what was chosen", async () => {
+    const refusal = "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar.";
+    await setup([spent()], { "category.assign": reject("CATEGORY_LOCKED", refusal) });
+    const dialog = await openChange("Lunch 1");
+    await choose("Categoría", GROCERIES.name);
+    await save(dialog);
+    expect(await dialog.findByRole("alert")).toHaveTextContent(refusal);
+    expect(selectTrigger("Categoría")).toHaveTextContent(GROCERIES.name);
+  });
+
+  it("is not offered for an annulled movement, its reversal, an opening balance or an adjustment", async () => {
+    const annulled = entry(1);
+    await setup([
+      entry(5),
+      entry(4, { type: "OPENING_BALANCE", description: "Opening", postings: [posting(CASH_ARS, "5"), posting(UNRECONCILED, "-5")] }),
+      entry(3, { type: "ADJUSTMENT", description: "Count", postings: [posting(CASH_ARS, "-5"), posting(UNRECONCILED, "5")] }),
+      reversalOf(annulled, 2),
+      annulled,
+    ]);
+    await screen.findByText("Lunch 5");
+    expect(screen.getAllByRole("button", { name: /^Cambiar categoría/ }).map((button) => button.getAttribute("aria-label"))).toEqual(["Cambiar categoría de Lunch 5"]);
   });
 });

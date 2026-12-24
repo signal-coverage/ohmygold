@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { LedgerNotFoundError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
+import { CategoryLockedError, LedgerNotFoundError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireCategory } from "@/server/application/use-cases/guards";
-import { assertPostable } from "@/server/domain";
+import { assertPostable, PeriodLockedError, type PostableInput } from "@/server/domain";
 
 const schema = z.object({ operationId: z.uuid(), categoryId: z.uuid() });
 
@@ -29,7 +29,7 @@ export async function assignCategory(deps: UseCaseDeps, input: AssignCategoryInp
     if (operation.type === "REVERSAL" || (await tx.operations.reversalOf(operationId)) !== null) {
       throw new ValidationError(["operationId: el movimiento ya no está vigente"]);
     }
-    assertPostable({
+    assertRelabelable({
       effectiveAt: operation.effectiveAt,
       ledgerStatus: ledger.status,
       ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
@@ -50,4 +50,13 @@ export async function assignCategory(deps: UseCaseDeps, input: AssignCategoryInp
       after: { categoryId },
     });
   });
+}
+
+/** The rules of a new entry on the movement's date, told as they concern its category. */
+function assertRelabelable(input: PostableInput): void {
+  try {
+    assertPostable(input);
+  } catch (error) {
+    throw error instanceof PeriodLockedError ? new CategoryLockedError() : error;
+  }
 }

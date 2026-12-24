@@ -23,11 +23,12 @@ export interface OperationDraft {
   categoryId?: string;
 }
 
+/** What a submit comes to: an operation to record, or only another category for the one being corrected. */
+export type OperationSubmission = OperationDraft | { relabelTo: string };
+
 /** What travels beside the command: a category is a label on the movement, not part of it. */
 export interface OperationExtra {
   categoryId?: string;
-  /** Whether another category is all that differs from the original, so that a new label would be enough. */
-  onlyCategory: boolean;
 }
 
 /** The fields of every type of operation. Each type shows and sends only its own. */
@@ -75,6 +76,11 @@ export interface OperationFormProps {
   submitLabel: string;
   /** Reject to keep the form open with the reason. */
   onSubmit: (command: OperationCommand, extra: OperationExtra) => Promise<unknown>;
+  /**
+   * Called instead of `onSubmit` when another category is all that was changed of the `original`. Nothing else is then
+   * checked, the caller's fields included: nothing is recorded anew. Reject to keep the form open with the reason.
+   */
+  onRelabel?: (categoryId: string) => Promise<unknown>;
   /** Fields of the caller's, above the operation's own. */
   header?: ReactNode;
   /** Checks the caller's fields on submit; false stops it. */

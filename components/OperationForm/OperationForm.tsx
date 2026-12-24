@@ -13,14 +13,14 @@ import { useOperationForm } from "./hooks";
 import type { OperationFormProps } from "./types";
 
 /** Records one operation, or replaces one when given an `original`. Give it a `key` per type: each starts afresh. */
-export function OperationForm({ type, accounts, categories, original, submitLabel, onSubmit, header, validateHeader, actions }: OperationFormProps) {
-  const { form, book, readOnlyReason, unsupported, journalPath, missingRate, overriddenBase } = useOperationForm({ type, accounts, categories, original, onSubmit });
+export function OperationForm({ type, accounts, categories, original, submitLabel, onSubmit, onRelabel, header, validateHeader, actions }: OperationFormProps) {
+  const { form, book, readOnlyReason, unsupported, isRelabel, journalPath, missingRate, overriddenBase } = useOperationForm({ type, accounts, categories, original, onSubmit, onRelabel });
   const { values, errors, setField } = form;
   const Fields = FIELDS[type];
   const isNoted = isCategoryType(type);
 
   function submit() {
-    if (validateHeader === undefined || validateHeader()) void form.submit();
+    if (isRelabel || validateHeader === undefined || validateHeader()) void form.submit();
   }
 
   function errorContent() {
