@@ -1,1 +1,1 @@
-export const SCREEN = "wallet-theme flex flex-col gap-6";
+export const SCREEN = "flex flex-col gap-6";

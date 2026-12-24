@@ -57,12 +57,6 @@ describe("the home", () => {
     expect(inputsOf("wallet.movements")).toEqual([{ ledgerId: LEDGER_A }]);
   });
 
-  it("wears the wallet's look", async () => {
-    await setup();
-    await loaded();
-    expect(screen.getByRole("heading", { level: 1 }).closest(".wallet-theme")).not.toBeNull();
-  });
-
   it("has no table and no accounting words", async () => {
     await setup();
     await loaded();
