@@ -165,6 +165,8 @@ describe("getWalletMovements", () => {
       { accountId: leisure, amount: money("ARS", "2") },
     ];
     await post(commands.expense("3", "Comida", "2026-03-01", { lines, description: "two categories", categoryId: undefined }));
+    // Labelled, so only its second line keeps the panel from saving it as one.
+    await post(commands.expense("3", "Comida", "2026-03-01", { lines, description: "two lines under one label" }));
     await post(commands.expense("6", "Comida", "2026-03-08", { description: "with no label", categoryId: undefined }));
     const onTaxes = [{ accountId: id("Impuestos"), amount: money("ARS", "7") }];
     await post(commands.expense("7", "Comida", "2026-03-09", { lines: onTaxes, description: "labelled, on an account of its own" }));
