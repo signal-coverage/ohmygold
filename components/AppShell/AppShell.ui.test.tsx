@@ -73,6 +73,12 @@ describe("AppShell", () => {
     expect(within(screen.getByRole("main")).getByRole("heading", { name: "Content" })).toBeInTheDocument();
   });
 
+  it("gives the top bar the wallet's look, and leaves each page to choose its own", () => {
+    renderAt(`/l/${LEDGER_A}`, LEDGER_A);
+    expect(screen.getByRole("banner")).toHaveClass("wallet-theme");
+    expect(screen.getByRole("main").closest(".wallet-theme")).toBeNull();
+  });
+
   it("has no ledger navigation outside a ledger", () => {
     renderAt("/ledgers/new");
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();

@@ -27,6 +27,7 @@ import { StatementScreen } from "./reports/statement/components/StatementScreen"
 import { SettingsScreen } from "./settings/components/SettingsScreen";
 
 vi.mock("next/navigation", async () => (await import("@/lib/testing/navigation")).navigationMock("/l/x/page"));
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ userId: "user_1" }) }));
 
 let fetched: ReturnType<typeof vi.fn<typeof fetch>>;
 

@@ -11,6 +11,8 @@ import type { TestWalletMovement } from "@/lib/testing/wallet";
 import { HomeScreen } from "../HomeScreen";
 import { QuickEntry, QuickEntryProvider, useQuickEntry } from ".";
 
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ userId: "user_1" }) }));
+
 const NOW = "2026-12-23T18:30:00.000Z";
 /** `NOW` on a wall in Buenos Aires: what a movement dated "now" is sent with. */
 const ON_THE_WALL = "2026-12-23T15:30:00.000Z";

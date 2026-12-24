@@ -10,6 +10,8 @@ import { BANCO, COMIDA_ID, DOLARES, EFECTIVO, SUELDO_ID, WALLET_ACCOUNTS, flow, 
 import type { TestWalletMovement } from "@/lib/testing/wallet";
 import { HomeScreen } from ".";
 
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ userId: "user_1" }) }));
+
 const MOVEMENTS = [
   movement({ editedAt: "2026-12-23T15:00:00.000Z" }),
   movement({ operationId: "in", type: "INCOME", description: "Sueldo de diciembre", direction: "IN", categoryName: "Sueldo", amount: "500", effectiveAt: "2026-12-05T09:30:00.000Z" }),
@@ -52,6 +54,12 @@ describe("the home", () => {
     await loaded();
     expect(inputsOf("wallet.overview")).toEqual([{ ledgerId: LEDGER_A }]);
     expect(inputsOf("wallet.movements")).toEqual([{ ledgerId: LEDGER_A }]);
+  });
+
+  it("wears the wallet's look", async () => {
+    await setup();
+    await loaded();
+    expect(screen.getByRole("heading", { level: 1 }).closest(".wallet-theme")).not.toBeNull();
   });
 
   it("has no table and no accounting words", async () => {
@@ -262,6 +270,7 @@ describe("a wallet with no money accounts", () => {
     expect(within(third!).getByRole("link", { name: "Registre un saldo inicial" })).toHaveAttribute("href", `/l/${LEDGER_A}/operations/new`);
     expect(screen.queryByText("Hecho")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Disponible" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restablecer" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Inicio");
   });
 
@@ -269,7 +278,8 @@ describe("a wallet with no money accounts", () => {
     const card = account(40, { name: "Card", kind: "LIABILITY", currency: "ARS" });
     await setup({ ...EMPTY, "account.list": () => [...SYSTEM_ACCOUNTS, card], "rate.list": () => [{ id: "r" }] });
     const [first, second, third] = await steps();
-    expect(await within(first!).findByText("Hecho")).toBeInTheDocument();
+    // In a neutral colour: on the home, colour only tells categories apart and marks income.
+    expect((await within(first!).findByText("Hecho")).closest(".chip")).toHaveClass("chip--default");
     expect(await within(second!).findByText("Hecho")).toBeInTheDocument();
     expect(within(third!).queryByText("Hecho")).not.toBeInTheDocument();
   });

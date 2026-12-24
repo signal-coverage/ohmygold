@@ -24,7 +24,7 @@ export function FirstSteps() {
           <li key={step.label}>
             <span className={STEP}>
               <TextLink href={step.href}>{step.label}</TextLink>
-              {step.isDone && <Badge tone="success">Hecho</Badge>}
+              {step.isDone && <Badge>Hecho</Badge>}
             </span>
             <span className={HINT}>{step.hint}</span>
           </li>

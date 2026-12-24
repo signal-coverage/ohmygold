@@ -1,39 +1,38 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { useWalletOverview } from "@/lib/wallet/hooks";
-import { AvailableSection } from "../AvailableSection";
 import { FirstSteps } from "../FirstSteps";
-import { FlowsSection } from "../FlowsSection";
-import { MovementsSection } from "../MovementsSection";
-import { QuickEntry, QuickEntryProvider } from "../QuickEntry";
-import { SpendingSection } from "../SpendingSection";
-import { BOARD, COLUMN, SCREEN } from "./styles";
+import { QuickEntryProvider } from "../QuickEntry";
+import { SectionBoard, useHomeLayout } from "../SectionBoard";
+import { SECTIONS } from "./consts";
+import { SCREEN } from "./styles";
 
 export function HomeScreen() {
   const overview = useWalletOverview();
+  const { userId } = useAuth();
+  const { layout, move, reset, isDefault } = useHomeLayout(userId);
   // Without an account that holds money there is nothing to show yet. Until that is known, each section says it loads.
   const hasNoMoneyAccounts = overview.data?.accounts.length === 0;
   return (
     <div className={SCREEN}>
-      <PageHeader title="Inicio" />
+      <PageHeader
+        title="Inicio"
+        actions={
+          !hasNoMoneyAccounts && (
+            <Button variant="secondary" size="sm" isDisabled={isDefault} onPress={reset}>
+              Restablecer
+            </Button>
+          )
+        }
+      />
       {hasNoMoneyAccounts ? (
         <FirstSteps />
       ) : (
         <QuickEntryProvider>
-          <div className={BOARD}>
-            <div className={COLUMN}>
-              <AvailableSection />
-              <SpendingSection />
-              <FlowsSection />
-            </div>
-            <div className={COLUMN}>
-              <MovementsSection />
-            </div>
-            <div className={COLUMN}>
-              <QuickEntry />
-            </div>
-          </div>
+          <SectionBoard layout={layout} sections={SECTIONS} onMove={move} />
         </QuickEntryProvider>
       )}
     </div>

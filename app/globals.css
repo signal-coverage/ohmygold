@@ -21,4 +21,26 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /*
+   * The wallet's look, for the home and the top bar; the other screens keep HeroUI's. On the home the body takes it too,
+   * which is what reaches dialogs, lists and messages, rendered outside the home. A page kept alive out of view is hidden
+   * rather than removed, so it does not count.
+   */
+  .wallet-theme,
+  body:has(main .wallet-theme:not([style*="display: none"], [style*="display: none"] *)) {
+    --background: oklch(0.96 0.004 286);
+    --surface: var(--white);
+    --accent: var(--eclipse);
+    --accent-foreground: var(--snow);
+    --radius: 0.75rem;
+
+    /* HeroUI works these out on the root from the ones above, so they are worked out again here. */
+    --field-radius: calc(var(--radius) * 1.5);
+    --focus: var(--accent);
+    --accent-hover: color-mix(in oklab, var(--accent) 90%, var(--accent-foreground) 10%);
+    --accent-soft: color-mix(in oklab, var(--accent) 15%, transparent);
+    --accent-soft-foreground: color-mix(in oklab, var(--accent) 70%, var(--foreground) 30%);
+    --accent-soft-hover: color-mix(in oklab, var(--accent) 20%, transparent);
+  }
 }
