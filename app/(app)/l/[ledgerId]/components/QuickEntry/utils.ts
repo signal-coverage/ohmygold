@@ -93,6 +93,40 @@ const ids = (items: readonly { id: string }[]) => items.map((item) => item.id);
 /** `1.250,50` as the API takes it, without the zeros that say nothing: `1250.5`. */
 const plain = (value: string) => (value === "" ? "" : d(value).toFixed());
 
+/** The figure a typed amount says, however it is written. What says none stays as it is. */
+function figureOf(text: string | null): string | null {
+  const parsed = text === null ? undefined : parseAmountInput(text, ANY_SCALE);
+  return parsed?.ok ? plain(parsed.value) : text;
+}
+
+/**
+ * Whether the category is the one thing that differs from a draft. Only what the draft's kind shows counts: the tabs share
+ * the values, so another one may have left some behind.
+ */
+export function onlyCategoryChanged(values: QuickEntryValues, draft: NonNullable<WalletMovement["draft"]>): boolean {
+  const saved = draftValues(draft);
+  return (
+    values.categoryId !== saved.categoryId &&
+    values.accountId === saved.accountId &&
+    values.date === saved.date &&
+    values.note.trim() === saved.note.trim() &&
+    figureOf(values.amount) === figureOf(saved.amount) &&
+    (draft.kind !== "MOVE" || (values.toAccountId === saved.toAccountId && figureOf(values.received) === figureOf(saved.received)))
+  );
+}
+
+/** Whether a new label is all that saving the edit of a movement takes: it keeps its kind, and only its category changes. */
+export function isRelabel(edited: WalletMovement, values: QuickEntryValues, { date, movement }: QuickEntryCommand): boolean {
+  if (edited.draft === undefined || movement.kind !== edited.draft.kind) return false;
+  const read: QuickEntryValues = {
+    ...values,
+    // A day that was put back, and what arrives as worked out from a rate, count as they read.
+    date: onDay(edited.effectiveAt, date) === edited.effectiveAt ? null : values.date,
+    ...(movement.kind === "MOVE" && movement.received !== undefined && { received: toInputText(movement.received) }),
+  };
+  return onlyCategoryChanged(read, edited.draft);
+}
+
 /** Turns the draft of a tab into the movement the API takes. */
 export function commandSchema(tab: QuickEntryTab, book: Book) {
   return formSchema<QuickEntryValues, QuickEntryCommand>((values, check) => {

@@ -11,7 +11,7 @@ import { trpc } from "@/lib/trpc/client";
 import type { WalletMovement } from "@/lib/wallet/types";
 import { EMPTY_VALUES, QuickEntryContext } from "./consts";
 import type { Book, QuickEntryCommand, QuickEntryContextValue, QuickEntryTab, QuickEntryValues } from "./types";
-import { commandSchema, currencyOf, draftValues, onDay } from "./utils";
+import { commandSchema, currencyOf, draftValues, isRelabel, onDay } from "./utils";
 
 export function useQuickEntry(): QuickEntryContextValue {
   const context = useContext(QuickEntryContext);
@@ -67,6 +67,7 @@ export function useQuickEntryState(): QuickEntryContextValue {
   const refreshBooks = useRefreshBooks();
   // Settled, not only succeeded: when the reply is lost the movement may exist all the same.
   const record = trpc.wallet.record.useMutation({ onSettled: refreshBooks });
+  const assign = trpc.category.assign.useMutation({ onSettled: refreshBooks });
   const [tab, setTabState] = useState<QuickEntryTab>("EXPENSE");
   const [editing, setEditing] = useState<WalletMovement>();
   const [editStarts, setEditStarts] = useState(0);
@@ -82,7 +83,21 @@ export function useQuickEntryState(): QuickEntryContextValue {
     onSubmit: save,
   });
 
-  async function save({ date, movement }: QuickEntryCommand, { idempotencyKey }: { idempotencyKey: string }) {
+  async function save(command: QuickEntryCommand, { idempotencyKey }: { idempotencyKey: string }) {
+    if (editing !== undefined && isRelabel(editing, form.values, command)) {
+      // What the last record warned of says nothing of this save.
+      record.reset();
+      await assign.mutateAsync({ ledgerId, operationId: editing.operationId, categoryId: command.movement.categoryId });
+    } else {
+      await write(command, idempotencyKey);
+    }
+    // Said here: the panel only empties, and the list and the balances take a moment to show the movement.
+    toast.success(editing === undefined ? "Movimiento guardado" : "Cambios guardados");
+    edit(undefined);
+  }
+
+  /** Records a new movement, or the one that replaces what is being edited. */
+  async function write({ date, movement }: QuickEntryCommand, idempotencyKey: string) {
     const request = { ...movement, idempotencyKey, ...(editing !== undefined && { replaces: editing.operationId }) };
     const send = (instant: string) => record.mutateAsync({ ledgerId, movement: { ...request, at: instant } });
     try {
@@ -91,9 +106,6 @@ export function useQuickEntryState(): QuickEntryContextValue {
       if (request.kind === "INCOME" && appCodeOf(error) === "RATE_NOT_FOUND") form.setField("rateAskedFor", currencyOf(request.accountId, book)?.code ?? null);
       throw error;
     }
-    // Said here: the panel only empties, and the list and the balances take a moment to show the movement.
-    toast.success(editing === undefined ? "Movimiento guardado" : "Cambios guardados");
-    edit(undefined);
   }
 
   function edit(movement: WalletMovement | undefined) {

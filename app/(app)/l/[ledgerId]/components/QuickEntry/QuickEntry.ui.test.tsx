@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { Activity, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOAST_API } from "@/components/ui/Toast/hooks";
 import { account } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
@@ -788,6 +789,159 @@ describe("editing a movement", () => {
     await press("Editar este");
     expect(screen.getByText("sin edición")).toBeInTheDocument();
     expect(amountField()).toHaveValue("");
+  });
+
+  describe("of its category", () => {
+    const HOGAR_ID = "00000000-0000-4000-8000-000000000998";
+    const DIVISAS_ID = "00000000-0000-4000-8000-000000000997";
+    const MORE: typeof CATEGORIES = [
+      ...CATEGORIES,
+      { id: HOGAR_ID, type: "EXPENSE", name: "Hogar", icon: "other", colour: "neutral", movements: 0 },
+      { id: DIVISAS_ID, type: "CONVERSION", name: "Divisas", icon: "other", colour: "neutral", movements: 0 },
+    ];
+    const conversion = (received: string) =>
+      movement({
+        type: "CONVERSION",
+        direction: "MOVE",
+        draft: { kind: "MOVE", accountId: BANCO.accountId, toAccountId: DOLARES.accountId, categoryId: CAMBIO_ID, amount: "120000", received, note: "" },
+      });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    async function relabelling(target: TestWalletMovement = EXPENSE, handlers: ApiHandlers = {}) {
+      const view = await setupEdit(target, { "category.list": () => MORE, "category.assign": () => undefined, ...handlers });
+      await press("Editar este");
+      return view;
+    }
+    const saved = () => waitFor(() => expect(screen.getByText("sin edición")).toBeInTheDocument());
+    const note = () => panel().getByLabelText("Nota (opcional)");
+    const rate = () => panel().getByRole("textbox", { name: "Valor del cambio" });
+    const received = () => panel().getByRole("textbox", { name: /^Recibe \(/ });
+    async function retype(field: HTMLElement, text: string) {
+      await userEvent.clear(field);
+      await userEvent.type(field, text);
+    }
+
+    it("saves only the category when nothing else changed", async () => {
+      const success = vi.spyOn(TOAST_API, "success");
+      const { sent, inputsOf } = await relabelling();
+      await userEvent.click(radio("Hogar"));
+      await save();
+      await saved();
+      expect(inputsOf("category.assign")).toEqual([{ ledgerId: LEDGER_A, operationId: EXPENSE.operationId, categoryId: HOGAR_ID }]);
+      expect(sent()).toHaveLength(0);
+      expect(success).toHaveBeenCalledExactlyOnceWith("Cambios guardados");
+      expect(amountField()).toHaveValue("");
+      await waitFor(() => expect(inputsOf("category.list").length).toBeGreaterThan(1));
+    });
+
+    it.each([
+      ["its amount is written another way", () => retype(amountField(), "250,50")],
+      [
+        "another date is picked and put back",
+        async () => {
+          await typeDate("Fecha", "2026-12-15", panel());
+          await typeDate("Fecha", "2026-12-22", panel());
+        },
+      ],
+      ["its note only gains spaces", () => userEvent.type(note(), "  ")],
+      [
+        "a visit to another tab leaves a destination behind",
+        async () => {
+          await openTab("Mover");
+          await pick("Hacia", "Efectivo (ARS)");
+          await openTab("Gasto");
+        },
+      ],
+    ])("still saves only the category when %s", async (_what, touch) => {
+      const { sent, inputsOf } = await relabelling();
+      await touch();
+      await userEvent.click(radio("Hogar"));
+      await save();
+      await saved();
+      expect(inputsOf("category.assign")).toHaveLength(1);
+      expect(sent()).toHaveLength(0);
+    });
+
+    it.each([
+      ["what arrived is untouched", "100.5", async () => {}],
+      ["a typed rate gives what had arrived", "100", () => userEvent.type(rate(), "1200")],
+      ["what arrived is written another way", "100.5", () => retype(received(), "100,50")],
+    ])("saves only the category of a move between currencies when %s", async (_what, arrived, touch) => {
+      const target = conversion(arrived);
+      const { sent, inputsOf } = await relabelling(target);
+      await touch();
+      await userEvent.click(radio("Divisas"));
+      await save();
+      await saved();
+      expect(inputsOf("category.assign")).toEqual([{ ledgerId: LEDGER_A, operationId: target.operationId, categoryId: DIVISAS_ID }]);
+      expect(sent()).toHaveLength(0);
+    });
+
+    it.each([
+      ["the amount", () => retype(amountField(), "300"), { amount: "300" }],
+      ["the account", () => pick("Pagado con", "Efectivo (ARS)"), { accountId: EFECTIVO.accountId }],
+      ["the date", () => typeDate("Fecha", "2026-12-15", panel()), { at: "2026-12-15T18:00:00.000Z" }],
+      ["the note", () => userEvent.type(note(), " del centro"), { note: "Supermercado del centro" }],
+    ])("records an edit when %s changes too, with the chosen category", async (_what, change, changed) => {
+      const { sent, inputsOf } = await relabelling();
+      await change();
+      await userEvent.click(radio("Hogar"));
+      await save();
+      await saved();
+      expect(sent()).toEqual([expect.objectContaining({ ...changed, categoryId: HOGAR_ID, replaces: EXPENSE.operationId })]);
+      expect(inputsOf("category.assign")).toHaveLength(0);
+    });
+
+    it.each([
+      ["what arrived", "Divisas", () => retype(received(), "101"), { received: "101" }],
+      ["the destination", "Ahorro", () => pick("Hacia", "Efectivo (ARS)"), { toAccountId: EFECTIVO.accountId }],
+    ])("records an edit of a move when %s changes too", async (_what, category, change, changed) => {
+      const { sent, inputsOf } = await relabelling(conversion("100"));
+      await change();
+      await userEvent.click(radio(category));
+      await save();
+      await saved();
+      expect(sent()).toEqual([expect.objectContaining(changed)]);
+      expect(inputsOf("category.assign")).toHaveLength(0);
+    });
+
+    it("records an edit when the movement turns into another kind", async () => {
+      const { sent, inputsOf } = await relabelling();
+      await openTab("Ingreso");
+      await userEvent.click(radio("Sueldo"));
+      await save();
+      await saved();
+      expect(sent()).toEqual([expect.objectContaining({ kind: "INCOME", categoryId: SUELDO_ID, replaces: EXPENSE.operationId })]);
+      expect(inputsOf("category.assign")).toHaveLength(0);
+    });
+
+    it("shows the refusal of a locked period", async () => {
+      const { sent } = await relabelling(EXPENSE, {
+        "category.assign": () => {
+          throw apiError("2026-12-22 is on or before the lock date 2026-12-22", { code: "UNPROCESSABLE_CONTENT", appCode: "PERIOD_LOCKED" });
+        },
+      });
+      await userEvent.click(radio("Hogar"));
+      await save();
+      expect(await panel().findByRole("alert")).toHaveTextContent("Esa fecha está en un período bloqueado");
+      expect(screen.getByText(`editando ${EXPENSE.operationId}`)).toBeInTheDocument();
+      expect(radio("Hogar")).toBeChecked();
+      expect(sent()).toHaveLength(0);
+    });
+
+    it("forgets the duplicate warning of the save before it", async () => {
+      const duplicate = { ...SAVED, warnings: [{ operationId: "other", reason: "SAME_ACCOUNT_DATE_AMOUNT_AND_DESCRIPTION" }] };
+      await setupEdit(EXPENSE, { "category.list": () => MORE, "category.assign": () => undefined, "wallet.record": () => duplicate });
+      await fillExpense("10");
+      await save();
+      expect(await panel().findByText("Puede que sea un duplicado")).toBeInTheDocument();
+      await press("Editar este");
+      await userEvent.click(radio("Hogar"));
+      await save();
+      await saved();
+      expect(panel().queryByText("Puede que sea un duplicado")).not.toBeInTheDocument();
+    });
   });
 });
 
