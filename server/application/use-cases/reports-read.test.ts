@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AccountNotFoundError, NotAMemberError, ValidationError } from "@/server/application/errors";
+import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { NOON, setupPostingWorld } from "@/server/application/testing/posting-world";
 import { archiveLedger } from "@/server/application/use-cases/archive-ledger";
@@ -97,17 +98,17 @@ describe("read use cases", () => {
     const { world, ledgerId, ids, commands, run } = await setup();
     const base = { ledgerId, actor: OWNER };
     const { id } = await createCategory(world.deps, { ...base, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange" });
-    const spend = (description: string, categoryId?: string) =>
-      postOperation(world.deps, { ...base, command: commands.expenseArs("10", { description }), ...(categoryId !== undefined && { categoryId }) });
-    await spend("", id);
-    await spend("Cena", id);
+    const spend = (description: string) => postOperation(world.deps, { ...base, command: commands.expenseArs("10", { description }), categoryId: id });
     await spend("");
+    await spend("Cena");
+    // As one recorded before the category was required.
+    forgetCategory(world, ledgerId, (await spend("")).operationId);
     await run("write", (tx) => tx.categories.update(id, { status: "DELETED" }));
 
     const statement = await getAccountStatement(world.deps, { ...base, accountId: ids.cash });
 
     // The two movements of `setup` come first and keep their notes.
-    expect(statement.lines.slice(2).map((l) => l.description)).toEqual(["Comida", "Cena", ""]);
+    expect(statement.lines.slice(2).map((l) => l.description)).toEqual(["Comida", "Cena", "Sin categoría"]);
   });
 
   it("getJournal pages newest first without gaps or repeats, reversals and future entries included", async () => {
@@ -168,7 +169,9 @@ describe("read use cases", () => {
   });
 
   it("getJournal carries each movement's category, deleted ones included", async () => {
-    const { world, ledgerId, commands, run } = await setup();
+    const { world, ledgerId, commands, run, lunch } = await setup();
+    // As one recorded before the category was required.
+    forgetCategory(world, ledgerId, lunch.operationId);
     const base = { ledgerId, actor: OWNER };
     const look = { name: "Comida", icon: "food", colour: "orange" } as const;
     const { id } = await createCategory(world.deps, { ...base, type: "EXPENSE", ...look });

@@ -40,16 +40,16 @@ export async function setupRichLedger() {
 
   await post(commands.opening({ ...at("09:00"), amount: { currency: "ARS", amount: "50000" } }));
   await file(commands.transfer({ ...at("09:10"), toAccountId: closed }), saving);
-  await post(commands.transfer({ ...at("09:20"), fromAccountId: closed }));
+  await file(commands.transfer({ ...at("09:20"), fromAccountId: closed }), saving);
   await closeAccount(world.deps, { ledgerId, actor: OWNER, accountId: closed });
   await file(commands.income({ ...at("09:30"), externalRef: "PAY-1", evidenceRef: "0xabc" }), pay);
   for (const [amount, rate] of [["1", "1000"], ["2", "1100.5"], ["3", "1300"], ["4", "1400"], ["5", "1500.25"], ["6", "1600"]] as const) {
-    await post(commands.income({ ...at("10:00"), incomeLines: [{ accountId: ids.salary, amount: usdc(amount) }], rateOverrides: [{ base: "USDC", quote: "ARS", rate, reason: "payslip" }] }));
+    await file(commands.income({ ...at("10:00"), incomeLines: [{ accountId: ids.salary, amount: usdc(amount) }], rateOverrides: [{ base: "USDC", quote: "ARS", rate, reason: "payslip" }] }), pay);
   }
-  await post(commands.transfer({ ...at("11:00"), fromAccountId: ids.bank, toAccountId: wallet, amount: usdc("18.5") }));
+  await file(commands.transfer({ ...at("11:00"), fromAccountId: ids.bank, toAccountId: wallet, amount: usdc("18.5") }), saving);
   await file(commands.expenseUsdc("9.5", { ...at("11:30"), assetAccountId: wallet, lines: [{ accountId: bakery, amount: usdc("9.5") }] }), food);
   await file(commands.conversion({ ...at("11:40") }), exchange);
-  await post(commands.conversion({ ...at("11:50"), fromAccountId: wallet, toAccountId: usd, from: usdc("4"), to: { currency: "USD", amount: "3.99" } }));
+  await file(commands.conversion({ ...at("11:50"), fromAccountId: wallet, toAccountId: usd, from: usdc("4"), to: { currency: "USD", amount: "3.99" } }), exchange);
   const undone = await file(commands.expenseUsdc("3"), trips);
   await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: undone.operationId, idempotencyKey: "undo", reason: "never happened" });
   await deleteCategory(world.deps, { ledgerId, actor: OWNER, categoryId: trips });

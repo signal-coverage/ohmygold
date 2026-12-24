@@ -1,4 +1,5 @@
 import { toJson } from "@/server/application/audit";
+import { isCategoryType } from "@/server/application/categories/consts";
 import type { PostCommand } from "@/server/application/commands";
 import { commandPayload } from "@/server/application/commands";
 import {
@@ -12,7 +13,7 @@ import {
   touchedLotKeys,
   type DuplicateWarning,
 } from "@/server/application/context";
-import { IdempotencyConflictError, StoreInvariantError } from "@/server/application/errors";
+import { IdempotencyConflictError, StoreInvariantError, ValidationError } from "@/server/application/errors";
 import { planOperation } from "@/server/application/plan-operation";
 import type { Ids, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
@@ -76,8 +77,13 @@ export async function postInTx(
   input: {
     ledger: LedgerRecord;
     command: PostCommand;
-    /** The movement's category. It is stored beside the operation, never in its payload. */
+    /** The movement's category, required of every type that takes one. It is stored beside the operation, never in its payload. */
     categoryId?: string;
+    /**
+     * Instead of `categoryId`, the one a correction carries over from the operation it replaces. Nobody is choosing it, so
+     * it is not checked: one deleted since is no reason to refuse.
+     */
+    keptCategoryId?: string;
     /** Set when the operation replaces another one (a correction). */
     supersedes?: { operationId: string };
     original?: Provenance;
@@ -86,6 +92,7 @@ export async function postInTx(
   },
 ): Promise<PostedOperation> {
   const { ledger, command, categoryId } = input;
+  const label = categoryId ?? input.keptCategoryId;
   const { ids } = deps;
   const postable = (accounts: Array<{ id: string; status: "OPEN" | "CLOSED"; openedAt: string }>) =>
     assertPostable({
@@ -99,6 +106,7 @@ export async function postInTx(
   // Ledger-wide guards first, so an archived ledger or a locked period is reported before anything else.
   postable([]);
   if (categoryId !== undefined) await requireCategory(tx, categoryId, command.type);
+  else if (label === undefined && isCategoryType(command.type)) throw new ValidationError(["categoryId: elija una categoría"]);
 
   await ensureFxClearing(tx, fxClearingCodes(command, ledger.functional.code), ids);
   const { ctx, accounts } = await loadPostingContext(tx, { ledger, effectiveAt: command.effectiveAt, currencyCodes: currencyCodesOf(command), ids: input.lotIds ?? ids });
@@ -125,7 +133,7 @@ export async function postInTx(
   for (const posting of planned.postings) {
     for (const found of await tx.operations.findDuplicates({ accountId: posting.accountId, effectiveDate, amount: posting.amount, description: command.description })) {
       // The same figures under another category are another movement, not this one entered twice.
-      if ((await tx.categories.labelOf(found.id)) === (categoryId ?? null)) duplicates.set(found.id, found);
+      if ((await tx.categories.labelOf(found.id)) === (label ?? null)) duplicates.set(found.id, found);
     }
   }
 
@@ -145,7 +153,7 @@ export async function postInTx(
     ...(input.supersedes !== undefined && { supersedesOperationId: input.supersedes.operationId }),
     ...provenanceFields(input.original),
   });
-  if (categoryId !== undefined) await tx.categories.label(operationId, categoryId);
+  if (label !== undefined) await tx.categories.label(operationId, label);
 
   const postings: PostedPosting[] = planned.postings.map((p) => ({ ...p, id: ids.newId() }));
   const entryId = ids.newId();

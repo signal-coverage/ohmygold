@@ -13,8 +13,6 @@ export interface CategoryLook extends CategoryColour {
 }
 
 export interface CategoryIconProps {
-  /** The category's name. Without one, or with a name no starter category has, the icon is the generic one. */
-  name?: string;
   /** The category's own icon and colour. Together they win over everything else. */
   icon?: CategoryIconKey;
   colour?: CategoryColourKey;

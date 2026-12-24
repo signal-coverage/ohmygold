@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { NotAMemberError, ValidationError } from "@/server/application/errors";
 import type { UnitOfWork } from "@/server/application/ports";
+import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { assignCategory } from "@/server/application/use-cases/assign-category";
@@ -26,7 +27,13 @@ async function setup() {
       ...(categoryId !== undefined && { categoryId: categoryId as string }),
     });
   const reverse = (operationId: string) => reverseOperation(wallet.world.deps, { ...base, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
-  return { ...wallet, commands, movements, items, correct, reverse };
+  /** Posts `command` as it could be before the category was required: with none. */
+  const postUnlabelled = async (command: Record<string, unknown>) => {
+    const posted = await wallet.post(command);
+    forgetCategory(wallet.world, wallet.ledgerId, posted.operationId);
+    return posted;
+  };
+  return { ...wallet, commands, movements, items, correct, reverse, postUnlabelled };
 }
 
 const money = (currency: string, amount: string) => ({ currency, amount });
@@ -69,7 +76,7 @@ describe("getWalletMovements", () => {
 
   it("takes name, look and title from the label, renamed or deleted included", async () => {
     const wallet = await setup();
-    const { world, ledgerId, post, commands, items, run } = wallet;
+    const { world, ledgerId, post, postUnlabelled, commands, items, run } = wallet;
     const base = { ledgerId, actor: OWNER };
     const label = async (operationId: string, type: "EXPENSE" | "TRANSFER", name: string) => {
       const { id: categoryId } = await createCategory(world.deps, { ...base, type, name, icon: "house", colour: "violet" });
@@ -78,17 +85,18 @@ describe("getWalletMovements", () => {
     };
     const expense = await label((await post(commands.expense("250", "Comida", "2026-03-05", { description: "" }))).operationId, "EXPENSE", "Super");
     await label((await post(commands.transfer("100", "2026-03-04", { description: "" }))).operationId, "TRANSFER", "Ahorro");
-    await post(commands.expense("10", "Comida", "2026-03-03", { description: "", categoryId: undefined }));
+    await postUnlabelled(commands.expense("10", "Comida", "2026-03-03", { description: "" }));
     await post(commands.expense("5", "Comida", "2026-03-02", { description: "typed" }));
     const look = { categoryIcon: "house", categoryColour: "violet" };
 
     expect(await items()).toMatchObject([
       { description: "Super", categoryName: "Super", ...look },
       { description: "Ahorro", categoryName: "Ahorro", direction: "MOVE", ...look },
-      { description: "Gastos", categoryName: "Gastos" },
+      { description: "Sin categoría", accountName: "Banco" },
       { description: "typed", categoryName: "Comida" },
     ]);
     const [, , unlabelled] = await items();
+    expect(unlabelled).not.toHaveProperty("categoryName");
     expect(unlabelled).not.toHaveProperty("categoryIcon");
     expect(unlabelled).not.toHaveProperty("categoryColour");
 
@@ -98,12 +106,12 @@ describe("getWalletMovements", () => {
     expect((await items())[0]).toMatchObject({ description: "Almacén", categoryName: "Almacén", categoryIcon: "house" });
   });
 
-  // A move has no account to be named after, so it must not be left with no title at all.
-  it.each(["transfer", "buyUsd"] as const)("titles a %s with no note and no category as a move", async (kind) => {
-    const { post, commands, items } = await setup();
-    const over = { description: "", categoryId: undefined };
-    await post(kind === "transfer" ? commands.transfer("100", "2026-03-04", over) : commands.buyUsd("500", "0.5", "2026-03-04", over));
-    expect((await items())[0]!.description).toBe("Movimiento entre cuentas");
+  // Only what was recorded before the category was required can be left with neither.
+  it.each(["transfer", "buyUsd"] as const)("never leaves a %s with no note and no category without a title", async (kind) => {
+    const { postUnlabelled, commands, items } = await setup();
+    const over = { description: "" };
+    await postUnlabelled(kind === "transfer" ? commands.transfer("100", "2026-03-04", over) : commands.buyUsd("500", "0.5", "2026-03-04", over));
+    expect((await items())[0]!.description).toBe("Sin categoría");
   });
 
   it("leaves out an annulled movement and its reversal", async () => {
@@ -153,11 +161,11 @@ describe("getWalletMovements", () => {
   });
 
   it("gives no draft for what the panel cannot hold", async () => {
-    const { world, ledgerId, post, commands, items, id, category } = await setup();
+    const { world, ledgerId, post, postUnlabelled, commands, items, id, category } = await setup();
     await post(commands.opening("Banco", "1000"));
     await post(commands.openingUsd("100", "100000"));
     const { accountId: crypto } = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Cripto", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" });
-    await post(commands.expense("6", "Comida", "2026-03-08", { description: "with no label", categoryId: undefined }));
+    await postUnlabelled(commands.expense("6", "Comida", "2026-03-08", { description: "with no label" }));
     await post({
       type: "CONVERSION",
       fromAccountId: id("Dólares"),

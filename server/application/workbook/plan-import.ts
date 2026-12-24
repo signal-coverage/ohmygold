@@ -323,7 +323,10 @@ function planReversalRow(row: OperationRow, report: Report): PlannedOperation | 
 
 /** The rules of `requireCategory`, told at the cell; a deleted category is judged by the live movements under it, after posting. */
 function checkCategory({ type, category }: OperationRow, categories: ReadonlyMap<string, CategoryRow>, report: Report): void {
-  if (category === undefined) return;
+  if (category === undefined) {
+    if (isCategoryType(type)) report("Category", `es obligatoria en una operación de tipo ${valueLabel(type)}: escriba la clave de una fila de ${sheetLabel("Categories")}`);
+    return;
+  }
   const found = categories.get(category);
   if (!found) report("Category", `ninguna fila de ${sheetLabel("Categories")} tiene la clave ${quoted(category)}`);
   else if (!isCategoryType(type)) report("Category", `una operación de tipo ${valueLabel(type)} no lleva categoría; deje la celda vacía`);

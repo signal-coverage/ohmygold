@@ -4,12 +4,13 @@ import { IdempotencyConflictError, OperationNotFoundError, ValidationError } fro
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
+import { createCategory } from "@/server/application/use-cases/create-category";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 import { CannotReverseReversalError, LotInUseError, PeriodLockedError, RateNotFoundError, d, verifyChain } from "@/server/domain";
 
 async function setup() {
   const base = await setupPostingWorld();
-  const correct = (operationId: string, replacement: unknown, over: { reason?: string; reverseAt?: Date; redateIfLocked?: boolean } = {}) =>
+  const correct = (operationId: string, replacement: unknown, over: { reason?: string; reverseAt?: Date; redateIfLocked?: boolean; categoryId?: string } = {}) =>
     correctOperation(base.world.deps, {
       ledgerId: base.ledgerId,
       actor: OWNER,
@@ -17,6 +18,7 @@ async function setup() {
       reason: over.reason ?? "wrong amount",
       replacement,
       ...(over.reverseAt && { reverseAt: over.reverseAt }),
+      ...(over.categoryId !== undefined && { categoryId: over.categoryId }),
       ...(over.redateIfLocked !== undefined && { redateIfLocked: over.redateIfLocked }),
     });
   return { ...base, correct };
@@ -97,11 +99,13 @@ describe("correctOperation", () => {
 
   describe("atomicity", () => {
     it("does not persist the reversal when the replacement is rejected for a missing rate", async () => {
-      const { post, commands, correct, run, stats } = await setup();
+      const { world, ledgerId, post, commands, correct, run, stats } = await setup();
       await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
       const original = await post(commands.expenseArs("250"));
+      // Another type than the original's, so it names its own category.
+      const { id: categoryId } = await createCategory(world.deps, { ledgerId, actor: OWNER, type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald" });
       const before = await stats();
-      await expect(correct(original.operationId, commands.income({ effectiveAt: "2026-02-01T12:00:00.000Z" }))).rejects.toBeInstanceOf(RateNotFoundError);
+      await expect(correct(original.operationId, commands.income({ effectiveAt: "2026-02-01T12:00:00.000Z" }), { categoryId })).rejects.toBeInstanceOf(RateNotFoundError);
       expect(await stats()).toEqual(before);
       expect(await run("read", (tx) => tx.operations.reversalOf(original.operationId))).toBeNull();
     });

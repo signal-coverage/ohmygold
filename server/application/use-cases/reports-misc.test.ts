@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ForbiddenError, NotAMemberError, ValidationError } from "@/server/application/errors";
 import { SYSTEM_KEYS } from "@/server/application/system-keys";
+import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { createCategory } from "@/server/application/use-cases/create-category";
@@ -37,7 +38,9 @@ describe("period reports", () => {
   });
 
   it("shows one row per category, not per account", async () => {
-    const { world, ledgerId, commands, run, ids } = await setup();
+    const { world, ledgerId, commands, run, ids, lunch } = await setup();
+    // As one recorded before the category was required.
+    forgetCategory(world, ledgerId, lunch.operationId);
     const base = { ledgerId, actor: OWNER };
     const spending = await run("read", async (tx) => (await tx.accounts.info()).find((a) => a.systemKey === SYSTEM_KEYS.expenses)!.id);
     const { id } = await createCategory(world.deps, { ...base, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange" });

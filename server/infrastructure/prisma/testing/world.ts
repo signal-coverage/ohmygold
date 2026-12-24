@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Actor } from "@/server/application/ports";
+import { defaultCategories } from "@/server/application/testing/default-categories";
 import { manualClock } from "@/server/application/testing/deps";
 import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
 import { createAccount } from "@/server/application/use-cases/create-account";
@@ -62,7 +63,9 @@ export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
     sellUsdc: (usdc: string, ars: string, over: Record<string, unknown> = {}) =>
       common({ type: "CONVERSION", fromAccountId: ids.bank, toAccountId: ids.cash, from: { currency: "USDC", amount: usdc }, to: { currency: "ARS", amount: ars }, ...over }),
   };
-  const post = (command: unknown) => postOperation(deps, { ledgerId, actor, command });
+  const filed = defaultCategories(deps.uow, ledgerId, actor);
+  /** Posts `command` under a category of its type, when the type takes one. */
+  const post = async (command: unknown) => postOperation(deps, { ledgerId, actor, command, ...(await filed(command)) });
   return { ledgerId, actor, ids, commands, post };
 }
 

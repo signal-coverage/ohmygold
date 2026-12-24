@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CategoryType } from "@/server/application/categories/consts";
 import { IdempotencyConflictError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
+import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { assignCategory } from "@/server/application/use-cases/assign-category";
@@ -22,12 +23,37 @@ const correct = (operationId: string, replacement: unknown, categoryId?: string)
   correctOperation(w.world.deps, { ...base(), operationId, reason: "wrong", replacement, ...(categoryId !== undefined && { categoryId }) });
 const labelOf = (operationId: string) => w.run("read", (tx) => tx.categories.labelOf(operationId));
 const operationCount = () => w.run("read", async (tx) => (await tx.operations.all()).length);
+/** An expense recorded before the category was required: nothing can post one now. */
+const unlabelledExpense = async () => {
+  const { operationId } = await post(w.commands.expenseArs("20"), await category("Antes"));
+  forgetCategory(w.world, w.ledgerId, operationId);
+  return operationId;
+};
+
+const MISSING = "categoryId: elija una categoría";
 
 describe("the category of a new movement", () => {
   it("labels the operation it posts", async () => {
     const id = await category("Comida");
     const { operationId } = await post(w.commands.expenseArs("10"), id);
     expect(await labelOf(operationId)).toBe(id);
+  });
+
+  it("refuses an expense, income, transfer or conversion without a category, writing nothing", async () => {
+    const before = await w.stats();
+    for (const command of [w.commands.expenseArs("10"), w.commands.income(), w.commands.transfer(), w.commands.conversion()]) {
+      const attempt = post(command);
+      await expect(attempt).rejects.toThrow(ValidationError);
+      await expect(attempt).rejects.toThrow(MISSING);
+    }
+    expect(await w.stats()).toEqual(before);
+    expect(await operationCount()).toBe(0);
+  });
+
+  it("asks none of an opening balance or an adjustment", async () => {
+    await post(w.commands.opening());
+    await post(w.commands.adjustment());
+    expect(await operationCount()).toBe(2);
   });
 
   it("refuses a category of another type, a deleted one and an unknown one, writing nothing", async () => {
@@ -50,7 +76,7 @@ describe("the category of a new movement", () => {
   });
 
   it("writes nothing when a correction names a category it cannot take", async () => {
-    const { operationId } = await post(w.commands.expenseArs("10"));
+    const { operationId } = await post(w.commands.expenseArs("10"), await category("Comida"));
     const before = await w.stats();
     await expect(correct(operationId, w.commands.expenseArs("20"), await category("Sueldo", "INCOME"))).rejects.toThrow("debe ser una categoría de gastos");
     expect(await w.stats()).toEqual({ ...before, audit: before.audit + 1 }); // the one row is the new category
@@ -114,12 +140,13 @@ describe("the category of a correction that names none", () => {
     expect(await labelOf(result.operationId)).toBe(id);
   });
 
-  it("stays none when the replacement is of another type, or the original had none", async () => {
+  it("is missing, and refused, when the replacement is of another type or the original had none", async () => {
     const labelled = await post(w.commands.expenseArs("10"), await category("Comida"));
-    const retyped = await correct(labelled.operationId, w.commands.transfer());
-    const bare = await post(w.commands.expenseArs("20"));
-    const again = await correct(bare.operationId, w.commands.expenseArs("25"));
-    expect([await labelOf(retyped.operationId), await labelOf(again.operationId)]).toEqual([null, null]);
+    const bare = await unlabelledExpense();
+    const before = await w.stats();
+    await expect(correct(labelled.operationId, w.commands.transfer())).rejects.toThrow(MISSING);
+    await expect(correct(bare, w.commands.expenseArs("25"))).rejects.toThrow(MISSING);
+    expect(await w.stats()).toEqual(before);
   });
 
   it("replays without writing anything, even after the label was changed", async () => {
@@ -165,7 +192,7 @@ describe("assignCategory", () => {
 
   it("labels a movement that had no category", async () => {
     const food = await category("Comida");
-    const { operationId } = await post(w.commands.expenseArs("10"));
+    const operationId = await unlabelledExpense();
     await assign(operationId, food);
     expect(await labelOf(operationId)).toBe(food);
     expect(await changes()).toMatchObject([{ before: { categoryId: null }, after: { categoryId: food } }]);
@@ -216,7 +243,7 @@ describe("assignCategory", () => {
     const opening = await post(w.commands.opening());
     await expect(assign(opening.operationId, food)).rejects.toThrow("un saldo inicial o un ajuste no llevan categoría");
     await expect(assign("6f1a0d8e-9c1b-4f55-8d0f-2b6a3f9c1a77", food)).rejects.toThrow(OperationNotFoundError);
-    const { operationId } = await post(w.commands.expenseArs("10"));
+    const operationId = await unlabelledExpense();
     await w.run("write", (tx) => tx.ledgers.update({ status: "ARCHIVED" }));
     await expect(assign(operationId, food)).rejects.toThrow(LedgerArchivedError);
     expect(await labelOf(operationId)).toBeNull();

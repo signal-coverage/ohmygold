@@ -12,7 +12,7 @@ export function CategoryRow({ category: { name, icon, colour, amount, percent },
   const money = useMoneyText();
   return (
     <li aria-labelledby={nameId} className={ROW}>
-      <CategoryIcon name={name} icon={icon} colour={colour} />
+      <CategoryIcon icon={icon} colour={colour} />
       <div className={WHAT}>
         <span id={nameId} className={NAME}>
           {name}

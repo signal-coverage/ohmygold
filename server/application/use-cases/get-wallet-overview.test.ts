@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { NotAMemberError } from "@/server/application/errors";
 import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
+import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { assignCategory } from "@/server/application/use-cases/assign-category";
@@ -132,6 +133,38 @@ describe("getWalletOverview", () => {
 
     expect(o.spending[0]!.categories).toEqual([{ categoryId: supermarket, name: "Super", icon: "other", colour: "neutral", amount: "30", percent: 100 }]);
     expect(o.flows[0]).toMatchObject({ spent: "30", earned: "500" });
+  });
+
+  // Only what was recorded before the category was required has none.
+  it("files what has no category under the account it was posted to, as the income and expense report does", async () => {
+    const { world, ledgerId, id, post, commands, overview } = await setup();
+    const { operationId } = await post(commands.expense("30", "Comida", "2026-03-02"));
+    forgetCategory(world, ledgerId, operationId);
+
+    expect((await overview()).spending[0]!.categories).toEqual([{ categoryId: id("Gastos"), name: "Gastos", icon: "other", colour: "neutral", amount: "30", percent: 100 }]);
+  });
+
+  it("does not file a posting under a category of another kind, as the income and expense report does not", async () => {
+    const { id, category, post, commands, overview, run } = await setup();
+    const { operationId } = await post(commands.expense("30", "Comida", "2026-03-02"));
+    await run("write", (tx) => tx.categories.label(operationId, category("Sueldo")));
+
+    const o = await overview();
+
+    expect(o.spending[0]!.categories).toEqual([expect.objectContaining({ categoryId: id("Gastos"), name: "Gastos", amount: "30" })]);
+    expect(o.flows[0]).toMatchObject({ spent: "30", earned: "0" });
+  });
+
+  it("counts only what reaches the books' own expense and income accounts", async () => {
+    const { commands, overview, post, run } = await setup();
+    const own = randomUUID();
+    await run("write", (tx) => tx.accounts.create({ id: own, kind: "EXPENSE", name: "Kiosco", subtype: "FOOD", openedAt: "2026-01-01" }));
+    await post(commands.expense("30", "Comida", "2026-03-02", { lines: [{ accountId: own, amount: { currency: "ARS", amount: "30" } }] }));
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "0" });
+    expect(o.spending[0]!.categories).toEqual([]);
   });
 
   it("counts neither a move nor an adjustment as spending", async () => {

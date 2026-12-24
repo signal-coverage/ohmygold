@@ -41,12 +41,11 @@ export interface CurrencyFlow {
 }
 
 export interface CategorySpending {
-  /** The category's id, or the account's for what has none. */
+  /** The category's id, or the account's for what has none: only what was recorded before the category was required. */
   categoryId: string;
   name: string;
-  /** Only a category has a look of its own. */
-  icon?: CategoryIconKey;
-  colour?: CategoryColourKey;
+  icon: CategoryIconKey;
+  colour: CategoryColourKey;
   amount: string;
   percent: number;
 }
@@ -71,8 +70,11 @@ export interface WalletOverview {
   spending: CurrencySpending[];
 }
 
-/** What spending is gathered under: a category, or an account for what has none. */
+/** What spending is gathered under. */
 type Group = Pick<CategorySpending, "categoryId" | "name" | "icon" | "colour">;
+
+/** How what is filed under no category looks. */
+const UNCATEGORIZED_LOOK = { icon: "other", colour: "neutral" } as const;
 
 /** One posting to a category: what it adds to the spending or to the income of its month. */
 interface CategoryPosting {
@@ -136,8 +138,12 @@ function categoryPostings(ctx: ReportContext, entries: ReportContext["entries"])
     return entry.postings.flatMap((posting) => {
       const account = accounts.get(posting.accountId);
       if (!account) return [];
+      // As in the income and expense report: a category holds one kind only, and what has none of its own kind counts
+      // under its account.
       const group: Group =
-        label ? { categoryId: label.id, name: label.name, icon: label.icon, colour: label.colour } : { categoryId: account.id, name: account.name };
+        label?.type === account.kind
+          ? { categoryId: label.id, name: label.name, icon: label.icon, colour: label.colour }
+          : { categoryId: account.id, name: account.name, ...UNCATEGORIZED_LOOK };
       const amount = account.kind === "EXPENSE" ? posting.amount : posting.amount.negated();
       return [{ month: dateOf(entry.effectiveAt).slice(0, 7), currency: posting.currency.code, kind: account.kind, group, amount }];
     });

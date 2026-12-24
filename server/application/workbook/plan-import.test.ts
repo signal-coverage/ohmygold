@@ -26,6 +26,21 @@ describe("planImport, on categories", () => {
     expect(plan!.categories).toEqual(exported.categories);
   });
 
+  it.each([
+    ["EXPENSE", "Gasto"],
+    ["INCOME", "Ingreso"],
+    ["TRANSFER", "Transferencia"],
+    ["CONVERSION", "Conversión"],
+  ] as const)("reports a movement without category (%s)", (type, shown) => {
+    const { plan, issues, damaged } = plannedAfter((data) => {
+      const row = operation(data, type);
+      delete row.category;
+      return row.at.row;
+    });
+    expect(plan).toBeUndefined();
+    expect(issues).toEqual([{ sheet: "Operaciones", row: damaged, column: "Categoría", message: `es obligatoria en una operación de tipo ${shown}: escriba la clave de una fila de Categorías` }]);
+  });
+
   it("reports an unknown category key at its row", () => {
     const { issues, damaged } = plannedAfter((data) => {
       const row = operation(data, "INCOME");

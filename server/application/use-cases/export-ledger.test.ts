@@ -72,7 +72,8 @@ describe("exportLedger", () => {
     const { data } = await doExport();
     expect(new Set(data.accounts.map((a) => a.kind))).toEqual(new Set(["ASSET", "EQUITY", "INCOME", "EXPENSE"]));
     expect(data.accounts.map((a) => a.key)).toEqual(data.accounts.map((_, i) => `CTA-${i + 1}`));
-    expect(data.categories).toEqual([]);
+    // Only the ones the movements were filed under: no account is listed as a category.
+    expect(data.categories.map((c) => c.name)).toEqual(["Any EXPENSE", "Any INCOME", "Any CONVERSION"]);
     expect(data.accounts.find((a) => a.name === "Saldos iniciales")).toMatchObject({ systemKey: "OPENING_BALANCES" });
     expect(data.accounts.find((a) => a.name === "Savings ARS")).toMatchObject({ status: "CLOSED", currency: "ARS", openedAt: "2026-01-01" });
 
@@ -100,13 +101,19 @@ describe("exportLedger", () => {
 
     const { data } = await doExport();
     const at2 = (row: number) => ({ sheet: "Categories", row });
+    /** The ones the movements of `setup` were filed under. */
+    const any = (row: number, type: CategoryType) => ({ at: at2(row), key: `CAT-${row - 1}`, type, name: `Any ${type}`, icon: "other", colour: "neutral", status: "ACTIVE" });
     expect(data.categories).toEqual([
-      { at: at2(2), key: "CAT-1", type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", status: "ACTIVE" },
-      { at: at2(3), key: "CAT-2", type: "EXPENSE", name: "Viajes", icon: "transport", colour: "sky", status: "DELETED" },
-      { at: at2(4), key: "CAT-3", type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald", status: "ACTIVE" },
+      any(2, "EXPENSE"),
+      { at: at2(3), key: "CAT-2", type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", status: "ACTIVE" },
+      { at: at2(4), key: "CAT-3", type: "EXPENSE", name: "Viajes", icon: "transport", colour: "sky", status: "DELETED" },
+      any(5, "INCOME"),
+      { at: at2(6), key: "CAT-5", type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald", status: "ACTIVE" },
+      any(7, "CONVERSION"),
     ]);
     // The annulled movement keeps naming its category; the reversal row carries none.
-    expect(data.operations.map((o) => o.category)).toEqual([...Array<undefined>(8).fill(undefined), "CAT-1", "CAT-3", "CAT-2", undefined]);
+    const ofSetup = [undefined, "CAT-4", "CAT-6", "CAT-1", undefined, "CAT-1", undefined, "CAT-1"];
+    expect(data.operations.map((o) => o.category)).toEqual([...ofSetup, "CAT-2", "CAT-5", "CAT-3", undefined]);
     expect(data.operations.at(-1)).toMatchObject({ type: "REVERSAL", reverses: "OP-11" });
   });
 

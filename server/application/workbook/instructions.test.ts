@@ -27,7 +27,7 @@ describe("the instructions in every workbook", () => {
   it("put every kind of account on the accounts sheet, and keep categories apart from them", () => {
     expect(lineFor("Cuentas")).toMatch(/Activo, Pasivo, Capital, Ingreso y Gasto/);
     expect(lineFor("Categorías")).toMatch(/no son cuentas/i);
-    expect(lineFor("Operaciones")).toMatch(/Categoría/);
+    expect(lineFor("Operaciones")).toMatch(/Categoría es obligatoria en un gasto, un ingreso, una transferencia y una conversión/);
   });
 
   it("tell the user to set the period lock again", () => {

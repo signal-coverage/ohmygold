@@ -40,21 +40,5 @@ export const COLOUR_BY_KEY: Readonly<Record<CategoryColourKey, CategoryColour>> 
   neutral: NEUTRAL,
 };
 
-/** Looks for common category names, used by what carries no icon and colour of its own. */
-export const STARTER_LOOKS: ReadonlyMap<string, CategoryLook> = new Map([
-  ["Comida", { Icon: FoodIcon, ...ORANGE }],
-  ["Transporte", { Icon: TransportIcon, ...SKY }],
-  ["Servicios", { Icon: UtilitiesIcon, ...AMBER }],
-  ["Salud", { Icon: HealthIcon, ...ROSE }],
-  ["Hogar", { Icon: HouseIcon, ...VIOLET }],
-  ["Ocio", { Icon: LeisureIcon, ...PINK }],
-  ["Otros", { Icon: OtherIcon, ...NEUTRAL }],
-  ["Sueldo", { Icon: SalaryIcon, ...EMERALD }],
-  ["Otros ingresos", { Icon: IncomeIcon, ...TEAL }],
-]);
-
-/** What a category of the user's own takes one of, by its name. */
-export const OWN_COLOURS: readonly CategoryColour[] = [ORANGE, SKY, AMBER, ROSE, VIOLET, PINK, EMERALD, TEAL];
-
 export const MOVE_LOOK: CategoryLook = { Icon: TransferIcon, ...NEUTRAL };
 export const NO_CATEGORY_LOOK: CategoryLook = { Icon: OtherIcon, ...NEUTRAL };

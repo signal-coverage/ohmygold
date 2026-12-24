@@ -140,7 +140,7 @@ describe("spending by category", () => {
         overview({
           spending: [
             { currency: "ARS", total: "0", categories: [] },
-            { currency: "USD", total: "10", categories: [{ categoryId: "ocio", name: "Ocio", amount: "10", percent: 100 }] },
+            { currency: "USD", total: "10", categories: [{ categoryId: "ocio", name: "Ocio", icon: "leisure", colour: "pink", amount: "10", percent: 100 }] },
           ],
         }),
     });

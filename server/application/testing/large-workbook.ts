@@ -1,14 +1,16 @@
+import { CATEGORY_TYPES, isCategoryType } from "@/server/application/categories/consts";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { FILE_HASH } from "@/server/application/testing/rich-ledger";
 import { exportLedger } from "@/server/application/use-cases/export-ledger";
 import { previewImport } from "@/server/application/use-cases/preview-import";
-import type { AccountRow, OperationRow, WorkbookData } from "@/server/application/workbook/model";
+import type { AccountRow, CategoryRow, OperationRow, WorkbookData } from "@/server/application/workbook/model";
 import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec } from "@/server/application/system-keys";
 
 /**
  * A valid workbook with `count` operations, one a minute: USDC salaries (each opens a lot), ARS purchases of USDC,
- * expenses that draw on several lots, transfers and reversals. Its Journal comes from the in-memory import.
+ * expenses that draw on several lots, transfers and reversals, each movement under a category of its type. Its Journal
+ * comes from the in-memory import.
  */
 export async function largeWorkbook(count: number): Promise<WorkbookData> {
   const { world, ledgerId } = await setupPostingWorld();
@@ -20,11 +22,21 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
   const ars = (amount: string) => ({ currency: "ARS", amount });
   const rate = (n: number) => ({ rateOverrides: [{ base: "USDC", quote: "ARS", rate: `${1000 + (n % 97)}.${10 + (n % 89)}`, reason: "bank rate" }] });
 
+  const categories = CATEGORY_TYPES.map((type, i): CategoryRow => ({ at: { sheet: "Categories", row: i + 2 }, key: `CAT-${type}`, type, name: `Any ${type}`, icon: "other", colour: "neutral", status: "ACTIVE" }));
+
   const operations = Array.from({ length: count }, (_, i): OperationRow => {
     const effectiveAt = new Date(start + i * 60_000).toISOString();
     const head = { effectiveAt, description: `operation ${i + 1}` };
     const at = { sheet: "Operations" as const, row: i + 2 };
-    const post = (payload: Record<string, unknown> & { type: OperationRow["type"] }): OperationRow => ({ at, key: `OP-${i + 1}`, type: payload.type, ...head, ruleVersion: 1, payload: { ...payload, ...head } });
+    const post = (payload: Record<string, unknown> & { type: OperationRow["type"] }): OperationRow => ({
+      at,
+      key: `OP-${i + 1}`,
+      type: payload.type,
+      ...head,
+      ruleVersion: 1,
+      ...(isCategoryType(payload.type) && { category: `CAT-${payload.type}` }),
+      payload: { ...payload, ...head },
+    });
     if (i === 0) return post({ type: "OPENING_BALANCE", accountId: cash, amount: ars("900000000") });
     switch (i % 8) {
       case 1:
@@ -49,7 +61,7 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
     const { key: systemKey, name, kind, subtype, currency } = fxClearingSpec(code);
     return { at: { sheet: "Accounts", row: data.accounts.length + i + 2 }, key: `FX-${code}`, name, kind, subtype, ...(currency !== undefined && { currency }), openedAt: SYSTEM_ACCOUNT_OPENED_AT, status: "OPEN", systemKey };
   });
-  const unchecked = { ...data, accounts: [...data.accounts, ...clearing], operations, journal: [] };
+  const unchecked = { ...data, accounts: [...data.accounts, ...clearing], categories, operations, journal: [] };
   const { issues, balances } = await previewImport(world.deps, { actor: OWNER, data: unchecked, fileHash: FILE_HASH, name: "Large" });
   if (balances.length === 0) throw new Error(`the synthetic workbook is wrong: ${JSON.stringify(issues)}`);
   return { ...unchecked, journal: balances.map((b, i) => ({ at: { sheet: "Journal", row: i + 2 }, ...b })) };

@@ -45,7 +45,7 @@ export function overview(over: Partial<TestWalletOverview> = {}): TestWalletOver
     ],
     accounts: [BANCO, EFECTIVO, DOLARES],
     flows: [flow("ARS", "250", "500")],
-    spending: [{ currency: "ARS", total: "250", categories: [{ categoryId: COMIDA_ID, name: "Comida", amount: "250", percent: 100 }] }],
+    spending: [{ currency: "ARS", total: "250", categories: [{ categoryId: COMIDA_ID, name: "Comida", icon: "food", colour: "orange", amount: "250", percent: 100 }] }],
     ...over,
   };
 }

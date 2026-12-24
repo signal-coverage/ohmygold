@@ -20,8 +20,8 @@ export interface CorrectOperationInput {
   /** The `PostCommand` that takes the original's place. Its idempotency key makes the whole call replay-safe. */
   replacement: unknown;
   /**
-   * The replacement's category; without one it keeps the original's, if it is of the same type. The original keeps its
-   * own, and so does its reversal.
+   * The replacement's category; without one it keeps the original's, if it is of the same type, and is refused if there is
+   * none to keep. The original keeps its own, and so does its reversal.
    */
   categoryId?: string;
   /** Date of the reversal; defaults to now. The replacement keeps the date its own command carries. */
@@ -108,21 +108,17 @@ export async function correctInTx(tx: LedgerTx, deps: UseCaseDeps, input: Correc
     ...(input.reverseAt !== undefined && { requestedEffectiveAt: input.reverseAt }),
   });
   const replacement = await input.build(null);
+  // A correction that names no category leaves it as it was.
+  const kept = categoryId === undefined && replacement.type === original.type ? await tx.categories.labelOf(operationId) : null;
   const posted = await postInTx(tx, deps, {
     ledger,
     command: replacement,
     ...(categoryId !== undefined && { categoryId }),
+    ...(kept !== null && { keptCategoryId: kept }),
     supersedes: { operationId },
     // A correction of a correction still points at the very first record.
     original: { recordedAt: original.originalRecordedAt ?? original.recordedAt, createdBy: original.originalCreatedBy ?? original.createdBy },
   });
-  // A correction that names no category leaves it as it was. As on the reversal, the label is copied rather than checked:
-  // nobody is choosing it, so one deleted since is no reason to refuse.
-  if (categoryId === undefined && replacement.type === original.type) {
-    const kept = await tx.categories.labelOf(operationId);
-    if (kept !== null) await tx.categories.label(posted.operationId, kept);
-  }
-
   await tx.audit.append({
     actorId: input.actor.userId,
     action: "OPERATION_CORRECTED",

@@ -3,9 +3,6 @@ import type { NewAccount } from "@/server/application/ports";
 /** When the starter accounts open: early enough for anything a new user may want to record from the past. */
 export const WALLET_OPENED_AT = "2000-01-01";
 
-/** The title of a move between own accounts that has neither a note nor a category. It is never stored. */
-export const UNTITLED_MOVE = "Movimiento entre cuentas";
-
 export const OPENING_DESCRIPTION = "Saldo inicial";
 
 /** What the wallet writes where the engine asks why: the origin of a rate, or the reason for a reversal. */

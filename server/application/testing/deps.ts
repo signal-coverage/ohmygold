@@ -20,6 +20,12 @@ export interface TestWorld {
   seed(actor?: Actor): Promise<{ ledgerId: string; actor: Actor }>;
 }
 
+/** Leaves an operation without a category, as one recorded before the category was required: nothing can post one now. */
+export function forgetCategory({ state }: TestWorld, ledgerId: string, operationId: string): void {
+  const data = state.ledgers.get(ledgerId)!;
+  state.ledgers.set(ledgerId, { ...data, labels: data.labels.filter((l) => l.operationId !== operationId) });
+}
+
 /** The use cases wired to the in-memory store with a manual clock (default: 2026-03-10T15:00Z). */
 export function testWorld(start = new Date("2026-03-10T15:00:00.000Z")): TestWorld {
   const clock = manualClock(start);

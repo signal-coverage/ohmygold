@@ -10,6 +10,8 @@ export type CategoryIconKey = (typeof CATEGORY_ICONS)[number];
 export type CategoryColourKey = (typeof CATEGORY_COLOURS)[number];
 
 export const CATEGORY_NAME_MAX = 40;
+/** The title of a movement with neither a note nor a category: only one recorded before the category was required. */
+export const UNCATEGORIZED = "Sin categoría";
 
 export const CATEGORY_ICON_LABELS: Record<CategoryIconKey, string> = {
   food: "Comida",

@@ -58,8 +58,7 @@ describe("categories", () => {
 
   it("counts only live movements", async () => {
     const { id } = await create("Comida");
-    const posted = await w.post(w.commands.expenseArs("10"));
-    await w.run("write", (tx) => tx.categories.label(posted.operationId, id));
+    const posted = await w.post(w.commands.expenseArs("10"), OWNER, id);
     expect((await list())[0]!.movements).toBe(1);
     await reverseOperation(w.world.deps, { ...base(), operationId: posted.operationId, idempotencyKey: "undo", reason: "undo" });
     expect((await list())[0]!.movements).toBe(0);
@@ -97,8 +96,7 @@ describe("categories", () => {
 
   it("refuses to delete a category with live movements", async () => {
     const { id } = await create("Comida");
-    const posted = await w.post(w.commands.expenseArs("10"));
-    await w.run("write", (tx) => tx.categories.label(posted.operationId, id));
+    const posted = await w.post(w.commands.expenseArs("10"), OWNER, id);
     await expect(deleteCategory(w.world.deps, { ...base(), categoryId: id })).rejects.toThrow("La categoría «Comida» está en 1 movimiento. Cámbiele la categoría antes de eliminarla.");
     await reverseOperation(w.world.deps, { ...base(), operationId: posted.operationId, idempotencyKey: "undo", reason: "undo" });
     await deleteCategory(w.world.deps, { ...base(), categoryId: id });
@@ -107,10 +105,7 @@ describe("categories", () => {
 
   it("says how many movements keep a category in use", async () => {
     const { id } = await create("Comida");
-    for (const amount of ["10", "20"]) {
-      const { operationId } = await w.post(w.commands.expenseArs(amount));
-      await w.run("write", (tx) => tx.categories.label(operationId, id));
-    }
+    for (const amount of ["10", "20"]) await w.post(w.commands.expenseArs(amount), OWNER, id);
     await expect(remove(id)).rejects.toMatchObject({
       code: "CATEGORY_IN_USE",
       message: "La categoría «Comida» está en 2 movimientos. Cámbieles la categoría antes de eliminarla.",

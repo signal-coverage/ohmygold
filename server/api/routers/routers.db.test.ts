@@ -4,6 +4,7 @@ import { createContext } from "@/server/api/trpc";
 import { appRouter, createCaller } from "@/server/api/root";
 import { createDb, type Db } from "@/server/db/client";
 import { migratedDatabase, newId } from "@/server/db/testing/database";
+import { defaultCategories } from "@/server/application/testing/default-categories";
 import { openResultAccount, realDeps } from "@/server/infrastructure/prisma/testing/world";
 
 const database = migratedDatabase();
@@ -48,8 +49,13 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
     expense: (amount: string, over: Record<string, unknown> = {}) => command({ type: "EXPENSE", assetAccountId: ids.bank, lines: [{ accountId: ids.food, amount: { currency: "USDC", amount } }], ...over }),
     sell: (usdc: string, ars: string, over: Record<string, unknown> = {}) =>
       command({ type: "CONVERSION", fromAccountId: ids.bank, toAccountId: ids.cash, from: { currency: "USDC", amount: usdc }, to: { currency: "ARS", amount: ars }, ...over }),
+    /** USDC to spend, without a movement that would need a category. */
+    funds: (amount: string, over: Record<string, unknown> = {}) => command({ type: "OPENING_BALANCE", accountId: ids.bank, amount: { currency: "USDC", amount }, cost: { kind: "ASSUMED_AT_MARKET" }, ...over }),
   };
-  return { ...w, api, userId, ledgerId, ids, commands };
+  const filed = defaultCategories(w.deps.uow, ledgerId, { userId });
+  /** Posts through the API under a category of the command's type. */
+  const post = async (command: Record<string, unknown>) => api.operation.post({ ledgerId, command, ...(await filed(command)) });
+  return { ...w, api, userId, ledgerId, ids, commands, post };
 }
 
 describe("ledger router", () => {
@@ -106,10 +112,10 @@ describe("account and rate routers", () => {
 
 describe("operation, report, settings and audit routers", () => {
   it("runs the whole scenario through the API and ends with a clean integrity check", async () => {
-    const { api, ledgerId, ids, commands } = await bootstrap();
-    await api.operation.post({ ledgerId, command: commands.income("1000", { effectiveAt: "2026-03-10T10:00:00.000Z" }) });
-    const sale = await api.operation.post({ ledgerId, command: commands.sell("400", "492000.00", { effectiveAt: "2026-03-10T11:00:00.000Z" }) });
-    const lunch = await api.operation.post({ ledgerId, command: commands.expense("10", { effectiveAt: "2026-03-10T12:00:00.000Z" }) });
+    const { api, ledgerId, ids, commands, post } = await bootstrap();
+    await post(commands.income("1000", { effectiveAt: "2026-03-10T10:00:00.000Z" }));
+    const sale = await post(commands.sell("400", "492000.00", { effectiveAt: "2026-03-10T11:00:00.000Z" }));
+    const lunch = await post(commands.expense("10", { effectiveAt: "2026-03-10T12:00:00.000Z" }));
     await api.operation.correct({ ledgerId, operationId: lunch.operationId, reason: "it was 12", replacement: commands.expense("12", { effectiveAt: "2026-03-10T12:00:00.000Z" }) });
     await api.operation.reverse({ ledgerId, operationId: sale.operationId, idempotencyKey: `undo-${randomUUID()}`, reason: "wrong price" });
     await api.operation.assert({ ledgerId, accountId: ids.bank, asOf: "2026-03-10T23:00:00.000Z", nativeAmount: "988" });
@@ -140,16 +146,16 @@ describe("operation, report, settings and audit routers", () => {
   });
 
   it("replays the same idempotency key and conflicts on a different payload", async () => {
-    const { api, ledgerId, commands } = await bootstrap();
+    const { commands, post } = await bootstrap();
     const command = commands.income("5");
-    const first = await api.operation.post({ ledgerId, command });
-    expect(await api.operation.post({ ledgerId, command })).toMatchObject({ operationId: first.operationId, replayed: true });
-    await expect(api.operation.post({ ledgerId, command: { ...command, description: "another description" } })).rejects.toMatchObject({ code: "CONFLICT" });
+    const first = await post(command);
+    expect(await post(command)).toMatchObject({ operationId: first.operationId, replayed: true });
+    await expect(post({ ...command, description: "another description" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
   it("reports a stale rate as incomplete instead of valuing at it", async () => {
-    const { api, ledgerId, commands, clock } = await bootstrap();
-    await api.operation.post({ ledgerId, command: commands.income("10") });
+    const { api, ledgerId, commands, clock, post } = await bootstrap();
+    await post(commands.income("10"));
     clock.set(new Date("2026-04-20T15:00:00.000Z"));
     const stale = await api.report.netWorth({ ledgerId, asOf: "2026-04-20T15:00:00.000Z" });
     expect(stale.complete).toBe(false);
@@ -348,7 +354,7 @@ describe("category router", () => {
     await api.category.update({ ledgerId, categoryId: id, name: "Delivery", icon: "house", colour: "teal" });
     expect(await api.category.list({ ledgerId })).toEqual([{ id, type: "EXPENSE", name: "Delivery", icon: "house", colour: "teal", movements: 0 }]);
 
-    await api.operation.post({ ledgerId, command: commands.income("100", { effectiveAt: "2026-03-10T10:00:00.000Z" }) });
+    await api.operation.post({ ledgerId, command: commands.funds("100", { effectiveAt: "2026-03-10T10:00:00.000Z" }) });
     const posted = await api.operation.post({ ledgerId, command: commands.expense("10"), categoryId: id });
     await expect(api.category.remove({ ledgerId, categoryId: id })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT", message: expect.stringContaining("está en 1 movimiento") });
     await api.operation.reverse({ ledgerId, operationId: posted.operationId, idempotencyKey: randomUUID(), reason: "undo" });
@@ -362,7 +368,7 @@ describe("category router", () => {
     const { api, ledgerId, commands } = await bootstrap();
     const create = async (name: string) => (await api.category.create({ ledgerId, type: "EXPENSE", name, icon: "food", colour: "orange" })).id;
     const [food, delivery] = [await create("Comida"), await create("Delivery")];
-    await api.operation.post({ ledgerId, command: commands.income("100", { effectiveAt: "2026-03-10T10:00:00.000Z" }) });
+    await api.operation.post({ ledgerId, command: commands.funds("100", { effectiveAt: "2026-03-10T10:00:00.000Z" }) });
     const movements = async () => Object.fromEntries((await api.category.list({ ledgerId })).map((c) => [c.name, c.movements]));
 
     const command = commands.expense("10");

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CategoryColourKey, CategoryIconKey } from "@/server/application/categories/consts";
+import { UNCATEGORIZED, type CategoryColourKey, type CategoryIconKey } from "@/server/application/categories/consts";
 import { parsePostCommand, type OperationType, type PostCommand } from "@/server/application/commands";
 import { LedgerNotFoundError, StoreInvariantError } from "@/server/application/errors";
 import type { AccountInfo, Actor, LedgerTx, OperationRecord } from "@/server/application/ports";
@@ -7,7 +7,6 @@ import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/dep
 import type { Figure } from "@/server/application/use-cases/get-wallet-overview";
 import { categoryOf, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
 import { isCategory, isMoney } from "@/server/application/wallet/accounts";
-import { UNTITLED_MOVE } from "@/server/application/wallet/consts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
 import { reversalDateFor, type LotActivity } from "@/server/application/wallet/reversal-date";
 import { d, type PostedEntry } from "@/server/domain";
@@ -34,9 +33,8 @@ export interface WalletMovement {
   direction: "OUT" | "IN" | "MOVE";
   accountName: string;
   toAccountName?: string;
-  /** The label's name, or else those of the accounts posted to. */
+  /** Only for a labelled movement, as are the icon and the colour. */
   categoryName?: string;
-  /** Only for a labelled movement, as is the colour. */
   categoryIcon?: CategoryIconKey;
   categoryColour?: CategoryColourKey;
   /** Signed for OUT and IN ("-250"); unsigned for MOVE. */
@@ -153,8 +151,7 @@ function movementOf(books: Books, { operation, entry }: LiveOperation, keepsDate
   return {
     operationId: operation.id,
     type: command.type,
-    // Only a move can be left with neither: whatever else has no category still has the account it was posted to.
-    description: operation.description || (label?.name ?? figures.categoryName ?? UNTITLED_MOVE),
+    description: operation.description || (label?.name ?? UNCATEGORIZED),
     effectiveAt: entry.effectiveAt.toISOString(),
     ...(operation.supersedesOperationId !== undefined && { editedAt: operation.recordedAt.toISOString() }),
     ...figures,
@@ -164,7 +161,7 @@ function movementOf(books: Books, { operation, entry }: LiveOperation, keepsDate
   };
 }
 
-type Figures = Pick<WalletMovement, "direction" | "accountName" | "toAccountName" | "categoryName" | "amount" | "currency" | "received">;
+type Figures = Pick<WalletMovement, "direction" | "accountName" | "toAccountName" | "amount" | "currency" | "received">;
 
 /** A move shows what left the one account for the other. Anything else shows what the account gained or lost. */
 function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figures {
@@ -176,7 +173,7 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
     amount: sent.amount,
     currency: sent.currency,
   });
-  const change = (accountId: string, lines: readonly { accountId: string }[] = []): Figures => {
+  const change = (accountId: string): Figures => {
     const postings = entry.postings.filter((p) => p.accountId === accountId);
     const [first] = postings;
     if (!first) throw new StoreInvariantError(`entry ${entry.id} has no posting on account ${accountId}`);
@@ -184,7 +181,6 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
     return {
       direction: net.isNegative() ? "OUT" : "IN",
       accountName: name(accountId),
-      ...(lines.length > 0 && { categoryName: [...new Set(lines.map((l) => name(l.accountId)))].join(", ") }),
       amount: net.toFixed(),
       currency: first.currency.code,
     };
@@ -196,9 +192,8 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
     case "CONVERSION":
       return { ...move(command.fromAccountId, command.toAccountId, command.from), received: command.to };
     case "EXPENSE":
-      return change(command.assetAccountId, command.lines);
     case "INCOME":
-      return change(command.assetAccountId, command.incomeLines);
+      return change(command.assetAccountId);
     case "OPENING_BALANCE":
     case "ADJUSTMENT":
       return change(command.accountId);

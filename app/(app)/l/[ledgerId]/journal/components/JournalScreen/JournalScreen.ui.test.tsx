@@ -79,6 +79,13 @@ describe("the journal", () => {
     expect(correcting.getByRole("heading", { name: "Corregir Pharmacy" })).toBeInTheDocument();
   });
 
+  // Only what was recorded before the category was required has neither.
+  it("never leaves a movement without note and without category untitled", async () => {
+    await setup([entry(1, { description: "" })]);
+    expect(within(await rowOf("Sin categoría")).getByRole("rowheader")).toHaveTextContent("Sin categoría");
+    expect((await openDialog("Anular", "Sin categoría")).getByRole("heading", { name: "Anular Sin categoría" })).toBeInTheDocument();
+  });
+
   it.each([
     ["Anular", "Motivo", "Anular operación", "Se anuló Pharmacy."],
     ["Corregir", "¿Por qué se corrige?", "Guardar corrección", "Se corrigió Pharmacy."],
