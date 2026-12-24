@@ -5,6 +5,7 @@ import { addDays, formatLocalDate } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { useRefreshBooks } from "@/lib/ledger/refresh";
 import { trpc } from "@/lib/trpc/client";
+import { titleOf } from "../../../JournalScreen/utils";
 import { originalValues } from "../../utils";
 import type { CorrectFormProps } from "./types";
 
@@ -37,7 +38,7 @@ export function useCorrection({ item, accounts, onDone }: CorrectFormProps) {
     firstOpenDay: ledger.lockedThrough === undefined ? undefined : formatLocalDate(addDays(ledger.lockedThrough, 1)),
     async save(replacement: OperationCommand) {
       await correct.mutateAsync({ ledgerId, operationId: item.operationId, reason: reason.trim(), replacement, redateIfLocked });
-      toast.success(`Se corrigió ${item.description}.`);
+      toast.success(`Se corrigió ${titleOf(item)}.`);
       onDone();
     },
   };

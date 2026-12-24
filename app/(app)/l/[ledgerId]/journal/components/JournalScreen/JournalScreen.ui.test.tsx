@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { TOAST_API } from "@/components/ui/Toast/hooks";
 import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FOOD, UNRECONCILED, account } from "@/lib/testing/accounts";
-import { entry, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
+import { entry, HEALTH_CATEGORY, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
@@ -10,7 +11,10 @@ import { choose, dateValue, fieldBox, selectTrigger, typeDate } from "@/lib/test
 import { JournalScreen } from ".";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") }));
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 const setup = (items: TestEntry[], handlers: ApiHandlers = {}, ledger = {}) =>
   renderInLedger(<JournalScreen />, { "account.list": () => ACCOUNTS, "operation.journal": () => ({ items }), ...handlers }, ledger);
@@ -45,6 +49,39 @@ describe("the journal", () => {
     expect(rows[0]).toHaveTextContent("+100,00 ARS");
     expect(rows[0]).toHaveTextContent("-100,00 ARS");
     expect(rows[0]).toHaveTextContent("1 dic 2026, 13:00");
+  });
+
+  it("shows the category, and uses it as title without note", async () => {
+    await setup([entry(2, { category: HEALTH_CATEGORY }), entry(1, { description: "", category: HEALTH_CATEGORY })]);
+    const noted = await rowOf("Lunch 2");
+    expect(within(noted).getByText("Pharmacy")).toBeInTheDocument();
+    expect(noted.querySelector('[aria-hidden="true"].bg-sky-500\\/15')).toBeInTheDocument();
+
+    const unnoted = screen.getAllByRole("row")[2]!;
+    expect(within(unnoted).getAllByText("Pharmacy")).toHaveLength(2);
+    expect(within(unnoted).getByRole("rowheader")).toHaveTextContent(/^PharmacyPharmacy/);
+
+    const reversing = await openDialog("Anular", "Pharmacy");
+    expect(reversing.getByRole("heading", { name: "Anular Pharmacy" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const correcting = await openDialog("Corregir", "Pharmacy");
+    expect(correcting.getByRole("heading", { name: "Corregir Pharmacy" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Anular", "Motivo", "Anular operación", "Se anuló Pharmacy."],
+    ["Corregir", "¿Por qué se corrige?", "Guardar corrección", "Se corrigió Pharmacy."],
+  ] as const)("names a movement without note by its category after %s", async (action, reason, submit, message) => {
+    const success = vi.spyOn(TOAST_API, "success");
+    await setup([entry(1, { description: "", category: HEALTH_CATEGORY })], { "operation.reverse": () => ({}), "operation.correct": () => ({}) });
+    const dialog = await openDialog(action, "Pharmacy");
+    // The correction form does not take an empty note; the message names the movement as it was.
+    if (action === "Corregir") await userEvent.type(dialog.getByRole("textbox", { name: /^Descripción/ }), "New note");
+    await userEvent.type(dialog.getByLabelText(reason), "Wrong");
+    await userEvent.click(dialog.getByRole("button", { name: submit }));
+    await waitFor(() => expect(success).toHaveBeenCalledWith(message));
   });
 
   it("loads the next page on demand, after the rows it has", async () => {

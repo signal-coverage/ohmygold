@@ -5,6 +5,7 @@ import { nowLocal, wallClock } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { useRefreshBooks } from "@/lib/ledger/refresh";
 import { trpc } from "@/lib/trpc/client";
+import { titleOf } from "../../../JournalScreen/utils";
 import { earlierDates, reversalSchema } from "../../utils";
 import type { ReverseFormProps } from "./types";
 
@@ -19,7 +20,7 @@ export function useReverseForm({ item, onDone }: ReverseFormProps) {
     initial: { reason: "", isEarlier: false, at: earliest ?? nowLocal() },
     onSubmit: async (request, { idempotencyKey }) => {
       await reverse.mutateAsync({ ledgerId, operationId: item.operationId, idempotencyKey, ...request });
-      toast.success(`Se anuló ${item.description}.`);
+      toast.success(`Se anuló ${titleOf(item)}.`);
       onDone();
     },
   });

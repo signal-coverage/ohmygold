@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { AccountNotFoundError, StoreInvariantError, ValidationError } from "@/server/application/errors";
-import type { Actor } from "@/server/application/ports";
+import type { Actor, CategoryRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
-import { localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
+import { categoryOf, localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
 import { dateOf } from "@/server/domain";
 
 const schema = z.object({
@@ -47,6 +47,8 @@ export interface JournalItem {
   recordedAt: string;
   type: string;
   description: string;
+  /** The movement's label, a deleted category included. */
+  category?: Pick<CategoryRecord, "id" | "name" | "icon" | "colour">;
   kind: "POSTING" | "REVERSAL";
   reversesOperationId?: string;
   supersedesOperationId?: string;
@@ -86,6 +88,7 @@ export async function getJournal(deps: UseCaseDeps, input: GetJournalInput): Pro
     const items = page.map((e): JournalItem => {
       const operation = ctx.operations.get(e.operationId);
       if (!operation) throw new StoreInvariantError(`entry ${e.id} has no operation ${e.operationId}`);
+      const category = categoryOf(ctx, e.operationId);
       return {
         operationId: e.operationId,
         entryId: e.id,
@@ -94,6 +97,7 @@ export async function getJournal(deps: UseCaseDeps, input: GetJournalInput): Pro
         recordedAt: operation.recordedAt.toISOString(),
         type: operation.type,
         description: operation.description,
+        ...(category && { category: { id: category.id, name: category.name, icon: category.icon, colour: category.colour } }),
         kind: e.kind,
         ...(operation.reversesOperationId !== undefined && { reversesOperationId: operation.reversesOperationId }),
         ...(operation.supersedesOperationId !== undefined && { supersedesOperationId: operation.supersedesOperationId }),

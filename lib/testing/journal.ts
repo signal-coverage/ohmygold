@@ -7,6 +7,8 @@ export function posting(account: TestAccount, amount: string, over: Partial<Test
   return { accountId: account.id, accountName: account.name, currency: account.currency ?? "ARS", amount, functionalAmount: amount, rate: "1", rateSource: "IDENTITY", rateOrigin: "TABLE", ...over };
 }
 
+export const HEALTH_CATEGORY: NonNullable<TestEntry["category"]> = { id: uuid(3001), name: "Pharmacy", icon: "health", colour: "sky" };
+
 /** An expense of 100 ARS, unless told otherwise. */
 export function entry(seq: number, over: Partial<TestEntry> = {}): TestEntry {
   return {

@@ -4,10 +4,12 @@ import { AccountNotFoundError, NotAMemberError, ValidationError } from "@/server
 import { OWNER } from "@/server/application/testing/fixtures";
 import { NOON, setupPostingWorld } from "@/server/application/testing/posting-world";
 import { archiveLedger } from "@/server/application/use-cases/archive-ledger";
+import { createCategory } from "@/server/application/use-cases/create-category";
 import { getAccountStatement } from "@/server/application/use-cases/get-account-statement";
 import { getBalances } from "@/server/application/use-cases/get-balances";
 import { getJournal } from "@/server/application/use-cases/get-journal";
 import { getNetWorth } from "@/server/application/use-cases/get-net-worth";
+import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 
 const STRANGER = { userId: "stranger" };
@@ -115,5 +117,20 @@ describe("read use cases", () => {
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, accountId: randomUUID() })).rejects.toBeInstanceOf(AccountNotFoundError);
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, cursor: "nope" })).rejects.toBeInstanceOf(ValidationError);
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, limit: 201 })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("getJournal carries each movement's category, deleted ones included", async () => {
+    const { world, ledgerId, commands, run } = await setup();
+    const base = { ledgerId, actor: OWNER };
+    const look = { name: "Comida", icon: "food", colour: "orange" } as const;
+    const { id } = await createCategory(world.deps, { ...base, type: "EXPENSE", ...look });
+    await postOperation(world.deps, { ...base, command: commands.expenseArs("10"), categoryId: id });
+    await run("write", (tx) => tx.categories.update(id, { status: "DELETED" }));
+
+    const [labelled, ...unlabelled] = (await getJournal(world.deps, base)).items;
+
+    expect(labelled?.category).toStrictEqual({ id, ...look });
+    expect(unlabelled).toHaveLength(2);
+    for (const item of unlabelled) expect(item).not.toHaveProperty("category");
   });
 });

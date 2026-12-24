@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Table } from "@/components/ui/Table";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { JournalEntry } from "../JournalEntry";
+import { titleOf } from "../JournalScreen/utils";
 import { Movements } from "./components/Movements";
 import { ACTIONS } from "./styles";
 import type { JournalTableProps } from "./types";
@@ -34,10 +35,10 @@ export function JournalTable({ items, reversals, isFiltered, onReverse, onCorrec
             item.kind === "POSTING" &&
             !reversals.byOriginal.has(item.operationId) && (
               <div className={ACTIONS}>
-                <Button size="sm" variant="ghost" ariaLabel={`Corregir ${item.description}`} disabledReason={disabledReason} onPress={() => onCorrect(item)}>
+                <Button size="sm" variant="ghost" ariaLabel={`Corregir ${titleOf(item)}`} disabledReason={disabledReason} onPress={() => onCorrect(item)}>
                   Corregir
                 </Button>
-                <Button size="sm" variant="ghost" ariaLabel={`Anular ${item.description}`} disabledReason={disabledReason} onPress={() => onReverse(item)}>
+                <Button size="sm" variant="ghost" ariaLabel={`Anular ${titleOf(item)}`} disabledReason={disabledReason} onPress={() => onReverse(item)}>
                   Anular
                 </Button>
               </div>
