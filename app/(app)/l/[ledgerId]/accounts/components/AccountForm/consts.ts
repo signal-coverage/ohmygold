@@ -1,14 +1,10 @@
 import type { SelectOption } from "@/components/ui/Select";
 
-/** No equity: only the opening balances use it, and the ledger brings that account with it. */
+/** Where money is or is owed. The ledger brings every other account it needs, and what money was for is a category. */
 export const KIND_OPTIONS = [
   { value: "ASSET", label: "Activo" },
   { value: "LIABILITY", label: "Pasivo" },
-  { value: "INCOME", label: "Categoría de ingreso" },
-  { value: "EXPENSE", label: "Categoría de gasto" },
 ] as const satisfies readonly SelectOption[];
-
-export const CATEGORY_SUBTYPE = "CUSTOM";
 
 export const SUBTYPE_OPTIONS: readonly SelectOption[] = [
   { value: "BANK", label: "Banco" },

@@ -4,7 +4,7 @@ import { createContext } from "@/server/api/trpc";
 import { appRouter, createCaller } from "@/server/api/root";
 import { createDb, type Db } from "@/server/db/client";
 import { migratedDatabase, newId } from "@/server/db/testing/database";
-import { realDeps } from "@/server/infrastructure/prisma/testing/world";
+import { openResultAccount, realDeps } from "@/server/infrastructure/prisma/testing/world";
 
 const database = migratedDatabase();
 let db: Db;
@@ -33,13 +33,13 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
   const api = w.as(userId);
   const ledgerId = randomUUID();
   await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS" });
-  const open = async (kind: "ASSET" | "INCOME" | "EXPENSE", name: string, subtype: string, currency?: string) =>
-    (await api.account.create({ ledgerId, accountId: randomUUID(), kind, name, subtype, openedAt: "2026-01-01", ...(currency !== undefined && { currency }) })).accountId;
+  const open = async (name: string, subtype: string, currency: string) =>
+    (await api.account.create({ ledgerId, accountId: randomUUID(), kind: "ASSET", name, subtype, currency, openedAt: "2026-01-01" })).accountId;
   const ids = {
-    bank: await open("ASSET", "Bank USDC", "BANK", "USDC"),
-    cash: await open("ASSET", "Cash ARS", "CASH", "ARS"),
-    salary: await open("INCOME", "Salary", "SALARY"),
-    food: await open("EXPENSE", "Food", "FOOD"),
+    bank: await open("Bank USDC", "BANK", "USDC"),
+    cash: await open("Cash ARS", "CASH", "ARS"),
+    salary: await openResultAccount(w.deps, ledgerId, { userId }, { kind: "INCOME", name: "Salary", subtype: "SALARY" }),
+    food: await openResultAccount(w.deps, ledgerId, { userId }, { kind: "EXPENSE", name: "Food", subtype: "FOOD" }),
   };
   await api.rate.add({ ledgerId, rateId: randomUUID(), base: "USDC", quote: "ARS", rate: "1200", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" });
   const command = (over: Record<string, unknown>) => ({ idempotencyKey: `key-${randomUUID()}`, effectiveAt: NOON, description: "an operation", ...over });
@@ -61,7 +61,7 @@ describe("ledger router", () => {
     expect((await api.ledger.systemCurrencies()).map((c) => c.code)).toEqual(expect.arrayContaining(["ARS", "USDC", "BTC"]));
     await api.ledger.archive({ ledgerId });
     expect((await api.ledger.overview({ ledgerId })).ledger.status).toBe("ARCHIVED");
-    await expect(api.account.create({ ledgerId, kind: "EXPENSE", name: "Late", subtype: "X", openedAt: "2026-03-01" })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT", message: expect.stringContaining("archivado") });
+    await expect(api.account.create({ ledgerId, kind: "ASSET", name: "Late", subtype: "X", currency: "ARS", openedAt: "2026-03-01" })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT", message: expect.stringContaining("archivado") });
   });
 
   it("locks and reopens a period", async () => {
@@ -177,7 +177,7 @@ describe("access control", () => {
       ["ledger.lockPeriod", () => stranger.ledger.lockPeriod({ ledgerId, date: "2026-03-01" })],
       ["ledger.reopenPeriod", () => stranger.ledger.reopenPeriod({ ledgerId, date: "2026-03-01", reason: "x" })],
       ["account.list", () => stranger.account.list({ ledgerId })],
-      ["account.create", () => stranger.account.create({ ledgerId, kind: "EXPENSE", name: "X", subtype: "X", openedAt: "2026-03-01" })],
+      ["account.create", () => stranger.account.create({ ledgerId, kind: "ASSET", name: "X", subtype: "X", currency: "ARS", openedAt: "2026-03-01" })],
       ["account.close", () => stranger.account.close({ ledgerId, accountId: ids.food })],
       ["account.reopen", () => stranger.account.reopen({ ledgerId, accountId: ids.food })],
       ["rate.list", () => stranger.rate.list({ ledgerId })],

@@ -19,7 +19,7 @@ import { computeBalances } from "@/server/domain";
 import { readWorkbook } from "@/server/infrastructure/excel/reader";
 import { editZip } from "@/server/infrastructure/excel/testing/zip";
 import { writeWorkbook } from "@/server/infrastructure/excel/writer";
-import { OWNER, bootstrapLedger, realDeps } from "@/server/infrastructure/prisma/testing/world";
+import { OWNER, bootstrapLedger, openResultAccount, realDeps } from "@/server/infrastructure/prisma/testing/world";
 
 const database = migratedDatabase();
 
@@ -39,7 +39,7 @@ async function richLedger() {
   const at = (time: string) => ({ effectiveAt: `2026-03-10T${time}:00.000Z` });
   const usdc = (amount: string) => ({ currency: "USDC", amount });
 
-  const { accountId: bakery } = await createAccount(deps, { ledgerId, actor, kind: "EXPENSE", name: "A bakery", subtype: "FOOD", parentId: ids.food, openedAt: "2026-01-01" });
+  const bakery = await openResultAccount(deps, ledgerId, actor, { kind: "EXPENSE", name: "A bakery", subtype: "FOOD", parentId: ids.food });
   const { accountId: spare } = await createAccount(deps, { ledgerId, actor, kind: "ASSET", name: "Spare", subtype: "CASH", currency: "ARS", openedAt: "2026-01-01" });
   const { accountId: usd } = await createAccount(deps, { ledgerId, actor, kind: "ASSET", name: "Bank USD", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" });
   await closeAccount(deps, { ledgerId, actor, accountId: spare });

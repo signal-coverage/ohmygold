@@ -8,7 +8,7 @@ export function statementRows({ opening, lines }: Statement): StatementRow[] {
   ];
 }
 
-/** A category has no currency of its own: its native amounts would add different currencies up. */
+/** An income or expense account has no currency of its own: its native amounts would add different currencies up. */
 export function statementMeasures(currency: string | undefined, functional: string): Measure[] {
   const native: Measure[] = currency === undefined ? [] : [{ id: "native", currency, amountHeader: `Importe (${currency})`, balanceHeader: `Saldo (${currency})` }];
   if (currency === functional) return native;

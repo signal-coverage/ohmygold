@@ -1,5 +1,5 @@
 export const SECTIONS = [
-  { label: "Cuentas y categorías", section: "/accounts" },
+  { label: "Cuentas", section: "/accounts" },
   { label: "Categorías", section: "/categories" },
   { label: "Tipos de cambio", section: "/rates" },
   { label: "Saldos declarados", section: "/assertions" },

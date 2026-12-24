@@ -19,18 +19,25 @@ export function realDeps(db: Db, now = new Date("2026-03-10T15:00:00.000Z")) {
   return { deps, clock };
 }
 
+/** An income or expense account, which only the store still makes: `createAccount` refuses both, and books made before categories hold them. */
+export async function openResultAccount(deps: UseCaseDeps, ledgerId: string, actor: Actor, account: { kind: "INCOME" | "EXPENSE"; name: string; subtype: string; parentId?: string }) {
+  const id = randomUUID();
+  await deps.uow.run({ ledgerId, actor, mode: "write" }, (tx) => tx.accounts.create({ id, openedAt: "2026-01-01", ...account }));
+  return id;
+}
+
 /** A ledger created through `createLedger` (ARS), with USDC accounts, ARS cash, salary and food, and a USDC/ARS rate of 1200. */
 export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
   const ledgerId = randomUUID();
   await createLedger(deps, { ledgerId, name: "End to end", functionalCurrency: "ARS", actor });
-  const open = async (kind: "ASSET" | "INCOME" | "EXPENSE", name: string, subtype: string, currency?: string) =>
-    (await createAccount(deps, { ledgerId, actor, kind, name, subtype, openedAt: "2026-01-01", ...(currency !== undefined && { currency }) })).accountId;
+  const open = async (name: string, subtype: string, currency: string) =>
+    (await createAccount(deps, { ledgerId, actor, kind: "ASSET", name, subtype, currency, openedAt: "2026-01-01" })).accountId;
   const ids = {
-    bank: await open("ASSET", "Bank USDC", "BANK", "USDC"),
-    wallet: await open("ASSET", "Wallet USDC", "WALLET", "USDC"),
-    cash: await open("ASSET", "Cash ARS", "CASH", "ARS"),
-    salary: await open("INCOME", "Salary", "SALARY"),
-    food: await open("EXPENSE", "Food", "FOOD"),
+    bank: await open("Bank USDC", "BANK", "USDC"),
+    wallet: await open("Wallet USDC", "WALLET", "USDC"),
+    cash: await open("Cash ARS", "CASH", "ARS"),
+    salary: await openResultAccount(deps, ledgerId, actor, { kind: "INCOME", name: "Salary", subtype: "SALARY" }),
+    food: await openResultAccount(deps, ledgerId, actor, { kind: "EXPENSE", name: "Food", subtype: "FOOD" }),
   };
   await addExchangeRate(deps, {
     ledgerId,

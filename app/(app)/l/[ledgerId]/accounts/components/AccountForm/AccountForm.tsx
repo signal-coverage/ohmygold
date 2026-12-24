@@ -8,7 +8,7 @@ import { TextField } from "@/components/ui/TextField";
 import { KIND_OPTIONS, NO_PARENT, SUBTYPE_OPTIONS } from "./consts";
 import { useAccountForm } from "./hooks";
 import type { AccountFormProps } from "./types";
-import { holdsMoney, parentOptions } from "./utils";
+import { parentOptions } from "./utils";
 
 export function AccountForm({ accounts, onDone }: AccountFormProps) {
   const { form, currencies, changeKind, readOnlyReason } = useAccountForm(accounts, onDone);
@@ -29,20 +29,16 @@ export function AccountForm({ accounts, onDone }: AccountFormProps) {
     >
       <Select label="Clase" options={KIND_OPTIONS} value={values.kind} onChange={changeKind} errorMessage={errors.kind} isRequired />
       <TextField label="Nombre" value={values.name} onChange={(name) => setField("name", name)} errorMessage={errors.name} isRequired />
-      {holdsMoney(values.kind) && (
-        <>
-          <Select label="Tipo" options={SUBTYPE_OPTIONS} value={values.subtype} onChange={(subtype) => setField("subtype", subtype)} errorMessage={errors.subtype} isRequired />
-          <Select
-            label="Moneda"
-            description="Una cuenta tiene una sola moneda, para siempre."
-            options={currencies}
-            value={values.currency}
-            onChange={(currency) => setField("currency", currency)}
-            errorMessage={errors.currency}
-            isRequired
-          />
-        </>
-      )}
+      <Select label="Tipo" options={SUBTYPE_OPTIONS} value={values.subtype} onChange={(subtype) => setField("subtype", subtype)} errorMessage={errors.subtype} isRequired />
+      <Select
+        label="Moneda"
+        description="Una cuenta tiene una sola moneda, para siempre."
+        options={currencies}
+        value={values.currency}
+        onChange={(currency) => setField("currency", currency)}
+        errorMessage={errors.currency}
+        isRequired
+      />
       <Select
         label="Dentro de"
         options={[NO_PARENT, ...parentOptions(accounts, values.kind)]}
