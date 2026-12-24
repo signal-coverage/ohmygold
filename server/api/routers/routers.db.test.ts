@@ -319,8 +319,18 @@ describe("wallet router", () => {
   });
 });
 
+describe("category router", () => {
+  it("creates a category, lists it and refuses a twin", async () => {
+    const { api, ledgerId } = await bootstrap();
+    const input = { ledgerId, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange" } as const;
+    const { id } = await api.category.create(input);
+    expect(await api.category.list({ ledgerId })).toEqual([{ id, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", movements: 0 }]);
+    await expect(api.category.create(input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
 describe("the router", () => {
   it("exposes the expected top-level namespaces", () => {
-    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "ledger", "operation", "rate", "report", "settings", "wallet", "workbook"]);
+    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "category", "ledger", "operation", "rate", "report", "settings", "wallet", "workbook"]);
   });
 });

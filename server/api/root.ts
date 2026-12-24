@@ -1,5 +1,6 @@
 import { accountRouter } from "@/server/api/routers/account";
 import { auditRouter } from "@/server/api/routers/audit";
+import { categoryRouter } from "@/server/api/routers/category";
 import { ledgerRouter } from "@/server/api/routers/ledger";
 import { operationRouter } from "@/server/api/routers/operation";
 import { rateRouter } from "@/server/api/routers/rate";
@@ -19,6 +20,7 @@ export const appRouter = router({
   audit: auditRouter,
   workbook: workbookRouter,
   wallet: walletRouter,
+  category: categoryRouter,
 });
 
 export type AppRouter = typeof appRouter;
