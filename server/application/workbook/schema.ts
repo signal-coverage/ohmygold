@@ -57,11 +57,15 @@ export const SHEETS: Readonly<Record<SheetName, SheetSpec>> = {
   Instructions: { columns: ["Instructions"], optional: true },
 };
 
+const NEGATIVE_NUMBER = /^-\d+(\.\d+)?$/;
+
 /**
  * Formula-injection guard. Text that starts with a formula trigger gets a leading `'`; text that already looks escaped
- * gets one more, which makes `unescapeCell` its exact inverse.
+ * gets one more, which makes `unescapeCell` its exact inverse. A plain negative number cannot be a formula, so it is
+ * left as a person reads it.
  */
 export function escapeCell(text: string): string {
+  if (NEGATIVE_NUMBER.test(text)) return text;
   return /^'*[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 }
 

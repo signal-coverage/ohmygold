@@ -126,7 +126,12 @@ describe("escapeCell and unescapeCell", () => {
   it.each([
     ["=1+1", "'=1+1"],
     ["+1", "'+1"],
-    ["-1", "'-1"],
+    ["-A1", "'-A1"],
+    ["-1+1", "'-1+1"],
+    ["-", "'-"],
+    ["-1.", "'-1."],
+    ["-1\n", "'-1\n"],
+    ["'-1", "''-1"],
     ["@a", "'@a"],
     ["\t=1", "'\t=1"],
     ["\r=1", "'\r=1"],
@@ -143,11 +148,20 @@ describe("escapeCell and unescapeCell", () => {
     expect(unescapeCell(stored)).toBe(text);
   });
 
+  it.each(["-1", "-100000", "-2500.5", "-0.000000000000000001"])("leaves the negative number %s as it is, since it cannot be a formula", (number) => {
+    expect(escapeCell(number)).toBe(number);
+    expect(unescapeCell(number)).toBe(number);
+  });
+
   it("leaves a cell somebody typed without the escape alone", () => {
     expect(unescapeCell("-1200")).toBe("-1200");
   });
 
-  it("never lets a stored cell start with a formula trigger", () => {
-    for (const text of ["=1", "+1", "-1", "@a", "\t", "\r", "'=1"]) expect(escapeCell(text)).toMatch(/^'/);
+  it("still reads a negative number that an older file stored escaped", () => {
+    expect(unescapeCell("'-1200")).toBe("-1200");
+  });
+
+  it("never lets a stored cell start with a formula trigger, negative numbers aside", () => {
+    for (const text of ["=1", "+1", "-A1", "@a", "\t", "\r", "'=1"]) expect(escapeCell(text)).toMatch(/^'/);
   });
 });

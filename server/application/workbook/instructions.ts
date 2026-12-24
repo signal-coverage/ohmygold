@@ -8,7 +8,7 @@ export const INSTRUCTIONS: readonly string[] = [
   "Reglas generales",
   "No cambie el nombre de las hojas ni de las columnas. Todas las celdas son texto: escriba 1200.50, no un número con formato. Las fórmulas se rechazan.",
   "Dentro de este archivo los números no se escriben como en la aplicación: escriba 1200.50, con punto decimal y sin separador de miles. Un valor como 1.500, que podría leerse como mil quinientos, se rechaza.",
-  "El texto que empieza con =, +, - o @ se guarda con un apóstrofo delante, que la importación quita.",
+  "El texto que empieza con =, +, - o @ se guarda con un apóstrofo delante, que la importación quita. Los números negativos, como -50.25, se guardan sin apóstrofo.",
   "Los momentos se escriben como 2026-03-31T15:00:00.000Z y las fechas como 2026-03-31. La hora de una operación o de un tipo de cambio es la del reloj: no se convierte.",
   "Las filas se refieren unas a otras por su clave. Usted elige las claves; cada una debe ser única, y las cuentas y las categorías comparten una misma lista.",
   "Las filas cuya clave empieza con EJEMPLO solo muestran el formato. Bórrelas antes de importar: un archivo que todavía las tenga se rechaza.",

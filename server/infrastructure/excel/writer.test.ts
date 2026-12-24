@@ -65,9 +65,12 @@ describe("writeWorkbook", () => {
 
   it("stores text that starts like a formula escaped, never as a formula", () => {
     expect(valueOf(workbook, "Operations", "Description", 2)).toBe('\'=HYPERLINK("http://evil.example","click")');
-    expect(valueOf(workbook, "Operations", "ExternalRef", 2)).toBe("'-7");
     expect(valueOf(workbook, "Categories", "Name", 2)).toBe("'+Food");
-    expect(valueOf(workbook, "Journal", "Native", 2)).toBe("'-0.000000000000000001");
+  });
+
+  it("writes a negative number as a person reads it, still as text", () => {
+    expect(valueOf(workbook, "Operations", "ExternalRef", 2)).toBe("-7");
+    expect(valueOf(workbook, "Journal", "Native", 2)).toBe("-0.000000000000000001");
   });
 
   it("keeps characters XML cannot hold and text that looks like an XML escape", () => {

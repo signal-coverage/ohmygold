@@ -153,7 +153,7 @@ The file is written in Spanish: sheet names, column headers, dropdown values, ac
 | `Control` | Totals per account and currency that the import must reproduce. |
 | `Etiquetas`, `Instrucciones` | Ignored by the import. |
 
-Every cell is text. Money never passes through an Excel number: a numeric cell is accepted only when its double is exactly the decimal written in the file (0.5 is, 0.1 is not). Text that starts with `=`, `+`, `-` or `@` is stored with a leading `'`, which the reader removes. Formulas are refused.
+Every cell is text. Money never passes through an Excel number: a numeric cell is accepted only when its double is exactly the decimal written in the file (0.5 is, 0.1 is not). Text that starts with `=`, `+`, `-` or `@` is stored with a leading `'`, which the reader removes; a plain negative number (`-50.25`) is stored as it is. Formulas are refused.
 
 ### Limits
 

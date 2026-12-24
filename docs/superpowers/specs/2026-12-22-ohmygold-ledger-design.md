@@ -211,7 +211,7 @@ Hexagonal-lite (the user's preferred style):
 - Bank-statement import (CSV or other mapping) is a different, later feature.
 - **Replace precondition**: the preview records the target `ledgerId` and its `lastSeq`; Replace runs only if both still match, under the ledger lock, and is idempotent (a double click cannot archive the freshly imported ledger).
 - **Pin or reject by `ruleVersion`**: a file generated with a different posting-rule version is rejected (or imported with that version's rules).
-- **Money as text**: amounts and rates are stored as text cells in the workbook and parsed as exact decimals; Excel numeric cells are IEEE doubles, so a numeric money cell that loses precision is rejected. Exported text cells starting with `=`, `+`, `-` or `@` are escaped (formula injection).
+- **Money as text**: amounts and rates are stored as text cells in the workbook and parsed as exact decimals; Excel numeric cells are IEEE doubles, so a numeric money cell that loses precision is rejected. Exported text cells starting with `=`, `+`, `-` or `@` are escaped (formula injection), except plain negative numbers, which cannot be formulas.
 - Original `recordedAt` and creator are kept as provenance columns, not as the new ledger's own audit.
 - The workbook is a **copy**, not a verifiable backup (IDs change, the hash chain restarts). Real operational backup is the database's (PITR or `pg_dump`), configured at deploy time.
 - Reversals are exported as pairs (original and mirror), never netted. The in-file `Journal` check and the file hash detect corruption, not authenticity; the UI says so.
