@@ -344,8 +344,10 @@ describe("reversing", () => {
     const dialog = await openDialog("Anular", "Lunch 1");
     await userEvent.type(dialog.getByLabelText("Motivo"), "Wrong");
     const otherDate = dialog.getByRole("checkbox", { name: "Elegir otra fecha" });
-    expect(otherDate).toHaveAccessibleDescription("La operación sigue contando en los saldos e informes desde su fecha hasta la que elija.");
+    expect(otherDate).toHaveAccessibleDescription("Los saldos la siguen contando desde su fecha hasta la que elija; en los informes, la anulación se resta en la fecha elegida.");
     await userEvent.click(otherDate);
+    expect(dialog.getByText("Registra exactamente lo contrario de la operación, con la fecha que elija. Las dos quedan en Movimientos.")).toBeInTheDocument();
+    expect(dialog.queryByText(/con la misma fecha que ella/)).not.toBeInTheDocument();
     expect(dateValue("Fecha", dialog)).toBe("2026-12-01");
     await typeDate("Fecha", "2026-11-30", dialog);
     await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
@@ -362,6 +364,8 @@ describe("reversing", () => {
     expect(dialog.getByText("Registra exactamente lo contrario de la operación, con fecha de hoy porque la suya está bloqueada. Las dos quedan en Movimientos.")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("checkbox", { name: "Elegir otra fecha" }));
     expect(dateValue("Fecha", dialog)).toBe("2026-12-16");
+    expect(dialog.getByText("Registra exactamente lo contrario de la operación, con la fecha que elija. Las dos quedan en Movimientos.")).toBeInTheDocument();
+    expect(dialog.queryByText(/porque la suya está bloqueada/)).not.toBeInTheDocument();
   });
 
   it("offers no other date when every earlier day is locked", async () => {
