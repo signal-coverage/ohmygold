@@ -10,7 +10,7 @@ Finanzas personales con el rigor de la contabilidad por partida doble. Usted reg
 
 ## Idioma, fechas y horas
 
-**La aplicación está solo en español.** No hay traducciones ni selector de idioma: los textos están escritos directamente en español, incluidas las pantallas de Clerk (`esMX`) y los componentes de HeroUI y React Aria (`es-AR`). El formato de Excel (nombres de hojas, columnas y códigos) es un contrato y sigue en inglés.
+**La aplicación está solo en español.** No hay traducciones ni selector de idioma: los textos están escritos directamente en español, incluidas las pantallas de Clerk (`esMX`) y los componentes de HeroUI y React Aria (`es-AR`). El formato de Excel (nombres de hojas, columnas y valores) está en español; los campos y códigos dentro de `Datos` siguen en inglés.
 
 **No hay zonas horarias.** La fecha y la hora de una operación son las que usted escribe, y se muestran igual, sin conversiones: una operación cargada a las 22:00 queda en ese día en cualquier computadora. Se guardan como si fueran UTC.
 
