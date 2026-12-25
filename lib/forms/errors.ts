@@ -1,6 +1,6 @@
 import type { BelowZeroAccount } from "@/server/domain";
 
-const UNREACHABLE ="No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.";
+const UNREACHABLE = "No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.";
 const UNKNOWN = "Algo salió mal. Inténtelo de nuevo.";
 
 /** Rejections whose own message names ids or machine dates, in words a reader can act on. */
