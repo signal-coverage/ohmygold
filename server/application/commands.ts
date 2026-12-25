@@ -110,11 +110,23 @@ export function requireUuidAccountIds(command: PostCommand): void {
 }
 
 /**
- * What the operation records as its payload: the whole validated command except the idempotency key.
+ * Accepted because screens still send them, and ignored by the rules. They never reach the record: it is append-only and
+ * read back with the schema above, which is going to stop accepting them.
+ */
+const IGNORED_KEYS: ReadonlySet<string> = new Set(["cost", "executedFunctional", "rateOverrides"]);
+
+function withoutIgnored(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutIgnored);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).flatMap(([key, child]) => (IGNORED_KEYS.has(key) ? [] : [[key, withoutIgnored(child)]])));
+}
+
+/**
+ * What the operation records as its payload: the validated command except the idempotency key and the ignored keys.
  * Two submissions with the same key are "the same request" exactly when their payloads are equal.
  */
 export function commandPayload(command: PostCommand): Record<string, unknown> {
   const { idempotencyKey: _key, effectiveAt, ...rest } = command;
   void _key;
-  return { ...rest, effectiveAt: effectiveAt.toISOString() };
+  return { ...(withoutIgnored(rest) as Record<string, unknown>), effectiveAt: effectiveAt.toISOString() };
 }

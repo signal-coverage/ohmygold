@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ValidationError } from "@/server/application/errors";
-import { commandPayload, parsePostCommand } from "@/server/application/commands";
+import { commandPayload, parsePostCommand, type PostCommand } from "@/server/application/commands";
 import { canonicalJson } from "@/server/domain";
 
 const META = { idempotencyKey: "key-1", effectiveAt: "2026-03-10T12:00:00Z", description: "test" };
@@ -105,6 +105,27 @@ describe("commandPayload", () => {
     const a = parsePostCommand({ ...META, ...VALID.EXPENSE, lines: [{ accountId: "expense-food", amount: usdc("10") }] });
     const b = parsePostCommand({ ...META, ...VALID.EXPENSE, lines: [{ accountId: "expense-food", amount: usdc("10.00") }] });
     expect(canonicalJson(commandPayload(a))).toBe(canonicalJson(commandPayload(b)));
+  });
+
+  // The record is append-only and these keys leave the strict schema: a payload holding one could not be read again.
+  const rateOverrides = [{ base: "USDC", quote: "ARS", rate: "1300", reason: "bank receipt" }];
+
+  it.each([
+    ["cost", VALID.OPENING_BALANCE],
+    ["executedFunctional", VALID.CONVERSION],
+    ["rateOverrides", { ...VALID.INCOME, rateOverrides }],
+  ] as const)("leaves out %s, which is ignored", (key, body) => {
+    const command = parsePostCommand({ ...META, ...body });
+    expect(command).toHaveProperty(key);
+    const payload = commandPayload(command);
+    expect(payload).not.toHaveProperty(key);
+    expect(parsePostCommand({ ...payload, idempotencyKey: "again" }).type).toBe(command.type);
+  });
+
+  it("leaves the ignored keys out at any depth", () => {
+    const expense = parsePostCommand({ ...META, ...VALID.EXPENSE });
+    const nested = { ...expense, lines: [{ accountId: "expense-food", amount: { ...usdc("10"), cost: ars("1") }, rateOverrides, executedFunctional: ars("1") }] };
+    expect(commandPayload(nested as PostCommand).lines).toEqual(VALID.EXPENSE.lines);
   });
 
   it("differs when any amount differs", () => {

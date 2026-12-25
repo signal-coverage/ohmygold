@@ -172,11 +172,11 @@ describe("exportLedger", () => {
     for (const row of data.journal) expect(accountKeys).toContain(row.accountKey);
   });
 
-  it("keeps an override the user gave, with its reason", async () => {
+  it("writes no override, since no rate is read", async () => {
     const { doExport, post, commands } = await setup();
     const override = { base: "USDC", quote: "ARS", rate: "1300.25", reason: "agreed with employer" };
     await post(commands.income({ effectiveAt: "2026-03-11T12:00:00.000Z", rateOverrides: [override] }));
-    expect((await doExport()).data.operations.at(-1)!.payload.rateOverrides).toEqual([override]);
+    expect((await doExport()).data.operations.at(-1)!.payload).not.toHaveProperty("rateOverrides");
   });
 
   it("totals the journal per account and currency, equal to the computed balances", async () => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CATEGORY_TYPES } from "@/server/application/categories/consts";
-import { commandPayload, parsePostCommand, type PostCommand } from "@/server/application/commands";
+import { commandPayload, parsePostCommand } from "@/server/application/commands";
 import { LedgerNotFoundError, StoreInvariantError } from "@/server/application/errors";
 import type { AccountInfo, Actor, CategoryRecord, OperationRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
@@ -90,7 +90,7 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
         operations: entries.map((entry, i): OperationRow => {
           const operation = operations.get(entry.operationId);
           if (!operation) throw new StoreInvariantError(`entry ${entry.id} has no operation ${entry.operationId}`);
-          const { type, payload } = exportedPayload(operation, entry, ledger.functional.code, accountKeys, operationKeys);
+          const { type, payload } = exportedPayload(operation, accountKeys, operationKeys);
           // The label as it is now: it can change without a new operation. The one on a reversal is a copy of its original's.
           const categoryId = type === "REVERSAL" ? undefined : labels.get(operation.id);
           return {
@@ -151,8 +151,6 @@ function parentsFirst(accounts: readonly AccountInfo[]): AccountInfo[] {
 
 function exportedPayload(
   operation: OperationRecord,
-  entry: PostedEntry,
-  functionalCode: string,
   accountKeys: ReadonlyMap<string, string>,
   operationKeys: ReadonlyMap<string, string>,
 ): { type: OperationRow["type"]; payload: Record<string, unknown> } {
@@ -167,36 +165,7 @@ function exportedPayload(
   }
   // The stored payload is the validated command without its key; parsing it again gives the typed command back.
   const command = parsePostCommand({ ...(operation.payload as Record<string, unknown>), idempotencyKey: operation.idempotencyKey });
-  const explicit = withExplicitRates(command, entry, functionalCode);
-  return { type: command.type, payload: commandPayload(mapAccountRefs(explicit, (id) => keyOf(accountKeys, id))) };
-}
-
-/**
- * Writes into the command every rate the operation read from the rate table, so replaying it never looks one up. The
- * postings carry the snapshot. A rate the rules computed from amounts (executed value, stated cost) is not an
- * input: it is recognisable as DERIVED without a table row behind it.
- */
-function withExplicitRates(command: PostCommand, entry: PostedEntry, functionalCode: string): PostCommand {
-  const overrides = [...(command.rateOverrides ?? [])];
-  for (const { currency, rate } of entry.postings) {
-    const fromTable = rate.origin !== "DERIVED" || rate.rateId !== undefined;
-    if (currency.code === functionalCode || !fromTable) continue;
-    if (overrides.some((o) => o.base === currency.code && o.quote === functionalCode)) continue;
-    overrides.push({
-      base: currency.code,
-      quote: functionalCode,
-      rate: rate.rate.toFixed(),
-      reason: `Tipo de cambio exportado de ${rate.source}, vigente desde ${rate.effectiveAt.toISOString()}`,
-    });
-  }
-  const explicit: PostCommand = overrides.length > 0 ? { ...command, rateOverrides: overrides } : command;
-  if (explicit.type !== "CONVERSION" || explicit.executedFunctional) return explicit;
-  if (explicit.from.currency === functionalCode || explicit.to.currency === functionalCode) return explicit;
-
-  // Between two foreign currencies the spot rate only survives as the executed value, so that is what becomes explicit.
-  const received = entry.postings.find((p) => p.accountId === explicit.toAccountId);
-  if (!received) throw new StoreInvariantError(`conversion ${entry.operationId} has no posting on the account it converts into`);
-  return { ...explicit, executedFunctional: { currency: functionalCode, amount: received.functionalAmount.toFixed() } };
+  return { type: command.type, payload: commandPayload(mapAccountRefs(command, (id) => keyOf(accountKeys, id))) };
 }
 
 function groupBy<T>(items: readonly T[], keyOfItem: (item: T) => string): ReadonlyMap<string, T[]> {
