@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { AccountNotFoundError, StoreInvariantError, ValidationError } from "@/server/application/errors";
-import type { Actor, CategoryRecord } from "@/server/application/ports";
+import type { Actor, CategoryRecord, OperationRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { categoryOf, localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
 import { liveEntries } from "@/server/application/wallet/live-entries";
-import { dateOf } from "@/server/domain";
+import { dateOf, type PostedPosting } from "@/server/domain";
 
 const schema = z.object({
   ...reportBase,
@@ -37,10 +37,18 @@ export interface JournalPosting {
   currency: string;
   /** Debit positive. */
   amount: string;
-  functionalAmount: string;
-  rate: string;
-  rateSource: string;
-  rateOrigin: string;
+}
+
+/** One side of a conversion, as a positive amount. */
+export interface ConversionSide {
+  currency: string;
+  amount: string;
+}
+
+/** What left one of the person's own accounts and what reached another. A reversal's runs backwards. */
+export interface JournalConversion {
+  from: ConversionSide;
+  to: ConversionSide;
 }
 
 export interface JournalItem {
@@ -56,6 +64,8 @@ export interface JournalItem {
   kind: "POSTING" | "REVERSAL";
   reversesOperationId?: string;
   supersedesOperationId?: string;
+  /** On a conversion and on its reversal. */
+  conversion?: JournalConversion;
   postings: JournalPosting[];
 }
 
@@ -63,6 +73,23 @@ export interface JournalPage {
   items: JournalItem[];
   /** Absent on the last page. */
   nextCursor?: string;
+}
+
+function isConversion(operation: OperationRecord, operations: ReadonlyMap<string, OperationRecord>): boolean {
+  const reversed = operation.reversesOperationId === undefined ? undefined : operations.get(operation.reversesOperationId);
+  return (reversed ?? operation).type === "CONVERSION";
+}
+
+/** The two sides of a conversion entry. The clearing accounts it passes through are not the person's own. */
+function conversionOf(postings: readonly PostedPosting[], system: ReadonlySet<string>): JournalConversion | undefined {
+  const own = postings.filter((p) => !system.has(p.accountId));
+  const given = own.find((p) => p.amount.lessThan(0));
+  const received = own.find((p) => p.amount.greaterThan(0));
+  if (given === undefined || received === undefined) return undefined;
+  return {
+    from: { currency: given.currency.code, amount: given.amount.negated().toFixed() },
+    to: { currency: received.currency.code, amount: received.amount.toFixed() },
+  };
 }
 
 /** The journal, newest first by `seq`. Future-dated entries and reversals are listed: this is the record, not a report of "now". */
@@ -77,6 +104,7 @@ export async function getJournal(deps: UseCaseDeps, input: GetJournalInput): Pro
 
   return readReport(deps, parsed, (ctx) => {
     const names = new Map(ctx.accounts.map((a) => [a.id, a.name]));
+    const system = new Set(ctx.accounts.filter((a) => a.isSystem).map((a) => a.id));
     if (parsed.accountId !== undefined && !names.has(parsed.accountId)) throw new AccountNotFoundError(parsed.accountId);
 
     const entries = parsed.categoryId === undefined ? ctx.entries : liveEntries(ctx.entries).filter((e) => ctx.labels.get(e.operationId) === parsed.categoryId);
@@ -94,6 +122,7 @@ export async function getJournal(deps: UseCaseDeps, input: GetJournalInput): Pro
       const operation = ctx.operations.get(e.operationId);
       if (!operation) throw new StoreInvariantError(`entry ${e.id} has no operation ${e.operationId}`);
       const category = categoryOf(ctx, e.operationId);
+      const conversion = isConversion(operation, ctx.operations) ? conversionOf(e.postings, system) : undefined;
       return {
         operationId: e.operationId,
         entryId: e.id,
@@ -106,15 +135,12 @@ export async function getJournal(deps: UseCaseDeps, input: GetJournalInput): Pro
         kind: e.kind,
         ...(operation.reversesOperationId !== undefined && { reversesOperationId: operation.reversesOperationId }),
         ...(operation.supersedesOperationId !== undefined && { supersedesOperationId: operation.supersedesOperationId }),
+        ...(conversion && { conversion }),
         postings: e.postings.map((p) => ({
           accountId: p.accountId,
           accountName: names.get(p.accountId) ?? p.accountId,
           currency: p.currency.code,
           amount: p.amount.toFixed(),
-          functionalAmount: p.functionalAmount.toFixed(),
-          rate: p.rate.rate.toFixed(),
-          rateSource: p.rate.source,
-          rateOrigin: p.rate.origin,
         })),
       };
     });

@@ -2,7 +2,7 @@
 
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { Badge } from "@/components/ui/Badge";
-import { formatInstant } from "@/lib/format";
+import { conversionRateText, formatInstant } from "@/lib/format";
 import { typeLabel } from "@/lib/operations/labels";
 import { titleOf } from "../JournalScreen/utils";
 import { RelatedEntry } from "./components/RelatedEntry";
@@ -16,6 +16,7 @@ export function JournalEntry({ item, reversal, isLoaded }: JournalEntryProps) {
   const now = useNow();
   const { category } = item;
   const title = titleOf(item);
+  const rate = item.conversion && conversionRateText(item.conversion.from, item.conversion.to);
   return (
     <div id={anchorOf(item.operationId)} tabIndex={-1} className={ENTRY}>
       {category !== undefined && <CategoryIcon icon={category.icon} colour={category.colour} />}
@@ -23,6 +24,7 @@ export function JournalEntry({ item, reversal, isLoaded }: JournalEntryProps) {
         <span className={DESCRIPTION}>{title}</span>
         {category !== undefined && category.name !== title && <span className={DETAILS}>{category.name}</span>}
         <span className={DETAILS}>{`${typeLabel(item.type)}, ${formatInstant(item.effectiveAt)}`}</span>
+        {rate !== undefined && <span className={DETAILS}>{rate}</span>}
         <span className={BADGES}>
           {reversal !== undefined && <Badge tone="warning">Anulada</Badge>}
           {Date.parse(item.effectiveAt) > now && <Badge tone="info">Futura</Badge>}

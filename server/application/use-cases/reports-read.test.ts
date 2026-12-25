@@ -129,7 +129,7 @@ describe("read use cases", () => {
     const all = await getJournal(world.deps, { ledgerId, actor: OWNER });
     expect(all.nextCursor).toBeUndefined();
     expect(all.items[0]).toMatchObject({ seq: 4, kind: "REVERSAL", type: "REVERSAL", reversesOperationId: lunch.operationId });
-    expect(all.items[0]?.postings[0]).toMatchObject({ accountName: expect.any(String), currency: "ARS", rateOrigin: expect.any(String) });
+    expect(all.items[0]?.postings[0]).toStrictEqual({ accountId: expect.any(String), accountName: expect.any(String), currency: "ARS", amount: expect.any(String) });
     expect(all.items.at(-1)).toMatchObject({ seq: 1, kind: "POSTING", type: "OPENING_BALANCE", effectiveAt: NOON });
 
     const onFood = await getJournal(world.deps, { ledgerId, actor: OWNER, accountId: ids.food });
@@ -137,6 +137,24 @@ describe("read use cases", () => {
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, accountId: randomUUID() })).rejects.toBeInstanceOf(AccountNotFoundError);
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, cursor: "nope" })).rejects.toBeInstanceOf(ValidationError);
     await expect(getJournal(world.deps, { ledgerId, actor: OWNER, limit: 201 })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("getJournal tells what a conversion gave and what it received, and on its reversal what went back", async () => {
+    const { world, ledgerId, ids, post, commands, run } = await setup();
+    const dollars = await run("write", (tx) => tx.accounts.create({ id: randomUUID(), kind: "ASSET", name: "Dollars", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" }));
+    const pesos = { currency: "ARS", amount: "125000" };
+    const bought = { currency: "USD", amount: "100" };
+    const swap = await post(commands.conversion({ fromAccountId: ids.cash, toAccountId: dollars.id, from: pesos, to: bought }));
+    const read = async () => (await getJournal(world.deps, { ledgerId, actor: OWNER })).items;
+
+    const [conversion, ...others] = await read();
+    expect(conversion?.conversion).toStrictEqual({ from: pesos, to: bought });
+    expect(others).toHaveLength(2);
+    for (const item of others) expect(item).not.toHaveProperty("conversion");
+
+    await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: swap.operationId, idempotencyKey: "undo", reason: "oops" });
+    const [reversal] = await read();
+    expect(reversal?.conversion).toStrictEqual({ from: bought, to: pesos });
   });
 
   it("filters the live movements of a category", async () => {

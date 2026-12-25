@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { TOAST_API } from "@/components/ui/Toast/hooks";
-import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_EUR, CLEARING_USD, FOOD, SPENDING, UNRECONCILED, account } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CASH_ARS, CLEARING_ARS, CLEARING_EUR, CLEARING_USD, EARNINGS, FOOD, SPENDING, UNRECONCILED, account } from "@/lib/testing/accounts";
 import { CATEGORIES, EXCHANGE, GROCERIES, PHARMACY, SAVING } from "@/lib/testing/categories";
 import { entry, HEALTH_CATEGORY, posting, reversalOf, type TestEntry } from "@/lib/testing/journal";
 import { LEDGER_A } from "@/lib/testing/ledgers";
@@ -58,6 +58,28 @@ describe("the journal", () => {
     expect(rows[0]).toHaveTextContent("+100,00 ARS");
     expect(rows[0]).toHaveTextContent("-100,00 ARS");
     expect(rows[0]).toHaveTextContent("1 dic 2026, 13:00");
+  });
+
+  it("shows both amounts of a conversion and the rate they stand for", async () => {
+    await setup([
+      entry(1, {
+        type: "CONVERSION",
+        category: EXCHANGE,
+        postings: [posting(BANK_ARS, "-125000"), posting(CLEARING_ARS, "125000"), posting(CLEARING_USD, "-100"), posting(BANK_USD, "100")],
+        conversion: { from: { currency: "ARS", amount: "125000" }, to: { currency: "USD", amount: "100" } },
+      }),
+    ]);
+    const row = await rowOf("Lunch 1");
+    expect(row).toHaveTextContent("-125.000,00 ARS");
+    expect(row).toHaveTextContent("+100,00 USD");
+    expect(within(row).getByRole("rowheader")).toHaveTextContent("1 USD = 1.250 ARS");
+  });
+
+  it("gives no value to any movement, in whatever currency", async () => {
+    await setup([entry(1, { postings: [posting(SPENDING, "5", { currency: "USD" }), posting(BANK_USD, "-5")] })]);
+    const row = await rowOf("Lunch 1");
+    expect(row).toHaveTextContent("-5,00 USD");
+    expect(row).not.toHaveTextContent("=");
   });
 
   it("shows the category, and uses it as title without note", async () => {
@@ -305,7 +327,9 @@ describe("reversing", () => {
     const before = inputsOf("operation.journal").length;
     await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(inputsOf("operation.reverse")).toEqual([{ ledgerId: LEDGER_A, operationId: entry(1).operationId, reason: "Wrong amount", idempotencyKey: expect.any(String) }]);
+    expect(inputsOf("operation.reverse")).toEqual([
+      { ledgerId: LEDGER_A, operationId: entry(1).operationId, reason: "Wrong amount", idempotencyKey: expect.any(String), confirmed: false },
+    ]);
     await waitFor(() => expect(inputsOf("operation.journal").length).toBeGreaterThan(before));
   });
 
@@ -319,7 +343,9 @@ describe("reversing", () => {
     const { inputsOf } = await setup([entry(1)], { "operation.reverse": () => ({}) });
     const dialog = await openDialog("Anular", "Lunch 1");
     await userEvent.type(dialog.getByLabelText("Motivo"), "Wrong");
-    await userEvent.click(dialog.getByRole("checkbox", { name: "Elegir otra fecha" }));
+    const otherDate = dialog.getByRole("checkbox", { name: "Elegir otra fecha" });
+    expect(otherDate).toHaveAccessibleDescription("La operación sigue contando en los saldos e informes desde su fecha hasta la que elija.");
+    await userEvent.click(otherDate);
     expect(dateValue("Fecha", dialog)).toBe("2026-12-01");
     await typeDate("Fecha", "2026-11-30", dialog);
     await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
@@ -354,6 +380,67 @@ describe("reversing", () => {
     await userEvent.type(dialog.getByLabelText("Motivo"), "Wrong{Enter}");
     expect(await dialog.findByRole("alert")).toHaveTextContent(expected);
     expect(dialog.getByLabelText("Motivo")).toHaveValue("Wrong");
+  });
+
+  describe("an income already spent", () => {
+    const income = entry(1, { type: "INCOME", postings: [posting(BANK_ARS, "100"), posting(EARNINGS, "-100")] });
+    const belowZero = apiError("raw server text", {
+      code: "UNPROCESSABLE_CONTENT",
+      appCode: "BALANCE_BELOW_ZERO",
+      belowZero: [{ accountId: BANK_ARS.id, name: "Bank", currency: "ARS", current: "20", resulting: "-80" }],
+    });
+    async function refuse() {
+      let attempts = 0;
+      const view = await setup([income], {
+        "operation.reverse": () => {
+          attempts += 1;
+          if (attempts === 1) throw belowZero;
+          return {};
+        },
+      });
+      const dialog = await openDialog("Anular", "Lunch 1");
+      await userEvent.type(dialog.getByLabelText("Motivo"), "Never paid");
+      await userEvent.click(dialog.getByRole("checkbox", { name: "Elegir otra fecha" }));
+      await typeDate("Fecha", "2026-12-05", dialog);
+      await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
+      const question = within(await screen.findByRole("dialog", { name: "El saldo quedaría en negativo" }));
+      return { ...view, question };
+    }
+    const reversal = () => screen.queryByRole("dialog", { name: "Anular Lunch 1" });
+    const gone = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    it("asks first, and on «Registrar igual» annuls with the same request, confirmed", async () => {
+      const success = vi.spyOn(TOAST_API, "success");
+      const { inputsOf, question } = await refuse();
+      expect(question.getByText("Saldo resultante")).toBeInTheDocument();
+      expect(success).not.toHaveBeenCalled();
+      await userEvent.click(question.getByRole("button", { name: "Registrar igual" }));
+      await gone();
+      const [first, second] = inputsOf("operation.reverse");
+      expect(first).toMatchObject({ confirmed: false, reason: "Never paid", effectiveAt: "2026-12-05T13:00:00Z", idempotencyKey: expect.any(String) });
+      expect(second).toEqual({ ...first, confirmed: true });
+      expect(success).toHaveBeenCalledWith("Se anuló Lunch 1.");
+    });
+
+    it.each([
+      ["«Cancelar»", (question: ReturnType<typeof within>) => userEvent.click(question.getByRole("button", { name: "Cancelar" }))],
+      ["the close button", (question: ReturnType<typeof within>) => userEvent.click(question.getByRole("button", { name: "Cerrar" }))],
+      ["Escape", () => userEvent.keyboard("{Escape}")],
+    ])("stays on the annulment after leaving the question with %s, and sends it again unconfirmed", async (_how, leave) => {
+      const { inputsOf, question } = await refuse();
+      await leave(question);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "El saldo quedaría en negativo" })).not.toBeInTheDocument());
+      expect(reversal()).toBeInTheDocument();
+      const dialog = within(reversal()!);
+      expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+      expect(dialog.getByLabelText("Motivo")).toHaveValue("Never paid");
+      expect(inputsOf("operation.reverse")).toHaveLength(1);
+      await userEvent.click(dialog.getByRole("button", { name: "Anular operación" }));
+      await gone();
+      const [first, second] = inputsOf("operation.reverse");
+      expect(second).toEqual(first);
+      expect(second).toMatchObject({ confirmed: false });
+    });
   });
 });
 

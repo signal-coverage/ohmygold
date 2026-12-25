@@ -4,7 +4,7 @@ import { BANK_ARS, FOOD, uuid, type TestAccount } from "./accounts";
 export type TestEntry = RouterOutputs["operation"]["journal"]["items"][number];
 
 export function posting(account: TestAccount, amount: string, over: Partial<TestEntry["postings"][number]> = {}): TestEntry["postings"][number] {
-  return { accountId: account.id, accountName: account.name, currency: account.currency ?? "ARS", amount, functionalAmount: amount, rate: "1", rateSource: "IDENTITY", rateOrigin: "TABLE", ...over };
+  return { accountId: account.id, accountName: account.name, currency: account.currency ?? "ARS", amount, ...over };
 }
 
 export const HEALTH_CATEGORY: NonNullable<TestEntry["category"]> = { id: uuid(3001), name: "Pharmacy", icon: "health", colour: "sky" };

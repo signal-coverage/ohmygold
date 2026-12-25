@@ -9,7 +9,7 @@ import { useReverseForm } from "./hooks";
 import type { ReverseFormProps } from "./types";
 
 export function ReverseForm({ item, onDone }: ReverseFormProps) {
-  const { form, canBeEarlier, isLocked, readOnlyReason } = useReverseForm({ item, onDone });
+  const { form, canChooseDate, isLocked, readOnlyReason } = useReverseForm({ item, onDone });
   const { values, errors, setField } = form;
   return (
     <Form
@@ -20,6 +20,7 @@ export function ReverseForm({ item, onDone }: ReverseFormProps) {
       isSubmitting={form.isSubmitting}
       readOnlyReason={readOnlyReason}
       error={form.formError}
+      belowZero={form.belowZero}
       actions={
         <Button variant="ghost" onPress={onDone}>
           Cancelar
@@ -32,15 +33,15 @@ export function ReverseForm({ item, onDone }: ReverseFormProps) {
           : "Registra exactamente lo contrario de la operación, con la misma fecha que ella. Las dos quedan en Movimientos."}
       </p>
       <TextField label="Motivo" value={values.reason} onChange={(reason) => setField("reason", reason)} errorMessage={errors.reason} isRequired />
-      {canBeEarlier && (
+      {canChooseDate && (
         <Checkbox
           label="Elegir otra fecha"
-          description="Cambia los informes de días que ya pasaron."
-          isSelected={values.isEarlier}
-          onChange={(isEarlier) => setField("isEarlier", isEarlier)}
+          description="La operación sigue contando en los saldos e informes desde su fecha hasta la que elija."
+          isSelected={values.isDateChosen}
+          onChange={(isDateChosen) => setField("isDateChosen", isDateChosen)}
         />
       )}
-      {values.isEarlier && <DateTimeField label="Fecha de anulación" value={values.at} onChange={(at) => setField("at", at)} errorMessage={errors.at} isRequired />}
+      {values.isDateChosen && <DateTimeField label="Fecha de anulación" value={values.at} onChange={(at) => setField("at", at)} errorMessage={errors.at} isRequired />}
     </Form>
   );
 }

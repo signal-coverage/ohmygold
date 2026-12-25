@@ -9,7 +9,7 @@ export interface ReverseFormProps {
 
 export interface ReversalValues {
   reason: string;
-  isEarlier: boolean;
+  isDateChosen: boolean;
   at: LocalDateTime;
 }
 

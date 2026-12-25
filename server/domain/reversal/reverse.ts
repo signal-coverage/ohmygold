@@ -28,7 +28,7 @@ export interface ReversalInput {
   /** A posting can be reversed once. */
   alreadyReversed: boolean;
   now: Date;
-  /** Explicit date, between the original's date and now; must pass the period lock. */
+  /** Between the original's date and now; must pass the period lock. */
   requestedEffectiveAt?: Date;
   ledgerStatus: "ACTIVE" | "ARCHIVED";
   lockedThrough?: string;
@@ -42,8 +42,9 @@ export interface ReversalPlan {
 }
 
 /**
- * R2, R9, R12: the exact mirror of an entry, dated today unless explicitly backdated into an open period.
- * It copies amounts and the original rate snapshot (never looks a rate up).
+ * R2, R9, R12: the exact mirror of an entry, dated `requestedEffectiveAt`, in an open period. Without one it takes now, or
+ * the original's own instant when that is later; callers ask for the original's date unless it is locked
+ * (`reversalDateFor`). It copies amounts and the original rate snapshot (never looks a rate up).
  */
 export function planReversal(input: ReversalInput): ReversalPlan {
   const { original } = input;
