@@ -238,10 +238,10 @@ describe("getWalletOverview", () => {
     const o = await overview();
     const report = await getIncomeExpense(world.deps, { ledgerId, actor: OWNER, from: "2026-03-01", to: "2026-03-31" });
 
-    expect(report.totals).toEqual({ income: "500.00", expense: "30.00", net: "470.00" });
+    expect(report.currencies[0]?.totals).toEqual({ income: "500", expense: "30", net: "470" });
     expect(o.flows[0]).toMatchObject({ spent: "30", earned: "500" });
     expect(o.spending[0]!.categories).toEqual([expect.objectContaining({ categoryId: category("Comida"), name: "Comida", amount: "30" })]);
-    expect(report.categories).toContainEqual(expect.objectContaining({ accountId: category("Comida"), name: "Comida", total: "30.00" }));
+    expect(report.currencies[0]?.categories).toContainEqual(expect.objectContaining({ accountId: category("Comida"), name: "Comida", total: "30" }));
   });
 
   it("counts none of the books' own result accounts but the two for spending and income", async () => {

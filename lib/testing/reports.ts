@@ -1,7 +1,8 @@
 import type { RouterOutputs } from "@/lib/trpc/client";
-import { BANK_ARS, BANK_USD } from "./accounts";
+import { BANK_ARS, BANK_USD, FOOD, SALARY } from "./accounts";
 
 export type TestNetWorth = RouterOutputs["report"]["netWorth"];
+export type TestIncomeExpense = RouterOutputs["report"]["incomeExpense"];
 
 export const NOW = "2026-12-23T15:00:00.000Z";
 
@@ -17,5 +18,36 @@ export function netWorth(over: Partial<TestNetWorth> = {}): TestNetWorth {
   };
 }
 
-/** What a report that values says when it has no rate for the dollars. */
-export const UNVALUED_USD: RouterOutputs["report"]["incomeExpense"]["unvalued"] = [{ accountId: BANK_USD.id, currency: "USD", at: NOW, reason: "RATE_NOT_FOUND" }];
+/** November and December: a salary and food in ARS, with 1,000 ARS gone missing, and an income in USD. */
+export function incomeExpense(over: Partial<TestIncomeExpense> = {}): TestIncomeExpense {
+  return {
+    from: "2026-11-01",
+    to: "2026-12-31",
+    currencies: [
+      {
+        currency: "ARS",
+        months: [
+          { month: "2026-11", income: "2000", expense: "0", net: "2000" },
+          { month: "2026-12", income: "0", expense: "150.25", net: "-150.25" },
+        ],
+        categories: [
+          { accountId: SALARY.id, name: "Salary", kind: "INCOME", byMonth: { "2026-11": "2000" }, total: "2000" },
+          { accountId: FOOD.id, name: "Food", kind: "EXPENSE", byMonth: { "2026-12": "150.25" }, total: "150.25" },
+        ],
+        totals: { income: "2000", expense: "150.25", net: "1849.75" },
+        unreconciled: { byMonth: { "2026-12": "-1000" }, total: "-1000" },
+      },
+      {
+        currency: "USD",
+        months: [
+          { month: "2026-11", income: "200", expense: "0", net: "200" },
+          { month: "2026-12", income: "0", expense: "0", net: "0" },
+        ],
+        categories: [{ accountId: SALARY.id, name: "Salary", kind: "INCOME", byMonth: { "2026-11": "200" }, total: "200" }],
+        totals: { income: "200", expense: "0", net: "200" },
+        unreconciled: { byMonth: {}, total: "0" },
+      },
+    ],
+    ...over,
+  };
+}

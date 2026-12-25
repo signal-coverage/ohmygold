@@ -1,5 +1,4 @@
 import type { PostedEntry } from "@/server/domain/ledger/types";
-import type { ExchangeRate } from "@/server/domain/rates/rates";
 
 export interface ReportScope {
   /** Entries dated after it are future and stay out of "current" figures (R17). */
@@ -19,9 +18,4 @@ export function visibleEntries(entries: readonly PostedEntry[], recordedAt: Read
     const at = recordedAt.get(e.operationId);
     return at !== undefined && at.getTime() <= scope.recordedUpTo.getTime();
   });
-}
-
-/** Rates known by the recorded cut-off; superseded originals stay visible when their correction came later. */
-export function visibleRates(rates: readonly ExchangeRate[], recordedUpTo?: Date): ExchangeRate[] {
-  return recordedUpTo === undefined ? [...rates] : rates.filter((r) => r.createdAt.getTime() <= recordedUpTo.getTime());
 }

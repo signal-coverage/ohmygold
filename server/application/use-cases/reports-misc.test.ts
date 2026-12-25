@@ -4,6 +4,8 @@ import { SYSTEM_KEYS } from "@/server/application/system-keys";
 import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
+import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
+import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { createCategory } from "@/server/application/use-cases/create-category";
 import { getCashFlow } from "@/server/application/use-cases/get-cash-flow";
 import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
@@ -30,7 +32,7 @@ describe("period reports", () => {
   it("income vs expense and cash flow answer for a member", async () => {
     const { world, ledgerId } = await setup();
     const ie = await getIncomeExpense(world.deps, { ledgerId, actor: VIEWER, ...RANGE });
-    expect(ie.totals).toEqual({ income: "0.00", expense: "100.00", net: "-100.00" });
+    expect(ie.currencies.map((c) => [c.currency, c.totals])).toEqual([["ARS", { income: "0", expense: "100", net: "-100" }]]);
     const cf = await getCashFlow(world.deps, { ledgerId, actor: VIEWER, ...RANGE });
     expect(cf.total).toEqual({ inflow: "1000.00", outflow: "100.00", net: "900.00" });
   });
@@ -54,11 +56,45 @@ describe("period reports", () => {
     const report = await getIncomeExpense(world.deps, { ...base, ...RANGE });
 
     // The lunch posted by `setup` has no category, so it stays under its account.
-    expect(report.categories.map((c) => [c.accountId, c.name, c.total])).toEqual([
-      [id, "Comida", "50.00"],
-      [ids.food, "Food", "100.00"],
+    expect(report.currencies[0]?.categories.map((c) => [c.accountId, c.name, c.total])).toEqual([
+      [id, "Comida", "50"],
+      [ids.food, "Food", "100"],
     ]);
-    expect(report.totals.expense).toBe("150.00");
+    expect(report.currencies[0]?.totals.expense).toBe("150");
+  });
+
+  it("dates a corrected expense where its replacement is dated, not when it was corrected", async () => {
+    const wallet = await setupWalletWorld();
+    const commands = walletCommands(wallet);
+    const base = { ledgerId: wallet.ledgerId, actor: OWNER };
+    const expense = await wallet.post(commands.expense("100000", "Comida", "2026-01-15"));
+    wallet.world.clock.set(new Date("2026-02-10T15:00:00.000Z"));
+    const { categoryId, ...replacement } = commands.expense("90000", "Comida", "2026-01-15");
+    await correctOperation(wallet.world.deps, { ...base, operationId: expense.operationId, reason: "was 90000", categoryId, confirmed: true, replacement: { idempotencyKey: "fix", ...replacement } });
+
+    const report = await getIncomeExpense(wallet.world.deps, { ...base, from: "2026-01-01", to: "2026-02-28" });
+
+    expect(report.currencies.map((c) => c.months.map((m) => [m.month, m.expense]))).toEqual([
+      [
+        ["2026-01", "90000"],
+        ["2026-02", "0"],
+      ],
+    ]);
+  });
+
+  it("lists first the currency with more movements", async () => {
+    const wallet = await setupWalletWorld();
+    const commands = walletCommands(wallet);
+    await wallet.post(commands.openingUsd("100"));
+    await wallet.post(commands.expenseUsd("1", "Ocio", "2026-03-05"));
+    await wallet.post(commands.expense("250", "Comida", "2026-03-05"));
+
+    const report = await getIncomeExpense(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER, ...RANGE });
+
+    expect(report.currencies.map((c) => [c.currency, c.totals.expense])).toEqual([
+      ["USD", "1"],
+      ["ARS", "250"],
+    ]);
   });
 
   it.each([

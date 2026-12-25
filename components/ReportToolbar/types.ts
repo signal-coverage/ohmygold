@@ -4,7 +4,6 @@ import type { SelectOption } from "@/components/ui/Select";
 export interface ReportConfig {
   /** `range`: a start and an end. `openRange`: the start may be left empty. `day`: the end of one day, or now. */
   period: "range" | "openRange" | "day";
-  hasCurrency?: boolean;
   /** The accounts to choose from, for a report about one. */
   accounts?: readonly SelectOption[];
 }
@@ -13,7 +12,6 @@ export interface ReportConfig {
 export interface ReportOptions {
   from?: string;
   to?: string;
-  currency?: string;
   /** Leaves out what was recorded after this day (R18). */
   recorded?: string;
   account?: string;
@@ -22,8 +20,6 @@ export interface ReportOptions {
 /** What the options depend on. */
 export interface ReportContext {
   today: string;
-  currencies: readonly { code: string }[];
-  displayCurrency: string;
 }
 
 export interface ReportToolbarProps {
@@ -36,7 +32,6 @@ export interface ReportToolbarProps {
 export interface ToolbarValues {
   from: string;
   to: string;
-  currency: string | null;
   recorded: string;
   account: string | null;
 }

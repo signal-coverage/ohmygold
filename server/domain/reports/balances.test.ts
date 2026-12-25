@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { acct, entry, rate } from "@/server/domain/reports/fixtures";
+import { acct, entry } from "@/server/domain/reports/fixtures";
 import { nativeBalances } from "@/server/domain/reports/balances";
-import { visibleEntries, visibleRates } from "@/server/domain/reports/scope";
+import { visibleEntries } from "@/server/domain/reports/scope";
 
 describe("visibleEntries", () => {
   const entries = [
@@ -26,14 +26,6 @@ describe("visibleEntries", () => {
 
   it("drops an entry whose operation has no recording time when a recorded cut-off is asked for", () => {
     expect(visibleEntries(entries, new Map(), { asOf: new Date("2026-03-31T00:00:00Z"), recordedUpTo: new Date("2026-03-31T00:00:00Z") })).toEqual([]);
-  });
-});
-
-describe("visibleRates", () => {
-  it("keeps only rates created by the recorded cut-off", () => {
-    const rates = [rate("r1", "USDC", "ARS", "1000", "2026-03-01T00:00:00Z"), rate("r2", "USDC", "ARS", "1100", "2026-03-01T00:00:00Z", { created: "2026-03-08T00:00:00Z", supersedes: "r1" })];
-    expect(visibleRates(rates, new Date("2026-03-05T00:00:00Z")).map((r) => r.id)).toEqual(["r1"]);
-    expect(visibleRates(rates).map((r) => r.id)).toEqual(["r1", "r2"]);
   });
 });
 

@@ -135,7 +135,9 @@ describe("operation, report, settings and audit routers", () => {
     expect(netWorth.currencies.flatMap((c) => c.lines).find((l) => l.accountId === ids.bank)).toMatchObject({ balance: "988" });
 
     const range = { ledgerId, from: "2026-03-01", to: "2026-03-31" };
-    expect((await api.report.incomeExpense(range)).complete).toBe(true);
+    // The corrected lunch counts once; the annulled sale is neither income nor expense.
+    const flows = await api.report.incomeExpense(range);
+    expect(flows.currencies.map((c) => [c.currency, c.totals])).toEqual([["USDC", { income: "1000", expense: "12", net: "988" }]]);
     expect((await api.report.cashFlow(range)).currency).toBe("ARS");
     expect((await api.report.statement({ ledgerId, accountId: ids.bank })).lines.length).toBeGreaterThan(0);
 

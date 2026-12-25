@@ -39,16 +39,6 @@ export function ReportToolbar(props: ReportToolbarProps) {
           errorMessage={errors.to}
           isRequired={!isDay}
         />
-        {config.hasCurrency && (
-          <Select
-            label="Moneda"
-            options={context.currencies.map(({ code }) => ({ value: code, label: code }))}
-            value={values.currency}
-            onChange={(currency) => setField("currency", currency)}
-            errorMessage={errors.currency}
-            isRequired
-          />
-        )}
         <DatePicker
           label="Según lo registrado al"
           max={context.today}

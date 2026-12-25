@@ -7,7 +7,7 @@ import { entry } from "@/lib/testing/journal";
 import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import type { ApiHandlers } from "@/lib/testing/renderWithApi";
-import { NOW, UNVALUED_USD, netWorth } from "@/lib/testing/reports";
+import { NOW, incomeExpense, netWorth } from "@/lib/testing/reports";
 import { CATEGORIES, movement, overview } from "@/lib/testing/wallet";
 import { AccountsScreen } from "./accounts/components/AccountsScreen";
 import { AssertionsScreen } from "./assertions/components/AssertionsScreen";
@@ -48,18 +48,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const BASIS = { rateSource: "manual", maxAgeMs: 0 };
-const MONTH = { month: "2026-12", income: "0.00", expense: "0.00", net: "0.00", inflow: "0.00", outflow: "0.00" };
-const INCOME_EXPENSE = {
-  displayCurrency: "ARS",
-  basis: { ...BASIS, valuation: "rate at each entry date" },
-  months: [MONTH],
-  categories: [],
-  realizedFx: { byMonth: {}, total: "0.00" },
-  totals: MONTH,
-  complete: true,
-  unvalued: [],
-};
+const MONTH = { month: "2026-12", net: "0.00", inflow: "0.00", outflow: "0.00" };
 const DATA: ApiHandlers = {
   "account.list": () => ACCOUNTS,
   "category.list": () => CATEGORIES,
@@ -72,7 +61,7 @@ const DATA: ApiHandlers = {
   "audit.integrityCheck": () => ({ findings: [], checkedEntries: 1 }),
   "workbook.imports.list": () => [],
   "report.netWorth": () => netWorth(),
-  "report.incomeExpense": () => INCOME_EXPENSE,
+  "report.incomeExpense": () => incomeExpense(),
   "report.cashFlow": () => ({ currency: "ARS", months: [MONTH], total: MONTH }),
   "report.statement": () => ({ accountId: BANK_ARS.id, currency: "ARS", opening: { native: "0", functional: "0" }, lines: [], closing: { native: "0", functional: "0" } }),
 };
@@ -142,12 +131,10 @@ describe.each([
   ["a viewer", { role: "VIEWER" as const }],
   ["an archived ledger", { ledger: { status: "ARCHIVED" as const, lockedThrough: "2026-01-31" } }],
 ])("%s", (_who, ledger) => {
-  // A report with something left out offers to add a rate: that is pressed too.
-  const PARTIAL: ApiHandlers = { ...DATA, "report.incomeExpense": () => ({ ...INCOME_EXPENSE, complete: false, unvalued: UNVALUED_USD }) };
   const READS = new Set([...Object.keys(DATA), "ledger.overview", "settings.setDisplayCurrency"]);
 
   it.each(PAGES)("reads %s and writes nothing by pressing or submitting anything in it", async (_name, page) => {
-    const { calls } = await renderInLedger(page, PARTIAL, ledger);
+    const { calls } = await renderInLedger(page, DATA, ledger);
     await settled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     for (const form of screen.queryAllByRole("form")) fireEvent.submit(form);
@@ -170,6 +157,7 @@ describe("a ledger with nothing in it", () => {
     "operation.journal": () => ({ items: [] }),
     "rate.list": () => [],
     "report.netWorth": () => netWorth({ currencies: [] }),
+    "report.incomeExpense": () => incomeExpense({ currencies: [] }),
   };
 
   it.each([

@@ -1,7 +1,6 @@
 import type { Account, AccountKind, PostedEntry } from "@/server/domain/ledger/types";
 import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
-import type { ExchangeRate } from "@/server/domain/rates/rates";
 import type { ReportAccount } from "@/server/domain/reports/types";
 import { ARS, BTC, USD, USDC } from "@/server/domain/testing/fixtures";
 
@@ -55,20 +54,4 @@ export function entry(o: {
   };
 }
 
-export function rate(id: string, base: string, quote: string, value: string, at: string, o: { source?: string; created?: string; supersedes?: string } = {}): ExchangeRate {
-  return {
-    id,
-    base,
-    quote,
-    rate: d(value),
-    effectiveAt: new Date(at),
-    source: o.source ?? "MANUAL",
-    sourceType: "MANUAL",
-    createdAt: new Date(o.created ?? at),
-    ...(o.supersedes !== undefined && { supersedesId: o.supersedes }),
-  };
-}
-
-export const FUNCTIONAL = ARS;
-export const DAY = 24 * 3600 * 1000;
 export { ARS, USD, USDC };

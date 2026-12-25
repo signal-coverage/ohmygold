@@ -2,7 +2,7 @@ import { endOfDay, endOfRecordedDay, isLocalDate } from "@/lib/format";
 import { formSchema } from "@/lib/forms/checker";
 import type { ReportConfig, ReportContext, ReportOptions, ToolbarValues } from "./types";
 
-const NAMES = ["from", "to", "currency", "recorded", "account"] as const satisfies readonly (keyof ReportOptions)[];
+const NAMES = ["from", "to", "recorded", "account"] as const satisfies readonly (keyof ReportOptions)[];
 
 /** Drops the options without a value. */
 function present(options: { [Name in keyof ReportOptions]: string | undefined }): ReportOptions {
@@ -10,7 +10,7 @@ function present(options: { [Name in keyof ReportOptions]: string | undefined })
 }
 
 /** The options a link asks for. Whatever is missing or makes no sense takes its default. */
-export function readOptions(query: Pick<URLSearchParams, "get">, config: ReportConfig, { today, currencies, displayCurrency }: ReportContext): ReportOptions {
+export function readOptions(query: Pick<URLSearchParams, "get">, config: ReportConfig, { today }: ReportContext): ReportOptions {
   const date = (name: "from" | "to" | "recorded", isAllowed: (day: string) => boolean) => {
     const day = query.get(name);
     return day !== null && isLocalDate(day) && isAllowed(day) ? day : undefined;
@@ -22,7 +22,6 @@ export function readOptions(query: Pick<URLSearchParams, "get">, config: ReportC
   return present({
     from,
     to,
-    currency: config.hasCurrency ? (currencies.find((c) => c.code === query.get("currency"))?.code ?? displayCurrency) : undefined,
     // Recorded up to today is everything there is.
     recorded: date("recorded", (day) => day < today && (from === undefined || day >= from)),
     account: config.accounts?.find((a) => a.value === query.get("account"))?.value,
@@ -45,11 +44,11 @@ export function apiDates({ to, recorded }: ReportOptions, { today }: ReportConte
   };
 }
 
-export function toValues({ from = "", to = "", currency, recorded = "", account }: ReportOptions): ToolbarValues {
-  return { from, to, currency: currency ?? null, recorded, account: account ?? null };
+export function toValues({ from = "", to = "", recorded = "", account }: ReportOptions): ToolbarValues {
+  return { from, to, recorded, account: account ?? null };
 }
 
-export function optionsSchema(config: ReportConfig, { today, currencies }: ReportContext) {
+export function optionsSchema(config: ReportConfig, { today }: ReportContext) {
   return formSchema<ToolbarValues, ReportOptions>((values, check) => {
     const isDay = config.period === "day";
     const optional = (field: "from" | "to" | "recorded") => (values[field] === "" ? undefined : check.localDate(field, values[field]));
@@ -67,14 +66,6 @@ export function optionsSchema(config: ReportConfig, { today, currencies }: Repor
       from,
       to,
       recorded,
-      currency: config.hasCurrency
-        ? check.choice(
-            "currency",
-            values.currency,
-            currencies.map((c) => c.code),
-            "Elija una moneda.",
-          )
-        : undefined,
       account:
         config.accounts &&
         check.choice(

@@ -1,34 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { d } from "@/server/domain/money/decimal";
-import { DAY, acct, entry, rate } from "@/server/domain/reports/fixtures";
+import { acct, entry } from "@/server/domain/reports/fixtures";
 import { netWorth } from "@/server/domain/reports/net-worth";
-import { valueAmount } from "@/server/domain/reports/valuation";
 
-const POLICY = { source: "MANUAL", maxAgeMs: 7 * DAY };
 const AS_OF = new Date("2026-03-10T23:59:59.999Z");
-
-describe("valueAmount", () => {
-  const rates = [rate("r1", "USDC", "ARS", "1200.5", "2026-03-09T00:00:00Z")];
-
-  it("converts at the latest rate and rounds half-even to the target scale", () => {
-    const valued = valueAmount(rates, d("0.333333"), "USDC", "ARS", AS_OF, POLICY, 2);
-    expect(valued).toMatchObject({ value: "400.17", rate: { origin: "TABLE", rateId: "r1" } });
-  });
-
-  it("is the identity for the same currency", () => {
-    expect(valueAmount([], d("10.005"), "ARS", "ARS", AS_OF, POLICY, 2)).toMatchObject({ value: "10.00" });
-  });
-
-  it("reports the reason instead of throwing when a rate is missing or stale", () => {
-    expect(valueAmount([], d("1"), "USDC", "ARS", AS_OF, POLICY, 2)).toEqual({ unvalued: "RATE_NOT_FOUND" });
-    expect(valueAmount(rates, d("1"), "USDC", "ARS", new Date("2026-04-10T00:00:00Z"), POLICY, 2)).toEqual({ unvalued: "RATE_STALE" });
-  });
-
-  it("never uses a rate from another source or from the future", () => {
-    expect(valueAmount([rate("x", "USDC", "ARS", "999", "2026-03-09T00:00:00Z", { source: "BNA" })], d("1"), "USDC", "ARS", AS_OF, POLICY, 2)).toEqual({ unvalued: "RATE_NOT_FOUND" });
-    expect(valueAmount([rate("y", "USDC", "ARS", "999", "2026-03-11T00:00:00Z")], d("1"), "USDC", "ARS", AS_OF, POLICY, 2)).toEqual({ unvalued: "RATE_NOT_FOUND" });
-  });
-});
 
 describe("netWorth", () => {
   const accounts = [

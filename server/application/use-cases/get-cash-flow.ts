@@ -6,8 +6,8 @@ import { cashFlow, type CashFlowReport } from "@/server/domain";
 
 const schema = z.object({ ...reportBase, ...dateRange });
 
-/** Monthly inflow, outflow and net of the non-system asset accounts, in the functional currency (never the display one). */
-export async function getCashFlow(deps: UseCaseDeps, input: Omit<PeriodReportInput, "displayCurrency">): Promise<CashFlowReport> {
+/** Monthly inflow, outflow and net of the non-system asset accounts, in the functional currency. */
+export async function getCashFlow(deps: UseCaseDeps, input: PeriodReportInput): Promise<CashFlowReport> {
   const parsed = parseInput(schema, input);
   requireOrderedRange(parsed);
   return readReport(deps, parsed, (ctx) =>

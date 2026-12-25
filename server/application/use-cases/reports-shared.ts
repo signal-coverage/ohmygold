@@ -3,9 +3,8 @@ import { LedgerNotFoundError, ValidationError } from "@/server/application/error
 import type { AccountInfo, Actor, CategoryRecord, LedgerRecord, OperationRecord } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { movementsByCurrency, orderByUse } from "@/server/application/wallet/currency-order";
-import { visibleEntries, visibleRates, type Currency, type ExchangeRate, type PostedEntry, type ValuationPolicy } from "@/server/domain";
+import { visibleEntries, type Currency, type PostedEntry } from "@/server/domain";
 
-const DAY_MS = 24 * 3600 * 1000;
 /** Far enough that no entry is "future": statements and journals list everything up to their own range. */
 const NO_LIMIT = new Date(8.64e15);
 
@@ -38,7 +37,6 @@ export function requireOrderedRange(range: { from: string; to: string }): void {
 export interface ReportInput {
   ledgerId: string;
   actor: Actor;
-  displayCurrency?: string;
   recordedUpTo?: Date;
 }
 
@@ -56,11 +54,7 @@ export interface ReportContext {
   categories: ReadonlyMap<string, CategoryRecord>;
   /** operationId -> categoryId. */
   labels: ReadonlyMap<string, string>;
-  rates: ExchangeRate[];
-  /** The input's currency, else the member's setting, else the functional currency. */
-  display: Currency;
   functional: Currency;
-  policy: ValuationPolicy;
   /** Now on the caller's wall, the frame of `effectiveAt`. */
   now: Date;
   /** The same frame for a real instant such as `recordedUpTo`. */
@@ -83,19 +77,14 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
     async (tx) => {
       const ledger = await tx.ledgers.get();
       if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
-      const [accounts, entries, operationList, categoryList, labels, rates, currencies, setting] = await Promise.all([
+      const [accounts, entries, operationList, categoryList, labels, currencies] = await Promise.all([
         tx.accounts.info(),
         tx.entries.all(),
         tx.operations.all(),
         tx.categories.all(),
         tx.categories.labels(),
-        tx.rates.all(),
         tx.currencies.all(),
-        tx.members.displayCurrency(input.actor.userId),
       ]);
-      const code = input.displayCurrency ?? setting ?? ledger.functional.code;
-      const display = currencies.find((c) => c.code === code);
-      if (!display) throw new ValidationError([`displayCurrency: ${code} no es una moneda de este libro`]);
 
       const operations = new Map(operationList.map((o) => [o.id, o]));
       const recordedAt = new Map(operationList.map((o) => [o.id, o.recordedAt]));
@@ -109,10 +98,7 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
         operations,
         categories: new Map(categoryList.map((c) => [c.id, c])),
         labels,
-        rates: visibleRates(rates, input.recordedUpTo),
-        display,
         functional: ledger.functional,
-        policy: { source: ledger.defaultRateSource, maxAgeMs: ledger.rateMaxAgeDays * DAY_MS },
         now: deps.clock.wallNow(),
         toWall: (instant) => new Date(instant.getTime() + deps.clock.wallNow().getTime() - deps.clock.now().getTime()),
       });
