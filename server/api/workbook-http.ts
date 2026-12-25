@@ -27,8 +27,9 @@ const TEMPLATE_NAME = "ohmygold-template.xlsx";
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 
 /**
- * Operations one request may replay. An import is one transaction of about 25 ms per operation (measured), and hosts stop
- * a request at 300 s: this keeps the largest one near two minutes. It limits the request, not the format.
+ * Operations one request may replay. An import is one transaction: the largest one took 161.8 s on the embedded database
+ * (measured), a hosted one adds its latency to that, and the host stops a request at 300 s. It limits the request, not the
+ * format.
  */
 export const MAX_OPERATIONS = 5_000;
 

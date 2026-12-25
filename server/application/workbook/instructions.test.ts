@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildTemplate } from "@/server/application/use-cases/build-template";
 import { INSTRUCTIONS } from "@/server/application/workbook/instructions";
 import { SHEET_NAMES, sheetLabel } from "@/server/application/workbook/schema";
 
@@ -28,6 +29,14 @@ describe("the instructions in every workbook", () => {
     expect(lineFor("Cuentas")).toMatch(/Activo, Pasivo, Capital, Ingreso y Gasto/);
     expect(lineFor("Categorías")).toMatch(/no son cuentas/i);
     expect(lineFor("Operaciones")).toMatch(/Categoría es obligatoria en un gasto, un ingreso, una transferencia y una conversión/);
+  });
+
+  it("say which account the template's example total on spending is of, with the keys the template has", () => {
+    const template = buildTemplate();
+    const spending = template.accounts.find((a) => a.systemKey === "EXPENSES")!;
+    const total = template.journal.find((row) => row.accountKey.endsWith(`-${spending.key}`))!;
+    expect([total.accountKey, spending.name, spending.key]).toEqual(["EJEMPLO-CTA-6", "Gastos", "CTA-6"]);
+    expect(lineFor("Control")).toContain(`la fila de ejemplo ${total.accountKey} es el total de la cuenta ${spending.name}, cuya clave es ${spending.key}`);
   });
 
   it("tell the user to set the period lock again", () => {

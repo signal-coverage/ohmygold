@@ -25,5 +25,5 @@ export const INSTRUCTIONS: readonly string[] = [
   "Orden de lotes lo escribe la exportación para que los costos por orden de llegada (PEPS) sean iguales en la copia. Déjelo vacío en las filas que escriba usted.",
   "Resumen es para leer y se ignora.",
   "Etiquetas: reservada. Sus filas se ignoran.",
-  "Control: el saldo que cada cuenta debe tener después de importar, por moneda, con los débitos en positivo. Saldo en su moneda está en la moneda de la fila y Saldo en moneda funcional en la moneda funcional. Si algún total difiere, no se importa nada.",
+  "Control: el saldo que cada cuenta debe tener después de importar, por moneda, con los débitos en positivo. Saldo en su moneda está en la moneda de la fila y Saldo en moneda funcional en la moneda funcional. Si algún total difiere, no se importa nada. En la plantilla, la fila de ejemplo EJEMPLO-CTA-6 es el total de la cuenta Gastos, cuya clave es CTA-6.",
 ];

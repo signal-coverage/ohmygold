@@ -28,7 +28,10 @@ async function addMember(ledgerId: string, userId: string, role: "VIEWER" | "EDI
   await database.query(`INSERT INTO ledger_member (id, "ledgerId", "userId", role, "createdBy") VALUES ($1, $2, $3, $4, 'test')`, [newId(), ledgerId, userId, role]);
 }
 
-/** A ledger built only through the API: ARS functional, USDC bank, ARS cash, salary, food, a USDC/ARS rate. */
+/**
+ * A ledger with ARS functional, USDC bank, ARS cash, salary, food and a USDC/ARS rate. All built through the API but the
+ * salary and food accounts, which it refuses to open: books made before categories hold such accounts.
+ */
 async function bootstrap(userId = `owner-${randomUUID()}`) {
   const w = world();
   const api = w.as(userId);
