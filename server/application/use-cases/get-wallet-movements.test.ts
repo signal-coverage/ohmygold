@@ -161,23 +161,28 @@ describe("getWalletMovements", () => {
     expect(opening!.draft).toBeUndefined();
   });
 
-  it("gives no draft for what the panel cannot hold", async () => {
-    const { world, ledgerId, post, postUnlabelled, commands, items, id, category } = await setup();
-    await post(commands.opening("Banco", "1000"));
-    await post(commands.openingUsd("100"));
+  it("gives the draft of a conversion between any two currencies", async () => {
+    const { world, ledgerId, post, items, id, category } = await setup();
     const { accountId: crypto } = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Cripto", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" });
-    await postUnlabelled(commands.expense("6", "Comida", "2026-03-08", { description: "with no label" }));
     await post({
       type: "CONVERSION",
       fromAccountId: id("Dólares"),
       toAccountId: crypto,
       from: money("USD", "10"),
       to: money("USDC", "10"),
-      executedFunctional: money("ARS", "10000"),
       categoryId: category("Cambios"),
       effectiveAt: "2026-03-05T12:00:00.000Z",
       description: "between foreign currencies",
     });
+
+    expect((await items())[0]!.draft).toEqual({ kind: "MOVE", accountId: id("Dólares"), toAccountId: crypto, categoryId: category("Cambios"), amount: "10", received: "10", note: "between foreign currencies" });
+  });
+
+  it("gives no draft for what the panel cannot hold", async () => {
+    const { post, postUnlabelled, commands, items, id } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.openingUsd("100"));
+    await postUnlabelled(commands.expense("6", "Comida", "2026-03-08", { description: "with no label" }));
     await post(commands.adjustment("INCREASE", "5", "2026-03-06", { description: "adjusted" }));
     const unreconciled = [{ accountId: id("Diferencia sin conciliar"), amount: money("ARS", "4") }];
     await post(commands.expense("4", "Comida", "2026-03-07", { lines: unreconciled, description: "on a system account" }));

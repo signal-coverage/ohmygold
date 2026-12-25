@@ -46,6 +46,8 @@ export interface ReportContext {
   accounts: AccountInfo[];
   /** Entries known by `recordedUpTo`, in `seq` order. */
   entries: PostedEntry[];
+  /** Every currency the ledger can use. */
+  currencies: readonly Currency[];
   operations: ReadonlyMap<string, OperationRecord>;
   /** By id, deleted ones included. */
   categories: ReadonlyMap<string, CategoryRecord>;
@@ -99,6 +101,7 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
         ledger,
         accounts,
         entries: visible,
+        currencies,
         operations,
         categories: new Map(categoryList.map((c) => [c.id, c])),
         labels,

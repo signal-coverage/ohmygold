@@ -146,15 +146,21 @@ describe("recordWalletMovement", () => {
       await expect(record(exchange("Banco", "Dólares", "120000", "2026-03-07"))).rejects.toThrow(/indique cuánto recibió/);
     });
 
-    it("sends an exchange between two foreign currencies to the full form", async () => {
-      const { world, ledgerId, record, exchange, openUsd, books } = await setup();
-      await openUsd();
-      const euros = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Euros", subtype: "BANK", currency: "EUR", openedAt: "2000-01-01" });
+    it("exchanges any two currencies, neither the ledger's own, and asks what arrived", async () => {
+      const { world, ledgerId, record, exchange, openUsd, operationOf, movements, books } = await setup();
+      await openUsd("1000");
+      const { accountId: bitcoin } = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Bitcoin", subtype: "WALLET", currency: "BTC", openedAt: "2000-01-01" });
+      const buy = (over: Record<string, unknown>) => record(exchange("Dólares", "Banco", "1000", "2026-03-05", { toAccountId: bitcoin, ...over }));
       const before = await books();
-      const refused = record(exchange("Dólares", "Banco", "10", "2026-03-05", { toAccountId: euros.accountId, received: "9" }));
-      await expect(refused).rejects.toThrow(ValidationError);
-      await expect(refused).rejects.toThrow(/Nueva operación/);
+      await expect(buy({})).rejects.toThrow("received: indique cuánto recibió en BTC");
       expect(await books()).toEqual(before);
+
+      const { operationId } = await buy({ received: "0.0125" });
+
+      expect(await operationOf(operationId)).toMatchObject({ type: "CONVERSION", payload: { from: { currency: "USD", amount: "1000" }, to: { currency: "BTC", amount: "0.0125" } } });
+      const [movement] = await movements();
+      expect(movement).toMatchObject({ operationId, direction: "MOVE", amount: "1000", currency: "USD", received: { currency: "BTC", amount: "0.0125" } });
+      expect(movement!.draft).toMatchObject({ kind: "MOVE", toAccountId: bitcoin, amount: "1000", received: "0.0125" });
     });
   });
 
@@ -355,7 +361,10 @@ describe("recordWalletMovement", () => {
       const reversal = await reversalOf(original.operationId);
       expect(reversal).toMatchObject({ description: "Editado desde el inicio" });
       expect(reversal?.effectiveAt.toISOString()).toBe(at("2026-03-05"));
-      expect((await overview()).spending).toMatchObject([{ currency: "ARS", total: "300" }]);
+      expect((await overview()).spending).toMatchObject([
+        { currency: "ARS", total: "300" },
+        { currency: "USD", total: "0" },
+      ]);
       expect(await movements()).toMatchObject([{ operationId: edited.operationId, editedAt: expect.any(String) }]);
       expect(await run("read", (tx) => tx.audit.head())).toMatchObject({ action: "OPERATION_CORRECTED", after: { reason: "Editado desde el inicio" } });
     });

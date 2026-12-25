@@ -4,6 +4,7 @@ import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { categoryOf, entriesAsOf, readReport, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
 import { isCategory, isMoney } from "@/server/application/wallet/accounts";
+import { movementsByCurrency, orderByUse } from "@/server/application/wallet/currency-order";
 import { liveEntries } from "@/server/application/wallet/live-entries";
 import { compareText, computeBalances, d, dateOf, roundHalfEven, type AccountKind, type Decimal } from "@/server/domain";
 
@@ -57,16 +58,16 @@ export interface CurrencySpending {
 }
 
 export interface WalletOverview {
-  /** The functional currency. */
+  /** The first currency in the order of `orderByUse`; the functional one when there is nothing to order. */
   currency: string;
   /** `YYYY-MM` of the caller's wall clock. */
   month: string;
-  /** The functional currency first, always, then the others by code. */
+  /** A figure per currency with a money account. This and the two lists below are in the order of `orderByUse`. */
   available: Figure[];
   accounts: WalletAccount[];
-  /** The functional currency first, always, then the others that moved in the trend's months. */
+  /** The currencies of `available`, and any other with spending or income in the trend's months. */
   flows: CurrencyFlow[];
-  /** This month's, largest category first; the functional currency first, always. */
+  /** This month's, for the currencies of `flows`, largest category first. */
   spending: CurrencySpending[];
 }
 
@@ -94,25 +95,32 @@ export async function getWalletOverview(deps: UseCaseDeps, input: { ledgerId: st
 }
 
 function overviewOf(ctx: ReportContext): WalletOverview {
-  const functional = ctx.functional.code;
   const month = dateOf(ctx.now).slice(0, 7);
   const live = liveEntries(ctx.entries);
   const accounts = walletAccounts(ctx, live);
   const postings = categoryPostings(ctx, entriesAsOf(live, ctx.now));
   const months = monthsUpTo(ctx.now);
   const inTrend = postings.filter((p) => months.includes(p.month));
+  const held = new Set(accounts.map((a) => a.currency));
+  const shown = new Set([...held, ...inTrend.map((p) => p.currency)]);
+  const order = orderByUse(
+    ctx.currencies.filter((c) => shown.has(c.code)),
+    movementsByCurrency(ctx.entries),
+  ).map((c) => c.code);
 
   return {
-    currency: functional,
+    currency: order[0] ?? ctx.functional.code,
     month,
-    available: currencyOrder(functional, accounts).map((currency) => ({
-      currency,
-      amount: total(accounts.filter((a) => a.currency === currency).map((a) => d(a.balance))).toFixed(),
-    })),
+    available: order
+      .filter((currency) => held.has(currency))
+      .map((currency) => ({
+        currency,
+        amount: total(accounts.filter((a) => a.currency === currency).map((a) => d(a.balance))).toFixed(),
+      })),
     accounts,
-    flows: currencyOrder(functional, inTrend).map((currency) => flowOf(currency, months, inTrend)),
+    flows: order.map((currency) => flowOf(currency, months, inTrend)),
     spending: spendingOf(
-      functional,
+      order,
       inTrend.filter((p) => p.month === month && p.kind === "EXPENSE"),
     ),
   };
@@ -157,13 +165,6 @@ function monthsUpTo(now: Date): string[] {
   );
 }
 
-/** The functional currency, then every other currency among `items`, by code. */
-function currencyOrder(functional: string, items: readonly { currency: string }[]): string[] {
-  const others = new Set(items.map((i) => i.currency));
-  others.delete(functional);
-  return [functional, ...[...others].sort(compareText)];
-}
-
 const total = (amounts: readonly Decimal[]): Decimal => amounts.reduce((sum, amount) => sum.plus(amount), d("0"));
 
 function flowOf(currency: string, months: readonly string[], postings: readonly CategoryPosting[]): CurrencyFlow {
@@ -176,8 +177,8 @@ function flowOf(currency: string, months: readonly string[], postings: readonly 
   return { currency, spent, earned, trend };
 }
 
-function spendingOf(functional: string, postings: readonly CategoryPosting[]): CurrencySpending[] {
-  return currencyOrder(functional, postings).map((currency) => {
+function spendingOf(currencies: readonly string[], postings: readonly CategoryPosting[]): CurrencySpending[] {
+  return currencies.map((currency) => {
     const mine = postings.filter((p) => p.currency === currency);
     const spent = total(mine.map((p) => p.amount));
     const groups = new Map(mine.map((p) => [p.group.categoryId, p.group]));

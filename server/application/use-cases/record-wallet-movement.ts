@@ -3,7 +3,7 @@ import { refusingBelowZero } from "@/server/application/below-zero";
 import { commandPayload, parsePostCommand, positiveDecimal, type PostCommand } from "@/server/application/commands";
 import type { DuplicateWarning } from "@/server/application/context";
 import { AccountHasMovementsError, IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, StoreInvariantError, ValidationError } from "@/server/application/errors";
-import type { AccountInfo, Actor, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
+import type { AccountInfo, Actor, LedgerTx, OperationRecord } from "@/server/application/ports";
 import { correctInTx } from "@/server/application/use-cases/correct-operation";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { findReplay } from "@/server/application/use-cases/post-in-tx";
@@ -75,12 +75,12 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
         reason: WALLET_REASONS.edit,
         idempotencyKey,
         ...(categoryId !== undefined && { categoryId }),
-        build: () => commandOf({ tx, ledger, replaced }, movement),
+        build: () => commandOf({ tx, replaced }, movement),
       });
       return { operationId, replayed, warnings: [] };
     }
 
-    const command = await commandOf({ tx, ledger, replaced: null }, movement);
+    const command = await commandOf({ tx, replaced: null }, movement);
     const prior = await findReplay(tx, idempotencyKey, commandPayload(command), categoryId);
     if (prior) {
       // The same movement, but recorded as an edit of another one: not this request.
@@ -106,14 +106,12 @@ async function requireNoMovements(tx: LedgerTx, accountId: string): Promise<void
 
 interface Books {
   tx: LedgerTx;
-  ledger: LedgerRecord;
   /** The operation being edited; by the time the command is built it is reversed, unless this is a replay. */
   replaced: OperationRecord | null;
 }
 
 async function commandOf(books: Books, movement: WalletMovement): Promise<PostCommand> {
-  const { tx, ledger, replaced } = books;
-  const functional = ledger.functional.code;
+  const { tx, replaced } = books;
   const accounts = new Map((await tx.accounts.info()).map((a) => [a.id, a]));
   const from = moneyAccount(accounts, "accountId", movement.accountId);
   const amount = { currency: from.currency, amount: movement.amount };
@@ -140,9 +138,6 @@ async function commandOf(books: Books, movement: WalletMovement): Promise<PostCo
     const to = moneyAccount(accounts, "toAccountId", movement.toAccountId);
     const move = { ...common, description: movement.note, fromAccountId: from.id, toAccountId: to.id };
     if (from.currency === to.currency) return parsePostCommand({ ...move, type: "TRANSFER", amount });
-    if (from.currency !== functional && to.currency !== functional) {
-      throw new ValidationError([`toAccountId: para cambiar ${from.currency} por ${to.currency} use Nueva operación`]);
-    }
     if (movement.received === undefined) throw new ValidationError([`received: indique cuánto recibió en ${to.currency}`]);
     return parsePostCommand({ ...move, type: "CONVERSION", from: amount, to: { currency: to.currency, amount: movement.received } });
   }

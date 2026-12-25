@@ -267,9 +267,10 @@ describe("wallet router", () => {
     const rateOverrides = [{ base: "USD", quote: "ARS", rate: "1000", reason: "test rate" }];
     await post({ type: "EXPENSE", assetAccountId: id("Dólares"), lines: [{ accountId: id("Gastos"), amount: usd("10") }], description: "Ocio", rateOverrides }, leisure);
 
+    // Dollars have the movements, so they come before the pesos the book was made with.
     expect((await api.wallet.overview({ ledgerId })).available).toEqual([
-      { currency: "ARS", amount: "0" },
       { currency: "USD", amount: "90" },
+      { currency: "ARS", amount: "0" },
     ]);
     expect(await api.wallet.movements({ ledgerId })).toMatchObject({
       hasMore: false,

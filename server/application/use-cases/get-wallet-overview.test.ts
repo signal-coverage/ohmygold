@@ -7,6 +7,7 @@ import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { assignCategory } from "@/server/application/use-cases/assign-category";
 import { closeAccount } from "@/server/application/use-cases/close-account";
+import { createAccount } from "@/server/application/use-cases/create-account";
 import { createCategory } from "@/server/application/use-cases/create-category";
 import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
 import { getWalletOverview } from "@/server/application/use-cases/get-wallet-overview";
@@ -28,7 +29,10 @@ async function setup() {
     await assignCategory(wallet.world.deps, { ...base, operationId: posted.operationId, categoryId });
     return posted;
   };
-  return { ...wallet, commands, overview, reverse, newCategory, postUnder };
+  /** One more money account, in `currency`. */
+  const newAccount = async (name: string, currency: string) =>
+    (await createAccount(wallet.world.deps, { ...base, kind: "ASSET", name, subtype: "BANK", currency, openedAt: "2000-01-01" })).accountId;
+  return { ...wallet, commands, overview, reverse, newCategory, postUnder, newAccount };
 }
 
 /** A month of use: pesos and dollars, spending in two months, one income. */
@@ -77,7 +81,64 @@ describe("getWalletOverview", () => {
     expect(balanceOf(o, "Efectivo")).toMatchObject({ balance: "0", hasMovements: false });
   });
 
-  it("shows a new wallet as empty, with pesos first", async () => {
+  it("counts only incomes and expenses as money in and out, each currency on its own", async () => {
+    const { record, post, commands, overview, id, category } = await setup();
+    const movement = (kind: string, amount: string, over: Record<string, unknown> = {}) =>
+      record({ kind, accountId: id("Banco"), amount, at: "2026-03-05T12:00:00.000Z", note: "", ...over });
+    await movement("INCOME", "500000", { categoryId: category("Sueldo") });
+    await movement("EXPENSE", "100000", { categoryId: category("Comida") });
+    await movement("MOVE", "125000", { toAccountId: id("Dólares"), received: "100", categoryId: category("Cambios") });
+
+    const before = await overview();
+    expect(before.available).toEqual([
+      { currency: "ARS", amount: "275000" },
+      { currency: "USD", amount: "100" },
+    ]);
+    expect(before.flows.map(({ currency, earned, spent }) => ({ currency, earned, spent }))).toEqual([
+      { currency: "ARS", earned: "500000", spent: "100000" },
+      { currency: "USD", earned: "0", spent: "0" },
+    ]);
+    expect(before.spending.map(({ currency, total }) => ({ currency, total }))).toEqual([
+      { currency: "ARS", total: "100000" },
+      { currency: "USD", total: "0" },
+    ]);
+
+    await post(commands.adjustment("DECREASE", "1000", "2026-03-06"));
+
+    const after = await overview();
+    expect(after.available[0]).toEqual({ currency: "ARS", amount: "274000" });
+    expect(after.flows).toEqual(before.flows);
+    expect(after.spending).toEqual(before.spending);
+  });
+
+  it("lists FIAT before a busier crypto, and the busiest first in each", async () => {
+    const { post, commands, overview, newAccount, id } = await setup();
+    const bitcoin = await newAccount("Bitcoin", "BTC");
+    await post(commands.openingUsd("100"));
+    const lines = [{ accountId: id("Gastos"), amount: { currency: "BTC", amount: "0.001" } }];
+    for (const day of ["01", "02", "03"]) await post(commands.expense("0.001", "Ocio", `2026-03-${day}`, { assetAccountId: bitcoin, lines }));
+
+    const o = await overview();
+
+    expect(o.currency).toBe("USD");
+    expect(o.available.map((f) => f.currency)).toEqual(["USD", "ARS", "BTC"]);
+    expect(o.flows.map((f) => f.currency)).toEqual(["USD", "ARS", "BTC"]);
+    expect(o.spending.map((s) => s.currency)).toEqual(["USD", "ARS", "BTC"]);
+  });
+
+  it("does not force the ledger's own currency in when no account holds it", async () => {
+    const { world, ledgerId, id, overview } = await setup();
+    for (const name of ["Banco", "Efectivo"]) await closeAccount(world.deps, { ledgerId, actor: OWNER, accountId: id(name) });
+
+    const o = await overview();
+
+    expect(o.currency).toBe("USD");
+    expect(o.available).toEqual([{ currency: "USD", amount: "0" }]);
+    expect(o.flows.map((f) => f.currency)).toEqual(["USD"]);
+    expect(o.spending.map((s) => s.currency)).toEqual(["USD"]);
+  });
+
+  it("shows a new wallet as empty, with each currency it holds", async () => {
     const { overview } = await setup();
     const o = await overview();
 
@@ -85,9 +146,15 @@ describe("getWalletOverview", () => {
       { currency: "ARS", amount: "0" },
       { currency: "USD", amount: "0" },
     ]);
-    expect(o.flows).toEqual([expect.objectContaining({ currency: "ARS", spent: "0", earned: "0" })]);
+    expect(o.flows).toEqual([
+      expect.objectContaining({ currency: "ARS", spent: "0", earned: "0" }),
+      expect.objectContaining({ currency: "USD", spent: "0", earned: "0" }),
+    ]);
     expect(o.flows[0]!.trend).toHaveLength(6);
-    expect(o.spending).toEqual([{ currency: "ARS", total: "0", categories: [] }]);
+    expect(o.spending).toEqual([
+      { currency: "ARS", total: "0", categories: [] },
+      { currency: "USD", total: "0", categories: [] },
+    ]);
   });
 
   it("orders this month's categories by amount and gives each its share", async () => {

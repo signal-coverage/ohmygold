@@ -57,7 +57,6 @@ export interface GetWalletMovementsInput {
 
 interface Books extends Pick<ReportContext, "categories" | "labels"> {
   accounts: ReadonlyMap<string, AccountInfo>;
-  functional: string;
 }
 
 interface LiveOperation {
@@ -87,7 +86,6 @@ export async function getWalletMovements(deps: UseCaseDeps, input: GetWalletMove
         accounts: new Map(accounts.map((a) => [a.id, a])),
         categories: new Map(categories.map((c) => [c.id, c])),
         labels,
-        functional: ledger.functional.code,
       };
 
       const byId = new Map(operations.map((o) => [o.id, o]));
@@ -177,9 +175,9 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
 }
 
 /**
- * For a labelled movement only. The panel holds an expense or an income, or a move, between accounts it offers (open ones),
- * with the functional currency on at least one side of an exchange. It files the other side of an expense or an income on
- * the books' own account, so one recorded elsewhere has no draft: saving it would move the amount unseen.
+ * For a labelled movement only. The panel holds an expense or an income, or a move, between accounts it offers (open ones).
+ * It files the other side of an expense or an income on the books' own account, so one recorded elsewhere has no draft:
+ * saving it would move the amount unseen.
  */
 function draftOf(books: Books, command: PostCommand, categoryId: string, note: string): WalletDraft | undefined {
   const holdsMoney = (id: string) => {
@@ -203,10 +201,8 @@ function draftOf(books: Books, command: PostCommand, categoryId: string, note: s
       return categorized("INCOME", command.assetAccountId, command.incomeLines);
     case "TRANSFER":
       return moved(command.fromAccountId, command.toAccountId, command.amount.amount, "");
-    case "CONVERSION": {
-      const exchangesFunctional = command.from.currency === books.functional || command.to.currency === books.functional;
-      return !exchangesFunctional ? undefined : moved(command.fromAccountId, command.toAccountId, command.from.amount, command.to.amount);
-    }
+    case "CONVERSION":
+      return moved(command.fromAccountId, command.toAccountId, command.from.amount, command.to.amount);
     default:
       return undefined;
   }
