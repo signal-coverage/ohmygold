@@ -4,7 +4,7 @@ import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/dep
 
 const schema = z.object({ ledgerId: z.uuid(), actor: z.object({ userId: z.string().min(1) }) });
 
-/** The chart of accounts, system accounts included, ordered by name then id. Balances come from `getBalances`. */
+/** The chart of accounts, system accounts included, ordered by name then id, without balances. */
 export async function listAccounts(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor }): Promise<AccountInfo[]> {
   const { ledgerId, actor } = parseInput(schema, input);
   return deps.uow.run({ ledgerId, actor, mode: "read" }, (tx) => tx.accounts.info());

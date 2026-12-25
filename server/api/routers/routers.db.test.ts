@@ -123,8 +123,6 @@ describe("operation, report, settings and audit routers", () => {
     const all = await api.operation.journal({ ledgerId });
     expect(all.items.map((i) => i.seq)).toEqual([6, 5, 4, 3, 2, 1]);
 
-    const balances = await api.report.balances({ ledgerId });
-    expect(balances.lines.find((l) => l.accountId === ids.bank)).toMatchObject({ native: "988" });
     const netWorth = await api.report.netWorth({ ledgerId });
     expect(netWorth.currencies.flatMap((c) => c.lines).find((l) => l.accountId === ids.bank)).toMatchObject({ balance: "988" });
 
@@ -182,7 +180,6 @@ describe("access control", () => {
       ["operation.correct", () => stranger.operation.correct({ ledgerId, operationId: randomUUID(), reason: "r", replacement: commands.income("1") })],
       ["operation.journal", () => stranger.operation.journal({ ledgerId })],
       ["operation.assert", () => stranger.operation.assert({ ledgerId, accountId: ids.bank, asOf: NOON, nativeAmount: "1" })],
-      ["report.balances", () => stranger.report.balances({ ledgerId })],
       ["report.netWorth", () => stranger.report.netWorth({ ledgerId })],
       ["report.incomeExpense", () => stranger.report.incomeExpense(range)],
       ["report.cashFlow", () => stranger.report.cashFlow(range)],
