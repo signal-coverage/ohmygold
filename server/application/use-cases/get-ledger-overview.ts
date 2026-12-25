@@ -2,6 +2,7 @@ import { z } from "zod";
 import { LedgerNotFoundError, NotAMemberError } from "@/server/application/errors";
 import type { Actor, LedgerStatus, Role } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
+import { movementsByCurrency, orderByUse } from "@/server/application/wallet/currency-order";
 
 const schema = z.object({ ledgerId: z.uuid(), actor: z.object({ userId: z.string().min(1) }) });
 
@@ -20,6 +21,7 @@ export interface LedgerOverview {
   role: Role;
   /** The caller's saved display currency, else the functional currency. */
   displayCurrency: string;
+  /** FIAT before CRYPTO, the most moved first in each, ties by code: every picker lists them so. */
   currencies: { code: string; kind: "FIAT" | "CRYPTO"; scale: number }[];
   members: { userId: string; role: Role }[];
 }
@@ -30,7 +32,7 @@ export async function getLedgerOverview(deps: UseCaseDeps, input: { ledgerId: st
   return deps.uow.run({ ledgerId, actor, mode: "read" }, async (tx) => {
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(ledgerId);
-    const [me, setting, currencies, members] = await Promise.all([tx.members.get(actor.userId), tx.members.displayCurrency(actor.userId), tx.currencies.all(), tx.members.list()]);
+    const [me, setting, currencies, members, entries] = await Promise.all([tx.members.get(actor.userId), tx.members.displayCurrency(actor.userId), tx.currencies.all(), tx.members.list(), tx.entries.all()]);
     if (!me) throw new NotAMemberError(actor.userId, ledgerId);
     return {
       ledger: {
@@ -44,7 +46,7 @@ export async function getLedgerOverview(deps: UseCaseDeps, input: { ledgerId: st
       },
       role: me.role,
       displayCurrency: setting ?? ledger.functional.code,
-      currencies: currencies.map((c) => ({ code: c.code, kind: c.kind, scale: c.scale })),
+      currencies: orderByUse(currencies, movementsByCurrency(entries)).map((c) => ({ code: c.code, kind: c.kind, scale: c.scale })),
       members: members.map((m) => ({ userId: m.userId, role: m.role })),
     };
   });
