@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { SYSTEM_CURRENCIES } from "@/server/application/system-currencies";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS } from "@/server/application/system-keys";
 import { localKey } from "@/server/application/workbook/keys";
-import type { AccountRow, CategoryRow, CurrencyRow, JournalRow, OperationRow, RateRow, WorkbookData } from "@/server/application/workbook/model";
+import type { AccountRow, CategoryRow, CurrencyRow, JournalRow, OperationRow, WorkbookData } from "@/server/application/workbook/model";
 import { EXAMPLE_PREFIX, WORKBOOK_SCHEMA_VERSION, type SheetName } from "@/server/application/workbook/schema";
 import { RULE_VERSION } from "@/server/domain";
 
@@ -45,7 +45,6 @@ function exampleOperation(row: Pick<OperationRow, "key" | "type" | "effectiveAt"
 export function buildTemplate(opts: { exportCode?: string; exportedAt?: Date } = {}): WorkbookData {
   const expenses = systemKeyInFile(SYSTEM_KEYS.expenses);
   const exampleAccount = { openedAt: "2026-01-01", status: "OPEN" } as const;
-  const exampleRate = { base: "USD", quote: "ARS", source: "MANUAL", sourceType: "MANUAL" } as const;
   return {
     meta: {
       schemaVersion: WORKBOOK_SCHEMA_VERSION,
@@ -63,10 +62,6 @@ export function buildTemplate(opts: { exportCode?: string; exportedAt?: Date } =
     categories: placed<CategoryRow>("Categories", [
       { key: FOOD, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange", status: "ACTIVE" },
       { key: SALARY, type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald", status: "ACTIVE" },
-    ]),
-    rates: placed<RateRow>("Rates", [
-      { ...exampleRate, key: example(localKey("RATE", 1)), rate: "1200.5", effectiveAt: "2026-01-01T00:00:00.000Z" },
-      { ...exampleRate, key: example(localKey("RATE", 2)), rate: "1250", effectiveAt: "2026-02-01T00:00:00.000Z" },
     ]),
     operations: placed<OperationRow>("Operations", [
       exampleOperation(

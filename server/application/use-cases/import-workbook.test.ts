@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { IdempotencyConflictError, NotAMemberError, ValidationError } from "@/server/application/errors";
 import type { LedgerTx, UnitOfWork } from "@/server/application/ports";
 import { OWNER } from "@/server/application/testing/fixtures";
+import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { FILE_HASH, setupRichLedger } from "@/server/application/testing/rich-ledger";
 import { setupWalletWorld } from "@/server/application/testing/wallet-world";
 import { inCodeNames } from "@/server/application/testing/workbook";
@@ -36,9 +37,25 @@ describe("importWorkbook", () => {
     expect(replayed).toBe(false);
     expect(comparable((await exportLedger(world.deps, { ledgerId, actor: OWNER })).data)).toEqual(comparable(data));
 
-    const idsOf = async (id: string) => inCopy(id, async (tx) => [...(await tx.accounts.all()), ...(await tx.operations.all()), ...(await tx.entries.all()), ...(await tx.rates.all())].map((r) => r.id));
+    const idsOf = async (id: string) => inCopy(id, async (tx) => [...(await tx.accounts.all()), ...(await tx.operations.all()), ...(await tx.entries.all())].map((r) => r.id));
     const original = new Set(await idsOf(source));
     expect((await idsOf(ledgerId)).filter((id) => original.has(id))).toEqual([]);
+  });
+
+  it("copies a conversion of 125000 ARS into 100 USD with the same balances", async () => {
+    const { world, ledgerId, run, post, commands, ids } = await setupPostingWorld();
+    const usd = randomUUID();
+    await run("write", (tx) => tx.accounts.create({ id: usd, kind: "ASSET", name: "Bank USD", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" }));
+    await post(commands.opening({ effectiveAt: "2026-03-10T09:00:00.000Z", amount: { currency: "ARS", amount: "200000" } }));
+    await post(commands.conversion({ fromAccountId: ids.cash, toAccountId: usd, from: { currency: "ARS", amount: "125000" }, to: { currency: "USD", amount: "100" } }));
+    const { data } = await exportLedger(world.deps, { ledgerId, actor: OWNER });
+
+    const copy = await importWorkbook(world.deps, { actor: OWNER, data, fileHash: FILE_HASH, name: "Copy", ledgerId: randomUUID(), mode: "new" });
+
+    const { data: again } = await exportLedger(world.deps, { ledgerId: copy.ledgerId, actor: OWNER });
+    const balances = (file: WorkbookData) => file.journal.map((j) => [named(file.accounts.filter((a) => a.key === j.accountKey), file.accounts.find((a) => a.key === j.accountKey)!.name).name, j.currency, j.native]);
+    expect(balances(again)).toEqual(balances(data));
+    expect(balances(again)).toEqual(expect.arrayContaining([["Cash ARS", "ARS", "75000"], ["Bank USD", "USD", "100"]]));
   });
 
   it("restores categories, their status and each movement's label", async () => {
@@ -89,6 +106,12 @@ describe("importWorkbook", () => {
     expect(records).toMatchObject([{ exportCode: data.meta.exportCode, fileHash: FILE_HASH, importedAt: world.clock.now(), resultingLedgerId: ledgerId, createdBy: "u1" }]);
   });
 
+  it("stores no rate", async () => {
+    const { doImport, inCopy } = await setup();
+    const { ledgerId } = await doImport();
+    expect(await inCopy(ledgerId, (tx) => tx.rates.all())).toEqual([]);
+  });
+
   it("leaves one audit row with the file's hash and counts, not its cells", async () => {
     const { data, doImport, inCopy } = await setup();
     const { ledgerId } = await doImport();
@@ -104,12 +127,12 @@ describe("importWorkbook", () => {
         fileHash: FILE_HASH,
         exportCode: data.meta.exportCode,
         accounts: data.accounts.length + data.categories.length,
-        rates: 2,
         reversals: 2,
         operations: data.operations.length - 2,
         entries: data.operations.length,
       },
     });
+    expect(audit[0]!.after).not.toHaveProperty("rates");
     expect(JSON.stringify(audit[0])).not.toContain("never happened");
   });
 
@@ -204,7 +227,6 @@ const REJECTED: Case[] = [
   ["a duplicate account key", (f) => { f.accounts[1]!.key = f.accounts[0]!.key; return { ...f.accounts[1]!.at, column: "Key" }; }, /ya se usó/],
   ["a duplicate category key", (f) => { f.categories[1]!.key = f.categories[0]!.key; return { ...f.categories[1]!.at, column: "Key" }; }, /ya se usó/],
   ["a duplicate operation key", (f) => { f.operations[1]!.key = f.operations[0]!.key; return { ...f.operations[1]!.at, column: "Key" }; }, /ya se usó/],
-  ["a duplicate rate key", (f) => { f.rates[1]!.key = f.rates[0]!.key; return { ...f.rates[1]!.at, column: "Key" }; }, /ya se usó/],
   ["an unknown parent", (f) => { const a = named(f.accounts, "A bakery"); a.parent = "CAT-99"; return { ...a.at, column: "Parent" }; }, /CAT-99/],
   ["a parent of another kind", (f) => { const a = named(f.accounts, "A bakery"); a.parent = named(f.accounts, "Salary").key; return { ...a.at, column: "Parent" }; }, /misma clase/],
   ["a system parent", (f) => { const a = named(f.accounts, "A bakery"); a.parent = named(f.accounts, "Gastos").key; return { ...a.at, column: "Parent" }; }, /sistema/],
@@ -221,12 +243,6 @@ const REJECTED: Case[] = [
   ["a category the file does not list", (f) => { const o = row(f.operations, "INCOME"); o.category = "CAT-99"; return { ...o.at, column: "Category" }; }, /CAT-99/],
   ["a live movement under a deleted category", (f) => { const c = named(f.categories, "Comida"); c.status = "DELETED"; return { ...c.at, column: "Status" }; }, /está Eliminada pero todavía tiene movimientos/],
 
-  ["a rate of a currency against itself", (f) => { f.rates[0]!.quote = f.rates[0]!.base; return { ...f.rates[0]!.at, column: "Quote" }; }, /deben ser distintas/],
-  ["a rate that corrects an unknown one", (f) => { f.rates[1]!.supersedes = "RATE-9"; return { ...f.rates[1]!.at, column: "Supersedes" }; }, /RATE-9/],
-  ["rates that correct each other", (f) => { f.rates[0]!.supersedes = f.rates[1]!.key; return { sheet: "Rates", column: "Supersedes" }; }, /vuelve a sí misma/],
-  ["a rate that corrects one of another source", (f) => { f.rates[1]!.source = "BLUE"; return { ...f.rates[1]!.at, column: "Supersedes" }; }, /fuente/],
-  ["a rate too large to store", (f) => { f.rates[0]!.rate = "1".repeat(21); return { ...f.rates[0]!.at, column: "Rate" }; }, /20 dígitos/],
-
   ["a payload that is not a command", (f) => { f.operations[0]!.payload = { type: "OPENING_BALANCE", surprise: 1 }; return { ...f.operations[0]!.at, column: "Payload" }; }, /accountId/],
   ["a payload with an idempotency key of its own", (f) => { f.operations[0]!.payload.idempotencyKey = "x"; return { ...f.operations[0]!.at, column: "Payload" }; }, /idempotencyKey/],
   ["an account key the file does not define", (f) => { f.operations[0]!.payload.accountId = "ACC-99"; return { ...f.operations[0]!.at, column: "Payload" }; }, /ACC-99/],
@@ -237,9 +253,7 @@ const REJECTED: Case[] = [
   ["a reference that differs from the payload", (f) => { const o = row(f.operations, "INCOME"); o.externalRef = "PAY-2"; return { ...o.at, column: "ExternalRef" }; }, /columna Datos/],
   ["a reference used twice", (f) => { const o = row(f.operations, "INCOME", 1); o.externalRef = "PAY-1"; o.payload.externalRef = "PAY-1"; return { ...o.at, column: "ExternalRef" }; }, /ya se usó/],
   ["a payload amount that could be thousands", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "50.000" }; return { ...f.operations[0]!.at, column: "Payload" }; }, /amount\.amount: "50\.000" .*50000.*50\b/],
-  ["a payload rate that could be thousands", (f) => { const o = row(f.operations, "INCOME"); o.payload.rateOverrides = [{ base: "USDC", quote: "ARS", rate: "1.200", reason: "x" }]; return { ...o.at, column: "Payload" }; }, /rateOverrides\.0\.rate: "1\.200" .*1200.*1\.2\b/],
   ["an amount too large to store", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "9".repeat(21) }; return { ...f.operations[0]!.at, column: "Payload" }; }, /20 dígitos/],
-  ["an amount whose value is too large to store", (f) => { const o = row(f.operations, "INCOME", 1); o.payload.rateOverrides = [{ base: "USDC", quote: "ARS", rate: "9".repeat(20), reason: "x" }]; o.payload.incomeLines = [{ accountId: named(f.accounts, "Salary").key, amount: { currency: "USDC", amount: "100" } }]; return { ...o.at, column: "Payload" }; }, /20 dígitos/],
   ["an amount with too many decimals", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "1.005" }; return { ...f.operations[0]!.at }; }, /decimales/],
   ["lot places used twice", (f) => { row(f.operations, "INCOME").lotOrder = [1]; const o = row(f.operations, "INCOME", 1); o.lotOrder = [1]; return { ...o.at, column: "LotOrder" }; }, /ya se usó/],
 
@@ -281,10 +295,10 @@ describe("importWorkbook refuses", () => {
     const { data, doImport } = await setup();
     const file = structuredClone(data);
     file.operations[0]!.payload.accountId = "ACC-99";
-    file.rates[0]!.quote = "ZZZ";
+    named(file.accounts, "Wallet").currency = "ZZZ";
     file.journal = Array.from({ length: MAX_ISSUES * 2 }, (_, i) => ({ at: { sheet: "Journal", row: i + 2 }, accountKey: `NO-${i}`, currency: "ARS", native: "0", functional: "0" }));
     const { issues } = (await doImport({ data: file }).catch((e: unknown) => e)) as WorkbookError;
-    expect(new Set(issues.map((i) => i.sheet))).toEqual(new Set(["Tipos de cambio", "Operaciones", "Control"]));
+    expect(new Set(issues.map((i) => i.sheet))).toEqual(new Set(["Cuentas", "Operaciones", "Control"]));
     expect(issues).toHaveLength(MAX_ISSUES + 1);
   });
 

@@ -25,7 +25,7 @@ describe("previewImport", () => {
     expect(result).toEqual({
       ok: true,
       issues: [],
-      summary: { accounts: data.accounts.length + data.categories.length, operations: data.operations.length - 2, reversals: 2, rates: 2, entries: data.operations.length },
+      summary: { accounts: data.accounts.length + data.categories.length, operations: data.operations.length - 2, reversals: 2, entries: data.operations.length },
       balances: expect.any(Array),
       warnings: [],
     });

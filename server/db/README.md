@@ -143,7 +143,7 @@ One `.xlsx` format serves the export, the template and the import (spec section 
 
 ### Format
 
-The file is written in Spanish: sheet names, column headers, dropdown values, account subtypes, the `Sistema` column, the field names of `Información`, the keys an export or the template makes up (`CTA-1`, `CAT-1`, `TC-1`, `OP-1`) and the `EJEMPLO-` prefix of the template's example rows. The code uses English ids, and `workbook/schema.ts` maps them; only the field names and codes inside the `Datos` JSON stay in English in the file. Keys are free text: an import accepts whatever a person chose.
+The file is written in Spanish: sheet names, column headers, dropdown values, account subtypes, the `Sistema` column, the field names of `Información`, the keys an export or the template makes up (`CTA-1`, `CAT-1`, `OP-1`) and the `EJEMPLO-` prefix of the template's example rows. The code uses English ids, and `workbook/schema.ts` maps them; only the field names and codes inside the `Datos` JSON stay in English in the file. Keys are free text: an import accepts whatever a person chose.
 
 | Sheet | Content |
 | --- | --- |
@@ -151,8 +151,7 @@ The file is written in Spanish: sheet names, column headers, dropdown values, ac
 | `Monedas` | The currencies the file may use. They must match the system catalog. |
 | `Cuentas` | Every account, income and expense ones included. `Sistema` marks the ones every ledger owns; expenses and incomes post to `Gastos` and `Ingresos`. |
 | `Categorías` | The labels of the movements, one list per type, deleted ones included. They are not accounts. |
-| `Tipos de cambio` | The rate table, corrections included. Operations never read it during an import. |
-| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). `Orden de lotes` is empty. |
+| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). `Orden de lotes` is empty. |
 | `Control` | Totals per account and currency that the import must reproduce. |
 | `Etiquetas`, `Instrucciones` | Ignored by the import. |
 
@@ -175,11 +174,11 @@ The upload is refused by `Content-Length` and again while it is read, so an over
 ### Import
 
 - **A copy, never a restore.** The import creates a new ledger, owned by whoever imports, with new ids, a new hash chain and one `LEDGER_IMPORTED` audit row. The original date of recording and author survive only as provenance columns.
-- **A replay.** Each operation goes through the normal posting and reversal rules, with the file's own rates, in one `create` transaction. The resulting balances must equal the `Control` sheet, or everything rolls back. A file with another `ruleVersion` is refused.
+- **A replay.** Each operation goes through the normal posting and reversal rules, in one `create` transaction. The resulting balances must equal the `Control` sheet, or everything rolls back. A file with another `ruleVersion` is refused.
 - **The preview is the same replay, rolled back** (`dryRun`). It takes as long as the import and stores nothing.
 - **Idempotent.** The client chooses the new ledger's id. The same id with the same file (SHA-256) returns the first result; with another file it is a conflict. The same file under a new id is allowed, with a warning in the preview.
-- **Replace is two steps**, because a unit of work covers one ledger. The new ledger is imported and committed; then the old one is locked and archived, if its `lastSeq` is still the one the preview saw. Otherwise both stay active and the answer is `replaced: false`. `lastSeq` moves only with entries: accounts, rates or settings changed meanwhile are not noticed.
-- Not in the format: members, rate settings, the period lock, display currencies and balance assertions.
+- **Replace is two steps**, because a unit of work covers one ledger. The new ledger is imported and committed; then the old one is locked and archived, if its `lastSeq` is still the one the preview saw. Otherwise both stay active and the answer is `replaced: false`. `lastSeq` moves only with entries: accounts or settings changed meanwhile are not noticed.
+- Not in the format: rates, members, the period lock and balance assertions. A file of an earlier layout version is refused and says so.
 
 ## Conventions
 

@@ -45,7 +45,6 @@ describe("writeWorkbook", () => {
     expect(valueOf(workbook, "Accounts", "Subtype", 2)).toBe("Sistema");
     expect(valueOf(workbook, "Accounts", "Subtype", 3)).toBe("Billetera");
     expect(valueOf(workbook, "Accounts", "Status", 4)).toBe("Cerrada");
-    expect(valueOf(workbook, "Rates", "SourceType", 3)).toBe("Importado");
     expect(valueOf(workbook, "Operations", "Type", 3)).toBe("Anulación");
     expect(valueOf(workbook, "Accounts", "System", 2)).toBe("Saldos iniciales");
   });
@@ -56,17 +55,20 @@ describe("writeWorkbook", () => {
     expect(validationOf(workbook, "Categories", "Status")).toMatchObject({ type: "list", formulae: ['"Activa,Eliminada"'], errorTitle: "Estado" });
   });
 
-  it("stores every cell as text, amounts and rates digit for digit", () => {
+  it("has no sheet of rates", () => {
+    expect(workbook.worksheets.map((s) => s.name)).not.toContain("Tipos de cambio");
+  });
+
+  it("stores every cell as text, amounts digit for digit", () => {
     for (const sheet of workbook.worksheets) {
       sheet.eachRow((row) => row.eachCell((cell) => expect(typeof cell.value, `${sheet.name}!${cell.address}`).toBe("string")));
     }
-    expect(valueOf(workbook, "Rates", "Rate", 2)).toBe("3000000.123456789012345678");
-    expect(valueOf(workbook, "Rates", "Rate", 3)).toBe("0.1");
+    expect(valueOf(workbook, "Journal", "Native", 3)).toBe("0.000000000000000001");
     expect(valueOf(workbook, "Journal", "Functional", 3)).toBe("12345678901234567890.12");
   });
 
   it("formats whole columns as text, so what somebody types stays text", () => {
-    expect(workbook.getWorksheet("Tipos de cambio")!.getColumn(4).numFmt).toBe("@");
+    expect(workbook.getWorksheet("Control")!.getColumn(3).numFmt).toBe("@");
   });
 
   it("stores text that starts like a formula escaped, never as a formula", () => {
@@ -112,7 +114,7 @@ describe("writeWorkbook", () => {
 
     const heavy = { ...data, operations: Array.from({ length: 600 }, () => ({ ...data.operations[0]!, payload: { note: "x".repeat(30_000) } })) };
     await expect(writeWorkbook(heavy)).rejects.toMatchObject({ issues: [{ sheet: "Operaciones", column: "Datos", message: expect.stringMatching(/16 MiB/) }] });
-    const wordy = { ...data, rates: Array.from({ length: 2_200 }, () => ({ ...data.rates[0]!, source: "x".repeat(32_000) })) };
+    const wordy = { ...data, operations: Array.from({ length: 2_200 }, () => ({ ...data.operations[0]!, payload: {}, description: "x".repeat(32_000) })) };
     await expect(writeWorkbook(wordy)).rejects.toMatchObject({ issues: [{ sheet: "Archivo", message: expect.stringMatching(/demasiado texto/) }] });
   });
 });
@@ -128,8 +130,7 @@ describe("the template", () => {
       expect(validationOf(workbook, "Categories", "Colour", row)?.formulae).toEqual(['"Naranja,Celeste,Ámbar,Rosa,Violeta,Fucsia,Esmeralda,Turquesa,Gris"']);
       expect(validationOf(workbook, "Accounts", "Status", row)?.formulae).toEqual(['"Abierta,Cerrada"']);
       expect(validationOf(workbook, "Operations", "Type", row)?.formulae).toEqual(['"Saldo inicial,Ingreso,Gasto,Transferencia,Conversión,Ajuste,Anulación"']);
-      expect(validationOf(workbook, "Rates", "SourceType", row)?.formulae).toEqual(['"Manual,Importado,Automático"']);
     }
-    expect(validationOf(workbook, "Rates", "Base")?.formulae).toEqual(["Monedas!$A$2:$A$20001"]);
+    expect(validationOf(workbook, "Journal", "Currency")?.formulae).toEqual(["Monedas!$A$2:$A$20001"]);
   }, 30_000);
 });

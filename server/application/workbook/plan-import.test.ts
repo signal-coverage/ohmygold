@@ -19,6 +19,15 @@ function plannedAfter<T>(change: (data: WorkbookData) => T) {
 const category = (data: WorkbookData, name: string): CategoryRow => data.categories.find((c) => c.name === name)!;
 const operation = (data: WorkbookData, type: OperationRow["type"]): OperationRow => data.operations.find((o) => o.type === type)!;
 
+describe("planImport, on a rate a payload states", () => {
+  it("ignores it, whatever it says: the operation does not record it", () => {
+    const { issues } = plannedAfter((data) => {
+      operation(data, "INCOME").payload.rateOverrides = [{ base: "ZZZ", quote: "ARS", rate: "1.200", reason: "x" }];
+    });
+    expect(issues).toEqual([]);
+  });
+});
+
 describe("planImport, on categories", () => {
   it("takes the categories and labels of an export", () => {
     const { plan, issues } = plannedAfter(() => undefined);

@@ -16,7 +16,7 @@ const preview = (over: Partial<WorkbookPreview> = {}): WorkbookPreview => ({
   issues: [],
   warnings: [],
   functionalCurrency: "ARS",
-  summary: { accounts: 9, operations: 12, reversals: 2, rates: 3, entries: 14 },
+  summary: { accounts: 9, operations: 12, reversals: 2, entries: 14 },
   balances: [{ accountKey: "ACC-2", accountName: "Bank USD", currency: "USD", native: "1500.5", functional: "-1800600.25" }],
   target: { ledgerId: LEDGER_A, lastSeq: "14" },
   ...over,
@@ -67,6 +67,12 @@ describe("what a workbook is", () => {
     await setup();
     expect(screen.getByText("Un archivo de Excel es una copia, no un respaldo")).toBeInTheDocument();
     expect(screen.getByText(/suma de verificación detectan daños, no autenticidad/)).toBeInTheDocument();
+  });
+
+  it("names no rate or display currency among what it holds", async () => {
+    await setup();
+    expect(screen.getByText(/cuentas, categorías y operaciones, incluidas las anulaciones/)).toBeInTheDocument();
+    expect(screen.queryByText(/tipos de cambio|moneda de visualización/i)).not.toBeInTheDocument();
   });
 
   it("shows the file this ledger came from, or that it came from none", async () => {
@@ -162,6 +168,7 @@ describe("the report", () => {
     expect(title).toHaveFocus();
     expect(screen.getByText(/Todavía no se guardó nada/)).toBeInTheDocument();
     expect(screen.getByText("Operaciones").nextElementSibling).toHaveTextContent("12");
+    expect(screen.queryByText("Tipos de cambio")).not.toBeInTheDocument();
     expect(screen.queryByText(/Libro actual:/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "No se traslada" })).not.toBeInTheDocument();
     const row = within(screen.getByRole("table", { name: "Saldos después de la importación" })).getByRole("row", { name: /Bank USD/ });
@@ -329,8 +336,8 @@ describe("replacing the ledger", () => {
     await check({ replace: true });
     const list = within(await screen.findByRole("list", { name: "No se traslada" }));
     const items = list.getAllByRole("listitem").map((item) => item.textContent);
-    expect(items).toHaveLength(6);
-    for (const [i, what] of [/bloqueo de período.*períodos cerrados.*vuelva a definir/i, /saldos declarados/i, /tipos de cambio.*moneda de visualización/i, /demás miembros.*roles/i, /historial de auditoría/i, /etiquetas/i].entries()) expect(items[i]).toMatch(what);
+    expect(items).toHaveLength(5);
+    for (const [i, what] of [/bloqueo de período.*períodos cerrados.*vuelva a definir/i, /saldos declarados/i, /demás miembros.*roles/i, /historial de auditoría/i, /etiquetas/i].entries()) expect(items[i]).toMatch(what);
   });
 
   it.each([

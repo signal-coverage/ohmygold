@@ -38,19 +38,6 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
       "Categories",
       data.categories.map((c) => ({ Key: c.key, Type: valueLabel(c.type), Name: c.name, Icon: valueLabel(c.icon), Colour: valueLabel(c.colour), Status: valueLabel(c.status) })),
     ),
-    Rates: table(
-      "Rates",
-      data.rates.map((r) => ({
-        Key: r.key,
-        Base: r.base,
-        Quote: r.quote,
-        Rate: r.rate,
-        EffectiveAt: r.effectiveAt,
-        Source: r.source,
-        SourceType: valueLabel(r.sourceType),
-        Supersedes: r.supersedes,
-      })),
-    ),
     Operations: table(
       "Operations",
       data.operations.map((o) => ({

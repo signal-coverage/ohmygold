@@ -27,7 +27,7 @@ export async function openResultAccount(deps: UseCaseDeps, ledgerId: string, act
   return id;
 }
 
-/** A rate put straight into the store: no use case adds one any more, but a ledger can hold them and its workbook carries them. */
+/** A rate put straight into the store: no use case adds one any more, but a ledger can still hold them. */
 export async function storeRate(deps: UseCaseDeps, ledgerId: string, actor: Actor, { base, quote, rate }: { base: string; quote: string; rate: string }) {
   await deps.uow.run({ ledgerId, actor, mode: "write" }, (tx) =>
     tx.rates.add({ id: randomUUID(), base, quote, rate: d(rate), effectiveAt: new Date("2026-03-09T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" }),

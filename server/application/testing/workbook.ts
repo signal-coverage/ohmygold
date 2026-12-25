@@ -18,7 +18,7 @@ export function inCodeNames(issue: WorkbookIssue): WorkbookIssue {
 export function sampleWorkbook(): WorkbookData {
   return {
     meta: {
-      schemaVersion: 3,
+      schemaVersion: 4,
       exportCode: "7d3a7a0e-6a55-4a0b-9f0b-0d8f4a4f6a10",
       functionalCurrency: "ARS",
       ruleVersion: RULE_VERSION,
@@ -38,10 +38,6 @@ export function sampleWorkbook(): WorkbookData {
     categories: [
       { at: { sheet: "Categories", row: 2 }, key: "CAT-1", type: "EXPENSE", name: "+Food", icon: "food", colour: "orange", status: "ACTIVE" },
       { at: { sheet: "Categories", row: 3 }, key: "CAT-2", type: "TRANSFER", name: "Old", icon: "other", colour: "neutral", status: "DELETED" },
-    ],
-    rates: [
-      { at: { sheet: "Rates", row: 2 }, key: "RATE-1", base: "ETH", quote: "ARS", rate: "3000000.123456789012345678", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" },
-      { at: { sheet: "Rates", row: 3 }, key: "RATE-2", base: "ETH", quote: "ARS", rate: "0.1", effectiveAt: "2026-03-09T00:00:00.000Z", source: "@blue", sourceType: "IMPORTED", supersedes: "RATE-1" },
     ],
     operations: [
       {

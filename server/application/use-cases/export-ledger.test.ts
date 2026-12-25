@@ -41,7 +41,7 @@ describe("exportLedger", () => {
     const head = await run("read", (tx) => tx.audit.head());
     const { data, filename } = await doExport();
     expect(data.meta).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       exportCode: expect.stringMatching(/^[0-9a-f-]{36}$/),
       functionalCurrency: "ARS",
       ruleVersion: RULE_VERSION,
@@ -117,16 +117,10 @@ describe("exportLedger", () => {
     expect(data.operations.at(-1)).toMatchObject({ type: "REVERSAL", reverses: "OP-11" });
   });
 
-  it("exports rates with the links between them", async () => {
+  it("leaves the rates a ledger holds out of the file", async () => {
     const { doExport, run } = await setup();
-    await run("write", async (tx) => {
-      const [first] = await tx.rates.all();
-      await tx.rates.add({ id: randomUUID(), base: "USDC", quote: "ARS", rate: d("1201.5"), effectiveAt: first!.effectiveAt, source: "MANUAL", sourceType: "MANUAL", supersedesId: first!.id });
-    });
-    const { rates } = (await doExport()).data;
-    const old = rates.find((r) => r.rate === "1200")!;
-    expect(old).toMatchObject({ base: "USDC", quote: "ARS", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" });
-    expect(rates.find((r) => r.rate === "1201.5")).toMatchObject({ supersedes: old.key });
+    expect(await run("read", (tx) => tx.rates.all())).toHaveLength(1);
+    expect((await doExport()).data).not.toHaveProperty("rates");
   });
 
   it("exports reversals and corrections as pairs, in the order they were posted, never netted", async () => {

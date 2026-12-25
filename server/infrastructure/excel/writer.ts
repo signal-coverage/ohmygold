@@ -19,7 +19,7 @@ interface WithValidations {
 }
 
 /**
- * Renders a workbook as `.xlsx`. Every cell is text, amounts and rates included, because an Excel number is a binary
+ * Renders a workbook as `.xlsx`. Every cell is text, amounts included, because an Excel number is a binary
  * double; whole columns are formatted as text so that what a person types stays text too. `template` only opens the
  * file on the instructions: the format is the same.
  */

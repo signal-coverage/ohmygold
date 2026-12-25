@@ -4,8 +4,12 @@ import { INSTRUCTIONS } from "@/server/application/workbook/instructions";
 import { SHEET_NAMES, sheetLabel } from "@/server/application/workbook/schema";
 
 describe("the instructions in every workbook", () => {
-  it.each([/bloqueo de período/, /saldos declarados/, /configuración de tipos de cambio/, /moneda de visualización/, /demás miembros y sus roles/, /historial de auditoría/, /etiquetas/])("say that the file leaves out %s", (what) => {
+  it.each([/bloqueo de período/, /saldos declarados/, /demás miembros y sus roles/, /historial de auditoría/, /etiquetas/])("say that the file leaves out %s", (what) => {
     expect(INSTRUCTIONS.find((line) => line.startsWith("No están en este archivo:"))).toMatch(what);
+  });
+
+  it("mention no rate, nor any setting the application no longer has", () => {
+    expect(INSTRUCTIONS.join("\n")).not.toMatch(/tipos? de cambio|cotizaci|rateOverrides|moneda de visualización/i);
   });
 
   it("say that inside the file the point is the decimal separator and nothing groups thousands", () => {
@@ -19,8 +23,7 @@ describe("the instructions in every workbook", () => {
   });
 
   it("leave no English name of the format outside the JSON of the Datos column", () => {
-    const prose = INSTRUCTIONS.join("\n").replace(/"rateOverrides":\[.*?\]/g, "");
-    expect(prose).not.toMatch(/\b(Sheets|Meta|Currencies|Accounts|Categories|Rates|Operations|Tags|Journal|Key|Payload|System|Currency|FunctionalCurrency|Quote|Base|Supersedes|Reverses|Type|REVERSAL|LotOrder|Summary|Native|Functional|EXAMPLE|ASSET|LIABILITY|EQUITY|INCOME|EXPENSE|Category|Icon|Colour|ACTIVE|DELETED)\b/);
+    expect(INSTRUCTIONS.join("\n")).not.toMatch(/\b(Sheets|Meta|Currencies|Accounts|Categories|Rates|Operations|Tags|Journal|Key|Payload|System|Currency|FunctionalCurrency|Quote|Base|Supersedes|Reverses|Type|REVERSAL|LotOrder|Summary|Native|Functional|EXAMPLE|ASSET|LIABILITY|EQUITY|INCOME|EXPENSE|Category|Icon|Colour|ACTIVE|DELETED)\b/);
   });
 
   const lineFor = (sheet: string) => INSTRUCTIONS.find((line) => line.startsWith(`${sheet}:`));

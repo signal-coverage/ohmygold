@@ -2,7 +2,7 @@ import { z } from "zod";
 import { localDate } from "@/server/application/use-cases/reports-shared";
 import { WorkbookError, type WorkbookIssue } from "@/server/application/workbook/errors";
 import { collectIssues, shownIssue, type Issues } from "@/server/application/workbook/issues";
-import type { AccountRow, CategoryRow, CurrencyRow, JournalRow, OperationRow, RateRow, RowPlace, WorkbookData, WorkbookMeta } from "@/server/application/workbook/model";
+import type { AccountRow, CategoryRow, CurrencyRow, JournalRow, OperationRow, RowPlace, WorkbookData, WorkbookMeta } from "@/server/application/workbook/model";
 import {
   CHOICES,
   EXAMPLE_PREFIX,
@@ -94,7 +94,6 @@ function parseAll(sheets: readonly RawSheet[], issues: Issues, limits: ParseLimi
   const table = (name: SheetName): Row[] => tableOf(byName.get(name), name, issues);
   const accountKeys = new UniqueKeys();
   const categoryKeys = new UniqueKeys();
-  const rateKeys = new UniqueKeys();
   const operationKeys = new UniqueKeys();
   const currencyCodes = new UniqueKeys();
   const balances = new UniqueKeys();
@@ -106,7 +105,6 @@ function parseAll(sheets: readonly RawSheet[], issues: Issues, limits: ParseLimi
   });
   const accounts = table("Accounts").flatMap((r) => accountRow(r, accountKeys));
   const categories = table("Categories").flatMap((r) => categoryRow(r, categoryKeys));
-  const rates = table("Rates").flatMap((r) => rateRow(r, rateKeys));
   const operationRows = table("Operations");
   refuseTooMuchWork(operationRows, limits);
   const operations = operationRows.flatMap((r) => operationRow(r, operationKeys));
@@ -114,7 +112,7 @@ function parseAll(sheets: readonly RawSheet[], issues: Issues, limits: ParseLimi
   const journal = table("Journal").flatMap((r) => journalRow(r, balances));
   if (byName.has("Instructions")) reportProblems(byName.get("Instructions")!, issues);
 
-  return { meta, currencies, accounts, categories, rates, operations, journal };
+  return { meta, currencies, accounts, categories, operations, journal };
 }
 
 /** Refuses the file outright, whatever else is wrong with it: going on to find out is what must not happen. */
@@ -140,7 +138,12 @@ function versionIssue(meta: RawSheet | undefined): WorkbookIssue | undefined {
     if (!field || !("text" in field) || field.text !== META_LABELS.SchemaVersion || !value || !("text" in value)) continue;
     const version = value.text.trim();
     if (version === String(WORKBOOK_SCHEMA_VERSION)) return undefined;
-    return { sheet: "Meta", row, column: "Value", message: `el archivo tiene la versión de formato ${version.slice(0, 20)}; solo se puede leer la versión ${WORKBOOK_SCHEMA_VERSION}` };
+    const shown = version.slice(0, 20);
+    const message =
+      /^\d+$/.test(version) && Number(version) < WORKBOOK_SCHEMA_VERSION
+        ? `el archivo viene de una versión anterior de OhMyGold (formato ${shown}) y no se puede importar; solo se lee el formato ${WORKBOOK_SCHEMA_VERSION}`
+        : `el archivo tiene la versión de formato ${shown}; solo se puede leer la versión ${WORKBOOK_SCHEMA_VERSION}`;
+    return { sheet: "Meta", row, column: "Value", message };
   }
   return undefined; // A missing field is reported with the other Meta problems.
 }
@@ -275,12 +278,6 @@ class Row {
     return text;
   }
 
-  positiveDecimal(column: string): string {
-    const text = this.decimal(column);
-    if (DECIMAL.test(text) && (text.startsWith("-") || !/[1-9]/.test(text))) this.report(column, "debe ser mayor que cero");
-    return text;
-  }
-
   isExample(column: string): boolean {
     if (!this.token(column)?.startsWith(EXAMPLE_PREFIX)) return false;
     this.report(column, "es una fila de ejemplo de la plantilla: bórrela o póngale una clave propia");
@@ -370,23 +367,6 @@ function categoryRow(r: Row, keys: UniqueKeys): CategoryRow[] {
       icon: r.choice("Icon", CHOICES.Categories.Icon),
       colour: r.choice("Colour", CHOICES.Categories.Colour),
       status: r.choice("Status", CHOICES.Categories.Status),
-    },
-  ];
-}
-
-function rateRow(r: Row, keys: UniqueKeys): RateRow[] {
-  if (r.isExample("Key")) return [];
-  return [
-    {
-      at: r.at,
-      key: r.key("Key", keys),
-      base: r.required("Base").trim(),
-      quote: r.required("Quote").trim(),
-      rate: r.positiveDecimal("Rate"),
-      effectiveAt: r.instant("EffectiveAt"),
-      source: r.required("Source"),
-      sourceType: r.choice("SourceType", CHOICES.Rates.SourceType),
-      ...optional("supersedes", r.token("Supersedes")),
     },
   ];
 }

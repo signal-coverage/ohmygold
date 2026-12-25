@@ -16,8 +16,8 @@ const schema = z.object({ ledgerId: z.uuid(), actor: z.object({ userId: z.string
 const SUMMARY_LENGTH = 500;
 
 /**
- * Copies a whole ledger into the workbook model: every account, category, rate and operation (reversals and corrections
- * as the pairs they are), each movement's current category, and the totals an import must reproduce. Database ids
+ * Copies a whole ledger into the workbook model: every account, category and operation (reversals and corrections as
+ * the pairs they are), each movement's current category, and the totals an import must reproduce. Database ids
  * become local keys. Any member may export, an archived ledger included. The result is a copy, not a backup: importing
  * it creates a new ledger with new ids.
  */
@@ -29,12 +29,11 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
     async (tx) => {
       const ledger = await tx.ledgers.get();
       if (!ledger) throw new LedgerNotFoundError(ledgerId);
-      const [currencies, info, stored, labels, rates, operationList, entries, head] = await Promise.all([
+      const [currencies, info, stored, labels, operationList, entries, head] = await Promise.all([
         tx.currencies.all(),
         tx.accounts.info(),
         tx.categories.all(),
         tx.categories.labels(),
-        tx.rates.all(),
         tx.operations.all(),
         tx.entries.all(),
         tx.audit.head(),
@@ -44,7 +43,6 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
       const accountKeys = assignKeys("ACC", accounts.map((a) => a.id));
       const categories = byListAndName(stored);
       const categoryKeys = assignKeys("CAT", categories.map((c) => c.id));
-      const rateKeys = assignKeys("RATE", rates.map((r) => r.id));
       // `seq` is the order the ledger was written in, so replaying the rows in file order repeats its history.
       const operationKeys = assignKeys("OP", entries.map((e) => e.operationId));
       const operations = new Map(operationList.map((o) => [o.id, o]));
@@ -76,17 +74,6 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
         currencies: currencies.map(({ code, kind, scale }, i) => ({ at: place("Currencies", i), code, kind, scale })),
         accounts: accounts.map(toAccountRow),
         categories: categories.map(({ id, type, name, icon, colour, status }, i) => ({ at: place("Categories", i), key: keyOf(categoryKeys, id), type, name, icon, colour, status })),
-        rates: rates.map((r, i) => ({
-          at: place("Rates", i),
-          key: keyOf(rateKeys, r.id),
-          base: r.base,
-          quote: r.quote,
-          rate: r.rate.toFixed(),
-          effectiveAt: r.effectiveAt.toISOString(),
-          source: r.source,
-          sourceType: r.sourceType,
-          ...(r.supersedesId !== undefined && { supersedes: keyOf(rateKeys, r.supersedesId) }),
-        })),
         operations: entries.map((entry, i): OperationRow => {
           const operation = operations.get(entry.operationId);
           if (!operation) throw new StoreInvariantError(`entry ${entry.id} has no operation ${entry.operationId}`);

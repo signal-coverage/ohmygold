@@ -31,7 +31,6 @@ export interface ImportSummary {
   /** Operations that are not reversals. */
   operations: number;
   reversals: number;
-  rates: number;
   /** Journal entries posted: 0 when the file was refused. */
   entries: number;
 }
@@ -58,7 +57,6 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
     accounts: data.accounts.length + data.categories.length,
     operations: data.operations.length - reversals,
     reversals,
-    rates: data.rates.length,
     entries: 0,
   };
 
@@ -74,7 +72,6 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
   const store = replayStore(tx);
   const accountIds = await createAccounts(store, deps.ids, plan);
   const categoryIds = await createCategories(store, deps.ids, plan);
-  await createRates(store, deps.ids, plan);
 
   const refused = await postAll(store, deps, { ledger, plan, accountIds, categoryIds });
   if (refused) return { issues: [refused], summary, balances: [] };
@@ -138,24 +135,6 @@ async function createCategories(tx: LedgerTx, ids: Ids, plan: ImportPlan): Promi
     idByKey.set(key, id);
   }
   return idByKey;
-}
-
-async function createRates(tx: LedgerTx, ids: Ids, plan: ImportPlan): Promise<void> {
-  const idByKey = new Map<string, string>();
-  for (const { key, base, quote, rate, effectiveAt, source, sourceType, supersedes } of plan.rates) {
-    const id = ids.newId();
-    await tx.rates.add({
-      id,
-      base,
-      quote,
-      rate: d(rate),
-      effectiveAt: new Date(effectiveAt),
-      source: source.trim(),
-      sourceType,
-      ...(supersedes !== undefined && { supersedesId: idOf(idByKey, supersedes) }),
-    });
-    idByKey.set(key, id);
-  }
 }
 
 /** Posts the operations in file order. Stops at the first the rules refuse: what follows was meant to build on it. */

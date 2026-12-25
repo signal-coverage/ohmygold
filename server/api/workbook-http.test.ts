@@ -328,7 +328,8 @@ describe("a good file", () => {
     expect(await ledgers()).toHaveLength(2);
     expect(await listImports(deps, { ledgerId, actor: OWNER })).toMatchObject([{ fileHash: createHash("sha256").update(bytes).digest("hex") }]);
 
-    const other = new File([(await files.write({ ...(await files.read(bytes, NAME)), rates: [] })) as BlobPart], NAME);
+    const read = await files.read(bytes, NAME);
+    const other = new File([(await files.write({ ...read, meta: { ...read.meta, exportCode: "another" } })) as BlobPart], NAME);
     expect((await handlers.importWorkbook(post({ ...fields, file: other }))).status).toBe(409);
     expect(await ledgers()).toHaveLength(2);
   });

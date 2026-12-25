@@ -91,7 +91,7 @@ Los roles, las migraciones y el endurecimiento de la base se explican en [server
 
 Todo está en **Importar y exportar**, dentro de un libro. La plantilla también está en `/templates`, enlazada desde **Nuevo libro**.
 
-1. **Exportar este libro** descarga un `.xlsx` con sus cuentas, categorías, tipos de cambio y operaciones. Lo puede hacer cualquier miembro, también en un libro archivado.
+1. **Exportar este libro** descarga un `.xlsx` con sus cuentas, categorías y operaciones. Lo puede hacer cualquier miembro, también en un libro archivado.
 2. Para importar, elija un archivo y un nombre para el libro nuevo y presione **Revisar el archivo**. El informe muestra los saldos que daría la importación, o cada problema con su hoja, fila y columna. Todavía no se guarda nada.
 3. Presione **Importar**. Si marcó **Reemplazar**, escriba el nombre del libro actual: cuando el nuevo está completo, el anterior se archiva. Solo un propietario puede hacerlo y no se borra nada. La página compara la cantidad de asientos del libro y del archivo, avisa cuando el archivo tiene menos y enumera lo que el libro nuevo no tendrá. Después, vuelva a definir el bloqueo de período.
 
@@ -100,7 +100,7 @@ A tener en cuenta:
 - **Un archivo de Excel es una copia, no un respaldo.** Importar crea un libro nuevo con identificadores nuevos y su propio registro de auditoría. Respalde la base de datos.
 - Los totales y la suma de verificación detectan daños, no autenticidad: cualquiera puede editar un archivo.
 - Un archivo admite como máximo 5 MiB, 20.000 filas por hoja y, para importarlo desde la aplicación, 5.000 operaciones. Un libro más grande se puede exportar, pero no volver a importar desde aquí.
-- El formato actual es la versión 3. Los archivos exportados con las versiones anteriores (la 1 incluía zona horaria; en la 2 las categorías eran cuentas) se rechazan.
+- El formato actual es la versión 4. Los archivos exportados con las versiones anteriores (la 1 incluía zona horaria; en la 2 las categorías eran cuentas; la 3 llevaba tipos de cambio) se rechazan.
 - Si el libro anterior cambió después de la revisión, no se archiva y los dos quedan activos. La página lo indica.
 - Si se pierde la respuesta, presione el botón de nuevo: se encuentra la misma importación, no se repite. Si recargó la página, busque primero el libro nuevo en la lista.
 
