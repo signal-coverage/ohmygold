@@ -17,8 +17,9 @@ export function useRemoveForm({ movement, onDone }: RemoveFormProps) {
   const form = useForm({
     schema: z.object({}),
     initial: {},
-    onSubmit: async (_, { idempotencyKey }) => {
-      await remove.mutateAsync({ ledgerId, operationId: movement.operationId, idempotencyKey });
+    canConfirmBelowZero: true,
+    onSubmit: async (_, { idempotencyKey, confirmed }) => {
+      await remove.mutateAsync({ ledgerId, operationId: movement.operationId, idempotencyKey, confirmed });
       toast.success("Movimiento anulado");
       forgetRemoved(movement.operationId);
       onDone();

@@ -173,9 +173,9 @@ describe("recordWalletMovement", () => {
       expect(await amountsOf(operationId)).toEqual(["-100 USD", "100 USD"]);
     });
 
-    it("needs no rate, in dollars or in pesos, and ignores one that is stated", async () => {
+    it("needs no rate, in dollars or in pesos", async () => {
       const { record, movement, operationOf, amountsOf } = await setup();
-      const dollars = await record(movement.opening("Dólares", "100", { rate: "1000.25" }));
+      const dollars = await record(movement.opening("Dólares", "100"));
       expect(await amountsOf(dollars.operationId)).toEqual(["-100 USD", "100 USD"]);
       expect((await operationOf(dollars.operationId)).payload).not.toHaveProperty("cost");
       const pesos = await record(movement.opening("Banco", "1500"));
@@ -244,13 +244,25 @@ describe("recordWalletMovement", () => {
       expect((await operationOf(lunch.operationId)).payload).not.toHaveProperty("rateOverrides");
     });
 
-    it("saves an income, ignoring a rate that is stated", async () => {
+    it("saves an income as its amounts alone", async () => {
       const { record, movement, amountsOf, operationOf } = await setup();
-      for (const over of [{}, { rate: "1100" }]) {
-        const income = await record(movement.income("Dólares", "10", "2026-03-05", over));
-        expect(await amountsOf(income.operationId)).toEqual(["-10 USD", "10 USD"]);
-        expect((await operationOf(income.operationId)).payload).not.toHaveProperty("rateOverrides");
+      const income = await record(movement.income("Dólares", "10", "2026-03-05"));
+      expect(await amountsOf(income.operationId)).toEqual(["-10 USD", "10 USD"]);
+      expect((await operationOf(income.operationId)).payload).not.toHaveProperty("rateOverrides");
+    });
+
+    it("refuses a stated rate, whatever the movement, and writes nothing", async () => {
+      const { record, movement, exchange, books } = await setup();
+      const before = await books();
+      for (const request of [
+        movement.opening("Dólares", "100", { rate: "1000" }),
+        movement.expense("Dólares", "10", "2026-03-05", { rate: "1000" }),
+        movement.income("Dólares", "10", "2026-03-05", { rate: "1000" }),
+        exchange("Banco", "Dólares", "1000", "2026-03-05", { received: "1", rate: "1000" }),
+      ]) {
+        await expect(record(request)).rejects.toThrow(ValidationError);
       }
+      expect(await books()).toEqual(before);
     });
   });
 

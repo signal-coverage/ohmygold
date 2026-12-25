@@ -7,11 +7,8 @@ export interface OpeningBalanceFormProps {
 
 export interface OpeningValues {
   amount: string;
-  /** What each unit cost; asked only of an account in another currency. */
-  rate: string;
 }
 
 export interface OpeningFigures {
   amount: string;
-  rate?: string;
 }

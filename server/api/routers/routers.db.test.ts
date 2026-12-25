@@ -289,7 +289,7 @@ describe("wallet router", () => {
     const { ledgerId } = await api.wallet.createStarter();
     const accounts = await api.account.list({ ledgerId });
     const id = (name: string) => accounts.find((account) => account.name === name)!.id;
-    await api.wallet.record({ ledgerId, movement: { kind: "OPENING", accountId: id("Dólares"), amount: "3", rate: "1000.01", idempotencyKey: randomUUID() } });
+    await api.wallet.record({ ledgerId, movement: { kind: "OPENING", accountId: id("Dólares"), amount: "3", idempotencyKey: randomUUID() } });
     const lunch = { kind: "EXPENSE" as const, accountId: id("Dólares"), categoryId: await newCategory(api, ledgerId, "EXPENSE", "Comida"), amount: "0.7", at: NOON, note: "", idempotencyKey: randomUUID() };
 
     const first = await api.wallet.record({ ledgerId, movement: lunch });

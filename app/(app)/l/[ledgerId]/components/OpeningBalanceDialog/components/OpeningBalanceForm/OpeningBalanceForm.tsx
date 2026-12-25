@@ -2,12 +2,11 @@
 
 import { Form } from "@/components/Form";
 import { MoneyField } from "@/components/MoneyField";
-import { TextField } from "@/components/ui/TextField";
 import { useOpeningBalanceForm } from "./hooks";
 import type { OpeningBalanceFormProps } from "./types";
 
 export function OpeningBalanceForm(props: OpeningBalanceFormProps) {
-  const { form, currency, isForeign, functional, readOnlyReason } = useOpeningBalanceForm(props);
+  const { form, currency, readOnlyReason } = useOpeningBalanceForm(props);
   return (
     <Form
       label="Saldo inicial"
@@ -27,17 +26,6 @@ export function OpeningBalanceForm(props: OpeningBalanceFormProps) {
         errorMessage={form.errors.amount}
         isRequired
       />
-      {isForeign && (
-        <TextField
-          label="Valor del cambio"
-          inputMode="decimal"
-          value={form.values.rate}
-          onChange={(rate) => form.setField("rate", rate)}
-          description={`Cuántos ${functional} le costó cada ${currency.code}.`}
-          errorMessage={form.errors.rate}
-          isRequired
-        />
-      )}
     </Form>
   );
 }

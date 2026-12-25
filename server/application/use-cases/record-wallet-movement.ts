@@ -25,12 +25,12 @@ const dated = {
   note: z.string().trim().max(500),
 };
 
-/** Amounts are in the currency of `accountId`. A `rate` is accepted and ignored. */
+/** Amounts are in the currency of `accountId`. */
 export const walletMovementSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...dated, kind: z.literal("EXPENSE"), categoryId: z.uuid() }),
-  z.strictObject({ ...dated, kind: z.literal("INCOME"), categoryId: z.uuid(), rate: positiveDecimal.optional() }),
+  z.strictObject({ ...dated, kind: z.literal("INCOME"), categoryId: z.uuid() }),
   z.strictObject({ ...dated, kind: z.literal("MOVE"), toAccountId: z.uuid(), categoryId: z.uuid(), received: positiveDecimal.optional() }),
-  z.strictObject({ ...keyed, kind: z.literal("OPENING"), accountId: z.uuid(), amount: positiveDecimal, rate: positiveDecimal.optional() }),
+  z.strictObject({ ...keyed, kind: z.literal("OPENING"), accountId: z.uuid(), amount: positiveDecimal }),
 ]);
 
 export type WalletMovementInput = z.input<typeof walletMovementSchema>;

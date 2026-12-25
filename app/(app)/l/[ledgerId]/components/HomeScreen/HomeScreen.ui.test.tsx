@@ -111,6 +111,29 @@ describe("available money", () => {
   });
 });
 
+describe("the order of the currencies", () => {
+  it("is the server's, in the figures, the tiles and the cards", async () => {
+    await setup({
+      "wallet.overview": () =>
+        overview({
+          available: [
+            { currency: "USD", amount: "90" },
+            { currency: "ARS", amount: "1210" },
+          ],
+          accounts: [DOLARES, BANCO, EFECTIVO],
+          flows: [flow("USD", "0", "20"), flow("ARS", "250", "500")],
+        }),
+    });
+    await loaded();
+    const figures = [...region("Disponible").querySelectorAll("p")].map((figure) => figure.textContent);
+    expect(figures).toEqual(["US$ 90,00", "1.210,00 ARS"]);
+    const cards = within(region("Disponible")).getAllByRole("listitem");
+    expect(cards.map((card) => card.firstElementChild!.textContent)).toEqual(["Dólares", "Banco", "Efectivo"]);
+    const spent = within(region("Este mes")).getAllByText(/Gastos/).map((name) => name.closest("div")!.textContent);
+    expect(spent).toEqual(["GastosUS$ 0,00", "Gastos250,00 ARS"]);
+  });
+});
+
 describe("spending by category", () => {
   it("lists each category with its amount and share beside a chart that is only decoration", async () => {
     await setup();
@@ -214,12 +237,12 @@ describe("recent movements", () => {
   it("says what arrived when money changed currency", async () => {
     await setup({
       "wallet.movements": () => ({
-        items: [movement({ type: "CONVERSION", direction: "MOVE", toAccountName: "Dólares", categoryName: undefined, amount: "120000", received: { currency: "USD", amount: "100" }, draft: undefined })],
+        items: [movement({ type: "CONVERSION", direction: "MOVE", toAccountName: "Dólares", categoryName: undefined, amount: "125000", received: { currency: "USD", amount: "100" }, draft: undefined })],
         hasMore: false,
       }),
     });
     await loaded();
-    expect(rows()[0]).toHaveTextContent("120.000,00 ARS");
+    expect(rows()[0]).toHaveTextContent("125.000,00 ARS");
     expect(rows()[0]).toHaveTextContent("Se recibió US$ 100,00");
   });
 
@@ -278,18 +301,20 @@ describe("a wallet with no money accounts", () => {
     "wallet.overview": () => overview({ accounts: [], available: [{ currency: "ARS", amount: "0" }] }),
     "wallet.movements": () => ({ items: [], hasMore: false }),
     "account.list": () => SYSTEM_ACCOUNTS,
-    "rate.list": () => [],
   };
   const steps = async () => within(await screen.findByRole("list", { name: "Primeros pasos" })).getAllByRole("listitem");
 
   it("shows the first steps in order, instead of the board", async () => {
-    await setup(EMPTY);
-    const [first, second, third] = await steps();
+    const { inputsOf } = await setup(EMPTY);
+    const [first, second, ...rest] = await steps();
+    expect(rest).toHaveLength(0);
     // They are read down the page, which scrolls as any other.
     expect(document.querySelector("[class*='contain:size']")).toBeNull();
     expect(within(first!).getByRole("link", { name: "Cree sus cuentas" })).toHaveAttribute("href", `/l/${LEDGER_A}/accounts`);
-    expect(within(second!).getByRole("link", { name: "Agregue un tipo de cambio" })).toHaveAttribute("href", `/l/${LEDGER_A}/rates`);
-    expect(within(third!).getByRole("link", { name: "Registre un saldo inicial" })).toHaveAttribute("href", `/l/${LEDGER_A}/operations/new`);
+    expect(within(second!).getByRole("link", { name: "Registre un saldo inicial" })).toHaveAttribute("href", `/l/${LEDGER_A}/operations/new`);
+    // No step, and nothing asked, about exchange rates.
+    expect(screen.queryByRole("link", { name: /tipo de cambio/ })).not.toBeInTheDocument();
+    expect(inputsOf("rate.list")).toHaveLength(0);
     expect(screen.queryByText("Hecho")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Disponible" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Restablecer" })).not.toBeInTheDocument();
@@ -298,12 +323,11 @@ describe("a wallet with no money accounts", () => {
 
   it("marks what is already done", async () => {
     const card = account(40, { name: "Card", kind: "LIABILITY", currency: "ARS" });
-    await setup({ ...EMPTY, "account.list": () => [...SYSTEM_ACCOUNTS, card], "rate.list": () => [{ id: "r" }] });
-    const [first, second, third] = await steps();
+    await setup({ ...EMPTY, "account.list": () => [...SYSTEM_ACCOUNTS, card] });
+    const [first, second] = await steps();
     // In a neutral colour: on the home, colour only tells categories apart and marks income.
     expect((await within(first!).findByText("Hecho")).closest(".chip")).toHaveClass("chip--default");
-    expect(await within(second!).findByText("Hecho")).toBeInTheDocument();
-    expect(within(third!).queryByText("Hecho")).not.toBeInTheDocument();
+    expect(within(second!).queryByText("Hecho")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -343,26 +367,24 @@ describe("an opening balance", () => {
     expect(card("Banco").queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("of dollars asks what each one cost, and is sent with it", async () => {
+  it("of dollars asks only the amount, and sends only that", async () => {
     const { inputsOf } = await setup(HANDLING);
     await loaded();
     await open("Dólares");
     expect(within(dialog()).getByRole("heading")).toHaveTextContent("Saldo inicial de Dólares");
-    expect(field("Valor del cambio")).toHaveAccessibleDescription("Cuántos ARS le costó cada USD.");
+    expect(within(dialog()).getAllByRole("textbox")).toEqual([field("Importe (USD)")]);
     await userEvent.type(field("Importe (USD)"), "100");
-    await userEvent.type(field("Valor del cambio"), "1.000");
     await save();
     await closed();
-    expect(sentIn(inputsOf("wallet.record"))).toEqual([{ kind: "OPENING", accountId: DOLARES.accountId, amount: "100", rate: "1000", idempotencyKey: expect.stringMatching(/.{36}/) }]);
+    expect(sentIn(inputsOf("wallet.record"))).toEqual([{ kind: "OPENING", accountId: DOLARES.accountId, amount: "100", idempotencyKey: expect.stringMatching(/.{36}/) }]);
     expect(inputsOf("wallet.record")[0]).toMatchObject({ ledgerId: LEDGER_A });
     await waitFor(() => expect(inputsOf("wallet.overview").length).toBeGreaterThan(1));
   });
 
-  it("of pesos asks no rate and sends none", async () => {
+  it("reads pesos as they are written", async () => {
     const { inputsOf } = await setup(HANDLING);
     await loaded();
     await open("Efectivo");
-    expect(within(dialog()).queryByRole("textbox", { name: "Valor del cambio" })).not.toBeInTheDocument();
     await userEvent.type(field("Importe (ARS)"), "1.250,50");
     await save();
     await closed();
@@ -391,13 +413,12 @@ describe("an opening balance", () => {
     expect(card("Efectivo").queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("is not sent without a positive amount and, for dollars, a rate", async () => {
+  it("is not sent without a positive amount", async () => {
     const { inputsOf } = await setup(HANDLING);
     await loaded();
     await open("Dólares");
     await save();
     expect(within(dialog()).getByText("Ingrese un importe.")).toBeInTheDocument();
-    expect(within(dialog()).getByText(/Ingrese un tipo de cambio mayor que cero/)).toBeInTheDocument();
     expect(inputsOf("wallet.record")).toHaveLength(0);
   });
 
@@ -540,7 +561,7 @@ describe("annulling a movement", () => {
     expect(inputsOf("wallet.remove")).toHaveLength(0);
     await confirm();
     await closed();
-    expect(inputsOf("wallet.remove")).toEqual([{ ledgerId: LEDGER_A, operationId: food().operationId, idempotencyKey: expect.stringMatching(/.{36}/) }]);
+    expect(inputsOf("wallet.remove")).toEqual([{ ledgerId: LEDGER_A, operationId: food().operationId, idempotencyKey: expect.stringMatching(/.{36}/), confirmed: false }]);
     await waitFor(() => expect(inputsOf("wallet.movements").length).toBeGreaterThan(1));
   });
 
@@ -617,6 +638,64 @@ describe("annulling a movement", () => {
     await press("Editar Comida");
     reply(REMOVED);
     await waitFor(() => expect(screen.getByRole("region", { name: "Nuevo movimiento" })).toBeInTheDocument());
+  });
+});
+
+describe("annulling an income that was already spent", () => {
+  const salary = movement({ operationId: "in", type: "INCOME", description: "Sueldo", direction: "IN", amount: "1000" });
+  const refusal = apiError("raw server text", {
+    code: "UNPROCESSABLE_CONTENT",
+    appCode: "BALANCE_BELOW_ZERO",
+    belowZero: [{ accountId: BANCO.accountId, name: "Banco", currency: "ARS", current: "200", resulting: "-800" }],
+  });
+  const HANDLING: ApiHandlers = {
+    "wallet.movements": () => ({ items: [salary], hasMore: false }),
+    "wallet.remove": (input: { confirmed?: boolean }) => {
+      if (input.confirmed !== true) throw refusal;
+      return { reversalOperationId: "reversal", replayed: false };
+    },
+  };
+  // By name: the question opens over the dialog that asked for the annulment.
+  const annulment = () => screen.queryByRole("dialog", { name: "Anular Sueldo" });
+  const question = () => screen.findByRole("dialog", { name: "El saldo quedaría en negativo" });
+  const answered = () => waitFor(() => expect(screen.queryByRole("dialog", { name: "El saldo quedaría en negativo" })).not.toBeInTheDocument());
+
+  async function annul() {
+    await press("Anular Sueldo");
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Anular movimiento" }));
+  }
+
+  it("asks with the balance now and after, and on «Registrar igual» annuls it with the same request, confirmed", async () => {
+    const { inputsOf } = await setup(HANDLING);
+    await loaded();
+    const success = vi.spyOn(TOAST_API, "success");
+    await annul();
+    expect(await question()).toHaveTextContent(/Saldo actual200,00 ARSSaldo resultante-800,00 ARS/);
+    expect(success).not.toHaveBeenCalled();
+    await userEvent.click(within(await question()).getByRole("button", { name: "Registrar igual" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const [first, second] = inputsOf("wallet.remove");
+    expect(first).toMatchObject({ operationId: "in", confirmed: false });
+    expect(second).toEqual({ ...first, confirmed: true });
+    expect(success).toHaveBeenCalledExactlyOnceWith("Movimiento anulado");
+    success.mockRestore();
+  });
+
+  it.each([
+    ["«Cancelar»", async () => userEvent.click(within(await question()).getByRole("button", { name: "Cancelar" }))],
+    ["Escape", () => userEvent.keyboard("{Escape}")],
+  ])("annuls nothing on %s, and asks again the next time", async (_way, dismiss) => {
+    const { inputsOf } = await setup(HANDLING);
+    await loaded();
+    await annul();
+    await question();
+    await dismiss();
+    await answered();
+    expect(annulment()).toBeInTheDocument();
+    expect(within(annulment()!).queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(within(annulment()!).getByRole("button", { name: "Anular movimiento" }));
+    await question();
+    expect(inputsOf("wallet.remove").map((input) => input.confirmed)).toEqual([false, false]);
   });
 });
 
