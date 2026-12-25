@@ -60,8 +60,6 @@ export interface CurrencySpending {
 }
 
 export interface WalletOverview {
-  /** The first currency in the order of `orderByUse`; the functional one when there is nothing to order. */
-  currency: string;
   /** `YYYY-MM` of the caller's wall clock. */
   month: string;
   /** A figure per currency with a money account. This and the two lists below are in the order of `orderByUse`. */
@@ -110,7 +108,6 @@ function overviewOf(ctx: ReportContext): WalletOverview {
   ).map((c) => c.code);
 
   return {
-    currency: order[0] ?? ctx.functional.code,
     month,
     available: order
       .filter((currency) => held.has(currency))

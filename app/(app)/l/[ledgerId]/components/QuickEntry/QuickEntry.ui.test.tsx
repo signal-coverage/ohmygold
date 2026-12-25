@@ -85,6 +85,13 @@ async function fillExpense(amount = "1.250,50") {
 }
 
 describe("an expense", () => {
+  it("asks for an amount in the first currency in order until an account says which", async () => {
+    await setup({}, { currencies: [{ code: "USD", kind: "FIAT", scale: 2 }, { code: "ARS", kind: "FIAT", scale: 2 }] });
+    expect(amountField()).toHaveAccessibleName(/^Importe \(USD\)/);
+    await pick("Pagado con", "Efectivo (ARS)");
+    expect(amountField()).toHaveAccessibleName(/^Importe \(ARS\)/);
+  });
+
   it("is sent with its account, category and amount, dated now, and leaves the panel empty", async () => {
     const { sent, inputsOf } = await setup();
     await fillExpense();

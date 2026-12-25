@@ -133,7 +133,7 @@ describe("discovery", () => {
   it("listLedgers shows the ledgers of the actor with the role", async () => {
     const { world, ledgerId } = await setup();
     expect(await listLedgers(world.deps, { actor: VIEWER })).toEqual([
-      { id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", status: "ACTIVE", role: "VIEWER" },
+      { id: ledgerId, name: "Test ledger", status: "ACTIVE", role: "VIEWER" },
     ]);
     expect(await listLedgers(world.deps, { actor: { userId: "nobody" } })).toEqual([]);
   });
@@ -141,11 +141,8 @@ describe("discovery", () => {
   it("getLedgerOverview describes the ledger, the caller's role, currencies and members", async () => {
     const { world, ledgerId } = await setup();
     const overview = await getLedgerOverview(world.deps, { ledgerId, actor: VIEWER });
-    expect(overview).toMatchObject({
-      ledger: { id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", status: "ACTIVE", defaultRateSource: "MANUAL" },
-      role: "VIEWER",
-    });
-    expect(overview).not.toHaveProperty("displayCurrency");
+    expect(overview.ledger).toEqual({ id: ledgerId, name: "Test ledger", status: "ACTIVE" });
+    expect(overview.role).toBe("VIEWER");
     expect(overview.currencies).toEqual(expect.arrayContaining([{ code: "ARS", kind: "FIAT", scale: 2 }, { code: "USDC", kind: "CRYPTO", scale: 6 }]));
     expect(overview.members).toEqual([{ userId: "u1", role: "OWNER" }, { userId: "viewer", role: "VIEWER" }]);
     await expect(getLedgerOverview(world.deps, { ledgerId, actor: { userId: "stranger" } })).rejects.toBeInstanceOf(NotAMemberError);

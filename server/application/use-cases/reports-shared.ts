@@ -54,7 +54,6 @@ export interface ReportContext {
   categories: ReadonlyMap<string, CategoryRecord>;
   /** operationId -> categoryId. */
   labels: ReadonlyMap<string, string>;
-  functional: Currency;
   /** Now on the caller's wall, the frame of `effectiveAt`. */
   now: Date;
   /** The same frame for a real instant such as `recordedUpTo`. */
@@ -98,7 +97,6 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
         operations,
         categories: new Map(categoryList.map((c) => [c.id, c])),
         labels,
-        functional: ledger.functional,
         now: deps.clock.wallNow(),
         toWall: (instant) => new Date(instant.getTime() + deps.clock.wallNow().getTime() - deps.clock.now().getTime()),
       });

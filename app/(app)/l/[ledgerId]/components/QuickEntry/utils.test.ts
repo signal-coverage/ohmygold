@@ -26,10 +26,10 @@ const currencies = [
   { code: "USD", scale: 2 },
   { code: "BTC", scale: 8 },
 ];
-const book: Book = { accounts: [pesos, dollars, bitcoin], categories: [], currencies, functional: "ARS" };
+const book: Book = { accounts: [pesos, dollars, bitcoin], categories: [], currencies };
 
 describe("destinations of a conversion", () => {
-  it("are every account in another currency, neither of the two having to be the functional one", () => {
+  it("are every account in another currency, whichever the two are", () => {
     expect(destinations("CONVERSION", dollars.id, book).map((a) => a.name)).toEqual(["Pesos", "Bitcoin"]);
   });
 });

@@ -23,10 +23,8 @@ export interface Ids {
 /**
  * `read` sees a stable snapshot. `write` locks the ledger first (R16) and requires OWNER or EDITOR.
  * `create` is only for a ledger that does not exist yet: nobody is a member, so there is nothing to check or lock.
- * `member` is a write that any member may run, a VIEWER and an archived ledger included, and it takes no ledger lock:
- * it only changes the actor's own presentation settings (`members.setDisplayCurrency`) and never the journal (R8).
  */
-export type LedgerMode = "read" | "write" | "create" | "member";
+export type LedgerMode = "read" | "write" | "create";
 
 export interface LedgerScope {
   ledgerId: string;
@@ -48,8 +46,6 @@ export interface RunOptions {
 export interface LedgerSummary {
   id: string;
   name: string;
-  /** Code of the functional currency. */
-  functionalCurrency: string;
   status: LedgerStatus;
   role: Role;
   /** Local date `YYYY-MM-DD`. */
@@ -69,13 +65,10 @@ export interface UnitOfWork {
 export interface LedgerRecord {
   id: string;
   name: string;
-  functional: Currency;
   /** Local date `YYYY-MM-DD`; entries on or before it are closed (R12). */
   lockedThrough?: string;
   status: LedgerStatus;
   lastSeq: number;
-  defaultRateSource: string;
-  rateMaxAgeDays: number;
   /** Export the ledger was imported from, if any. */
   sourceExportCode?: string;
 }
@@ -90,15 +83,11 @@ export interface AccountInfo extends Account {
 export interface MemberInfo {
   userId: string;
   role: Role;
-  /** Code of the currency this member prefers reports in; absent means the ledger's functional currency. */
-  displayCurrency?: string;
 }
 
 export interface NewLedger {
   id: string;
   name: string;
-  /** Code of a system catalog currency. */
-  functionalCurrency: string;
   sourceExportCode?: string;
 }
 
@@ -119,8 +108,6 @@ export interface LedgerPatch {
   /** `null` clears the lock. */
   lockedThrough?: string | null;
   status?: LedgerStatus;
-  defaultRateSource?: string;
-  rateMaxAgeDays?: number;
 }
 
 export interface NewAccount {
@@ -240,9 +227,6 @@ export interface LedgerTx {
     add(userId: string, role: Role): Promise<void>;
     /** Ordered by user id. */
     list(): Promise<MemberInfo[]>;
-    displayCurrency(userId: string): Promise<string | null>;
-    /** `null` clears it. Throws for a code that is not a currency of the ledger. Only for the member's own row. */
-    setDisplayCurrency(userId: string, code: string | null): Promise<void>;
   };
   currencies: {
     /** System catalog plus the ledger's own currencies. */

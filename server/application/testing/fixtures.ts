@@ -16,14 +16,14 @@ export const SEEDED = {
 
 
 /**
- * Creates a ledger (ARS functional, owner `u1`) through the store itself, so any `UnitOfWork` can seed with it:
+ * Creates a ledger (owner `u1`) through the store itself, so any `UnitOfWork` can seed with it:
  * the system accounts of `SYSTEM_ACCOUNT_SPECS` plus the accounts named in `SEEDED`.
  */
 export async function seedLedgerVia(unitOfWork: UnitOfWork, actor: Actor = OWNER): Promise<{ ledgerId: string; actor: Actor }> {
   const ledgerId = randomUUID();
   const scope: LedgerScope = { ledgerId, actor, mode: "create" };
   await unitOfWork.run(scope, async (tx) => {
-    await tx.ledgers.create({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS" });
+    await tx.ledgers.create({ id: ledgerId, name: "Test ledger" });
     await tx.members.add(actor.userId, "OWNER");
     for (const spec of SYSTEM_ACCOUNT_SPECS) {
       await tx.accounts.create({ id: randomUUID(), kind: spec.kind, name: spec.name, subtype: spec.subtype, systemKey: spec.key, openedAt: SYSTEM_ACCOUNT_OPENED_AT });

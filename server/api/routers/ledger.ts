@@ -12,10 +12,10 @@ import { reopenPeriod } from "@/server/application/use-cases/reopen-period";
 export const ledgerRouter = router({
   list: protectedProcedure.query(({ ctx }) => listLedgers(ctx.getDeps(), { actor: ctx.actor })),
   overview: protectedProcedure.input(ledgerInput).query(({ ctx, input }) => getLedgerOverview(ctx.getDeps(), { ledgerId: input.ledgerId, actor: ctx.actor })),
-  /** The currencies a new ledger can be kept in. Needs no ledger. */
+  /** The system catalog of currencies. Needs no ledger. */
   systemCurrencies: protectedProcedure.query(() => SYSTEM_CURRENCIES.map((c) => ({ code: c.code, name: c.name, kind: c.kind, scale: c.scale }))),
   create: protectedProcedure
-    .input(z.object({ ledgerId, name: z.string(), functionalCurrency: z.string() }))
+    .input(z.object({ ledgerId, name: z.string() }))
     .mutation(({ ctx, input }) => createLedger(ctx.getDeps(), { ...input, actor: ctx.actor })),
   archive: protectedProcedure.input(ledgerInput).mutation(({ ctx, input }) => archiveLedger(ctx.getDeps(), { ledgerId: input.ledgerId, actor: ctx.actor })),
   lockPeriod: protectedProcedure

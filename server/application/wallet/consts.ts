@@ -11,14 +11,12 @@ export const WALLET_REASONS = {
   annul: "Anulado desde el inicio",
 } as const;
 
-/** The wallet a new user finds ready: a ledger in pesos with somewhere to keep money, and nothing recorded in it. */
+/** The wallet a new user finds ready: somewhere to keep money, and nothing recorded in it. */
 export const STARTER_WALLET: {
   name: string;
-  functionalCurrency: string;
   accounts: readonly Pick<NewAccount, "kind" | "name" | "subtype" | "currency">[];
 } = {
   name: "Mi billetera",
-  functionalCurrency: "ARS",
   accounts: [
     { kind: "ASSET", name: "Banco", subtype: "BANK", currency: "ARS" },
     { kind: "ASSET", name: "Efectivo", subtype: "CASH", currency: "ARS" },

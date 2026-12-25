@@ -51,14 +51,12 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
       describe("ledger", () => {
         it("reads the seeded ledger", async () => {
           const ledger = await read((tx) => tx.ledgers.get());
-          expect(ledger).toMatchObject({ id: ledgerId, name: "Test ledger", status: "ACTIVE", lastSeq: 0, defaultRateSource: "MANUAL", rateMaxAgeDays: 7 });
-          expect(ledger?.functional).toMatchObject({ code: "ARS", kind: "FIAT", scale: 2 });
-          expect(ledger?.lockedThrough).toBeUndefined();
+          expect(ledger).toEqual({ id: ledgerId, name: "Test ledger", status: "ACTIVE", lastSeq: 0 });
         });
 
         it("updates the ledger and clears the lock with null", async () => {
-          await write((tx) => tx.ledgers.update({ lockedThrough: "2026-02-28", name: "Renamed", rateMaxAgeDays: 3, defaultRateSource: "BNA" }));
-          expect(await read((tx) => tx.ledgers.get())).toMatchObject({ lockedThrough: "2026-02-28", name: "Renamed", rateMaxAgeDays: 3, defaultRateSource: "BNA" });
+          await write((tx) => tx.ledgers.update({ lockedThrough: "2026-02-28", name: "Renamed" }));
+          expect(await read((tx) => tx.ledgers.get())).toMatchObject({ lockedThrough: "2026-02-28", name: "Renamed" });
           await write((tx) => tx.ledgers.update({ lockedThrough: null, status: "ARCHIVED" }));
           const after = await read((tx) => tx.ledgers.get());
           expect(after?.lockedThrough).toBeUndefined();
@@ -124,7 +122,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           const seen = await harness.unitOfWork.run(
             { ledgerId: other, actor, mode: "create" },
             async (tx) => {
-              await tx.ledgers.create({ id: other, name: "Draft", functionalCurrency: "ARS" });
+              await tx.ledgers.create({ id: other, name: "Draft" });
               await tx.members.add(actor.userId, "OWNER");
               return (await tx.ledgers.get())?.name;
             },
@@ -164,7 +162,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           const other = randomUUID();
           const scope = { ledgerId: other, actor, mode: "create" } as const;
           await harness.unitOfWork.run(scope, async (tx) => {
-            await tx.ledgers.create({ id: other, name: "Copy", functionalCurrency: "ARS", sourceExportCode: "EXPORT-1" });
+            await tx.ledgers.create({ id: other, name: "Copy", sourceExportCode: "EXPORT-1" });
             await tx.members.add(actor.userId, "OWNER");
           });
           expect((await harness.unitOfWork.run({ ...scope, mode: "read" }, (tx) => tx.ledgers.get()))?.sourceExportCode).toBe("EXPORT-1");
@@ -237,7 +235,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           await write((tx) => tx.ledgers.update({ status: "ARCHIVED", lockedThrough: "2026-02-28" }));
           const mine = (await harness.unitOfWork.listLedgers(actor)).filter((l) => [ledgerId, second.ledgerId].includes(l.id));
           expect(mine.map((l) => l.id).sort()).toEqual([ledgerId, second.ledgerId].sort());
-          expect(mine.find((l) => l.id === ledgerId)).toEqual({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", status: "ARCHIVED", role: "OWNER", lockedThrough: "2026-02-28" });
+          expect(mine.find((l) => l.id === ledgerId)).toEqual({ id: ledgerId, name: "Test ledger", status: "ARCHIVED", role: "OWNER", lockedThrough: "2026-02-28" });
           expect(mine.find((l) => l.id === second.ledgerId)).toMatchObject({ status: "ACTIVE", role: "OWNER" });
           expect(mine.find((l) => l.id === second.ledgerId)?.lockedThrough).toBeUndefined();
           expect(await harness.unitOfWork.listLedgers({ userId: viewerId })).toEqual([expect.objectContaining({ id: ledgerId, role: "VIEWER" })]);
@@ -345,32 +343,12 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           expect(info.map((a) => a.id).sort()).toEqual((await read((tx) => tx.accounts.all())).map((a) => a.id).sort());
         });
 
-        it("lists the members and keeps each member's display currency", async () => {
+        it("lists the members with their roles", async () => {
           await write((tx) => tx.members.add("viewer", "VIEWER"));
           expect(await read((tx) => tx.members.list())).toEqual([
             { userId: OWNER.userId, role: "OWNER" },
             { userId: "viewer", role: "VIEWER" },
           ].sort((x, y) => (x.userId < y.userId ? -1 : 1)));
-          expect(await read((tx) => tx.members.displayCurrency(OWNER.userId))).toBeNull();
-          await harness.unitOfWork.run({ ledgerId, actor, mode: "member" }, (tx) => tx.members.setDisplayCurrency(OWNER.userId, "USDC"));
-          expect(await read((tx) => tx.members.displayCurrency(OWNER.userId))).toBe("USDC");
-          expect((await read((tx) => tx.members.list())).find((m) => m.userId === OWNER.userId)).toEqual({ userId: OWNER.userId, role: "OWNER", displayCurrency: "USDC" });
-          await harness.unitOfWork.run({ ledgerId, actor, mode: "member" }, (tx) => tx.members.setDisplayCurrency(OWNER.userId, null));
-          expect(await read((tx) => tx.members.displayCurrency(OWNER.userId))).toBeNull();
-        });
-
-        it("lets a VIEWER change their own display currency in member mode but still refuses a write", async () => {
-          await write((tx) => tx.members.add("viewer", "VIEWER"));
-          const viewer: Actor = { userId: "viewer" };
-          await harness.unitOfWork.run({ ledgerId, actor: viewer, mode: "member" }, (tx) => tx.members.setDisplayCurrency("viewer", "ARS"));
-          expect(await run("read", (tx) => tx.members.displayCurrency("viewer"), viewer)).toBe("ARS");
-          await expect(run("write", (tx) => tx.ledgers.bumpSeq(), viewer)).rejects.toBeInstanceOf(ForbiddenError);
-        });
-
-        it("rejects an unknown display currency and a member mode run by a stranger", async () => {
-          await expect(harness.unitOfWork.run({ ledgerId, actor, mode: "member" }, (tx) => tx.members.setDisplayCurrency(OWNER.userId, "NOPE"))).rejects.toThrow();
-          expect(await read((tx) => tx.members.displayCurrency(OWNER.userId))).toBeNull();
-          await expect(harness.unitOfWork.run({ ledgerId, actor: { userId: "stranger" }, mode: "member" }, (tx) => tx.members.setDisplayCurrency("stranger", "ARS"))).rejects.toBeInstanceOf(NotAMemberError);
         });
       });
     }

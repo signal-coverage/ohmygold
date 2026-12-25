@@ -6,7 +6,7 @@ export interface SystemCurrency extends Currency {
 
 /**
  * The catalog the database ships (migration `write_side` seeds the same rows; `seed-currencies.db.test.ts` keeps the two equal).
- * Read it where no ledger is in scope yet, such as the picker for a new ledger's functional currency.
+ * Read it where no ledger is in scope, such as the import template.
  */
 export const SYSTEM_CURRENCIES: readonly SystemCurrency[] = [
   { code: "ARS", name: "Argentine Peso", kind: "FIAT", scale: 2 },

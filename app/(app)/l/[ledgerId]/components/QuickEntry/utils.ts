@@ -126,7 +126,7 @@ export function commandSchema(tab: QuickEntryTab, book: Book) {
   return formSchema<QuickEntryValues, QuickEntryCommand>((values, check) => {
     const accountId = check.choice("accountId", values.accountId, ids(moneyAccounts(book)), "Elija una cuenta.");
     // Without an account the submit has already failed; this only lets the amount be checked too.
-    const currency = currencyOf(values.accountId, book) ?? { code: book.functional, scale: ANY_SCALE };
+    const currency = currencyOf(values.accountId, book) ?? { code: book.currencies[0]!.code, scale: ANY_SCALE };
     const amount = plain(check.positiveAmount("amount", values.amount, currency));
     const note = values.note.trim();
     if (note.length > NOTE_MAX) check.fail("note", `Use como máximo ${NOTE_MAX} caracteres.`);

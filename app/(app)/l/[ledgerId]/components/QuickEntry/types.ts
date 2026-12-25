@@ -31,8 +31,8 @@ export interface Book {
   accounts: readonly Account[];
   /** Every type together. */
   categories: readonly CategoryListItem[];
+  /** In the order to list them: the first is the one assumed until an account says which. */
   currencies: readonly Scaled[];
-  functional: string;
 }
 
 /** The two currencies of a move that changes currency. */

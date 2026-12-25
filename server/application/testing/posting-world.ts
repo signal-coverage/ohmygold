@@ -6,7 +6,7 @@ import { OWNER, SEEDED } from "@/server/application/testing/fixtures";
 import { postOperation } from "@/server/application/use-cases/post-operation";
 
 /**
- * A seeded ledger (ARS functional, owner u1) with one extra ARS account, a manual clock at 2026-03-10T15:00Z, and builders for valid commands. For use-case tests.
+ * A seeded ledger (owner u1) with one extra ARS account, a manual clock at 2026-03-10T15:00Z, and builders for valid commands. For use-case tests.
  */
 export const NOON = "2026-03-10T12:00:00.000Z";
 

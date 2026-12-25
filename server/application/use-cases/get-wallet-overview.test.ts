@@ -64,7 +64,8 @@ describe("getWalletOverview", () => {
     const o = await overview();
     const look = { icon: "other", colour: "neutral" };
 
-    expect(o).toMatchObject({ currency: "ARS", month: "2026-03" });
+    expect(o.month).toBe("2026-03");
+    expect(o).not.toHaveProperty("currency");
     expect(o.available).toEqual([
       { currency: "ARS", amount: "1210" },
       { currency: "USD", amount: "90" },
@@ -128,19 +129,17 @@ describe("getWalletOverview", () => {
 
     const o = await overview();
 
-    expect(o.currency).toBe("USD");
     expect(o.available.map((f) => f.currency)).toEqual(["USD", "ARS", "BTC"]);
     expect(o.flows.map((f) => f.currency)).toEqual(["USD", "ARS", "BTC"]);
     expect(o.spending.map((s) => s.currency)).toEqual(["USD", "ARS", "BTC"]);
   });
 
-  it("does not force the ledger's own currency in when no account holds it", async () => {
+  it("leaves out a currency no account holds", async () => {
     const { world, ledgerId, id, overview } = await setup();
     for (const name of ["Banco", "Efectivo"]) await closeAccount(world.deps, { ledgerId, actor: OWNER, accountId: id(name) });
 
     const o = await overview();
 
-    expect(o.currency).toBe("USD");
     expect(o.available).toEqual([{ currency: "USD", amount: "0" }]);
     expect(o.flows.map((f) => f.currency)).toEqual(["USD"]);
     expect(o.spending.map((s) => s.currency)).toEqual(["USD"]);

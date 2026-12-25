@@ -1,7 +1,6 @@
 "use client";
 
 import { Form } from "@/components/Form";
-import { scaleOf } from "@/components/LedgerAmount";
 import { MoneyField } from "@/components/MoneyField";
 import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -21,12 +20,12 @@ import { RATE } from "./styles";
 /** The fields of the chosen tab. */
 export function EntryForm() {
   const { form, tab, editing, cancelEdit, book } = useQuickEntry();
-  const { currencies, readOnlyReason } = useCurrentLedger();
+  const { readOnlyReason } = useCurrentLedger();
   const pickAccount = usePickAccount();
   const today = useTodayOnTheWall();
   const newCategory = useNewCategory();
   const { values, errors, setField } = form;
-  const currency = currencyOf(values.accountId, book) ?? { code: book.functional, scale: scaleOf(currencies, book.functional) };
+  const currency = currencyOf(values.accountId, book) ?? book.currencies[0]!;
   const exchange = tab === "CONVERSION" ? exchangeOf(values, book) : undefined;
   const rate = tab === "CONVERSION" ? rateLine(values, book) : undefined;
   const date = values.date ?? (editing === undefined ? today : toLocalDateTime(editing.effectiveAt).date);

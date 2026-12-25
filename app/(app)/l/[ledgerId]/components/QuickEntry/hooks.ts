@@ -70,7 +70,7 @@ function useInstantOfAttempt() {
 }
 
 export function useQuickEntryState(): QuickEntryContextValue {
-  const { ledgerId, ledger, currencies } = useCurrentLedger();
+  const { ledgerId, currencies } = useCurrentLedger();
   const accounts = trpc.account.list.useQuery({ ledgerId });
   const categories = trpc.category.list.useQuery({ ledgerId });
   const refreshBooks = useRefreshBooks();
@@ -84,7 +84,7 @@ export function useQuickEntryState(): QuickEntryContextValue {
   const toast = useToast();
   // The same as `editing`, for whoever asks renders later: an annulment is answered after it was asked for.
   const editedId = useRef<string>(undefined);
-  const book: Book = { accounts: accounts.data ?? [], categories: categories.data ?? [], currencies, functional: ledger.functionalCurrency };
+  const book: Book = { accounts: accounts.data ?? [], categories: categories.data ?? [], currencies };
   const form = useForm<QuickEntryValues, QuickEntryCommand>({
     schema: commandSchema(tab, book),
     initial: EMPTY_VALUES,

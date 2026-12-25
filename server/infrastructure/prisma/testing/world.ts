@@ -29,7 +29,7 @@ export async function openResultAccount(deps: UseCaseDeps, ledgerId: string, act
 /** A ledger created through `createLedger` (ARS), with USDC accounts, ARS cash, salary and food. */
 export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
   const ledgerId = randomUUID();
-  await createLedger(deps, { ledgerId, name: "End to end", functionalCurrency: "ARS", actor });
+  await createLedger(deps, { ledgerId, name: "End to end", actor });
   const open = async (name: string, subtype: string, currency: string) =>
     (await createAccount(deps, { ledgerId, actor, kind: "ASSET", name, subtype, currency, openedAt: "2026-01-01" })).accountId;
   const ids = {

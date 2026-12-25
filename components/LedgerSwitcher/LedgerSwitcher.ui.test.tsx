@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LedgerBoundary } from "@/components/LedgerBoundary";
 import { LedgerSwitcher } from "@/components/LedgerSwitcher";
 import { trpc } from "@/lib/trpc/client";
 import { LEDGER_A, LEDGER_B, summary } from "@/lib/testing/ledgers";
@@ -61,6 +62,28 @@ describe("LedgerSwitcher", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Libro/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Personal" }));
     expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("still lists every ledger and offers a new one when the current one fails to open", async () => {
+    renderWithApi(
+      <>
+        <LedgerSwitcher />
+        <LedgerBoundary ledgerId={LEDGER_A}>
+          <p>The pages of the ledger</p>
+        </LedgerBoundary>
+      </>,
+      {
+        "ledger.list": () => LEDGERS,
+        "ledger.overview": () => {
+          throw apiError("Algo salió mal.", { code: "INTERNAL_SERVER_ERROR" });
+        },
+      },
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo abrir el libro");
+    expect(screen.getByRole("link", { name: "Nuevo libro" })).toHaveAttribute("href", "/ledgers/new");
+    await userEvent.click(await screen.findByRole("button", { name: /Libro Personal|Personal/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Business (archivado)" }));
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith(`/l/${LEDGER_B}/journal`);
   });
 
   it("always offers a new ledger, also when the list is empty or fails", async () => {

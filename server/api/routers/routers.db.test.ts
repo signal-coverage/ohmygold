@@ -36,7 +36,7 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
   const w = world();
   const api = w.as(userId);
   const ledgerId = randomUUID();
-  await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS" });
+  await api.ledger.create({ ledgerId, name: "API ledger" });
   const open = async (name: string, subtype: string, currency: string) =>
     (await api.account.create({ ledgerId, accountId: randomUUID(), kind: "ASSET", name, subtype, currency, openedAt: "2026-01-01" })).accountId;
   const ids = {
@@ -63,7 +63,7 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
 describe("ledger router", () => {
   it("creates, lists, describes and archives a ledger", async () => {
     const { api, ledgerId, userId } = await bootstrap();
-    expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "API ledger", functionalCurrency: "ARS", status: "ACTIVE", role: "OWNER" }]);
+    expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "API ledger", status: "ACTIVE", role: "OWNER" }]);
     const overview = await api.ledger.overview({ ledgerId });
     expect(overview).toMatchObject({ role: "OWNER", members: [{ userId, role: "OWNER" }] });
     expect((await api.ledger.systemCurrencies()).map((c) => c.code)).toEqual(expect.arrayContaining(["ARS", "USDC", "BTC"]));
@@ -83,8 +83,8 @@ describe("ledger router", () => {
 
   it("answers a repeated create with the same parameters as already done, and refuses other parameters", async () => {
     const { api, ledgerId } = await bootstrap();
-    expect(await api.ledger.create({ ledgerId, name: "API ledger", functionalCurrency: "ARS" })).toEqual({ ledgerId, created: false });
-    await expect(api.ledger.create({ ledgerId, name: "Another", functionalCurrency: "ARS" })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await api.ledger.create({ ledgerId, name: "API ledger" })).toEqual({ ledgerId, created: false });
+    await expect(api.ledger.create({ ledgerId, name: "Another" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 });
 
@@ -231,7 +231,7 @@ describe("wallet router", () => {
     const { ledgerId } = a;
     expect(b.ledgerId).toBe(ledgerId);
     expect([a.created, b.created].sort()).toEqual([false, true]);
-    expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "Mi billetera", functionalCurrency: "ARS", status: "ACTIVE", role: "OWNER" }]);
+    expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "Mi billetera", status: "ACTIVE", role: "OWNER" }]);
     expect((await api.account.list({ ledgerId })).filter((account) => !account.isSystem)).toHaveLength(3);
     expect(await api.category.list({ ledgerId })).toEqual([]);
     expect((await api.wallet.movements({ ledgerId })).items).toEqual([]);

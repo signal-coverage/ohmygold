@@ -142,6 +142,7 @@ describe("importWorkbook", () => {
       },
     });
     expect(audit[0]!.after).not.toHaveProperty("rates");
+    expect(audit[0]!.after).not.toHaveProperty("functionalCurrency");
     expect(JSON.stringify(audit[0])).not.toContain("never happened");
   });
 

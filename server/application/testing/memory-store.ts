@@ -31,7 +31,7 @@ interface AccountRow extends Account {
  */
 export interface LedgerData {
   ledger: LedgerRecord;
-  members: readonly { userId: string; role: Role; displayCurrency?: string }[];
+  members: readonly { userId: string; role: Role }[];
   currencies: readonly Currency[];
   accounts: readonly AccountRow[];
   operations: readonly OperationRecord[];
@@ -85,7 +85,6 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
         found.push({
           id: ledger.id,
           name: ledger.name,
-          functionalCurrency: ledger.functional.code,
           status: ledger.status,
           role: member.role,
           ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
@@ -158,17 +157,12 @@ function createTx(
         invariant(writable, "this unit of work is read-only");
         invariant(!holder.data, `ledger ${l.id} already exists`);
         invariant(l.id === ledgerId, `the unit of work is scoped to ledger ${ledgerId}, not ${l.id}`);
-        const functional = SYSTEM_CURRENCIES.find((c) => c.code === l.functionalCurrency);
-        invariant(functional, `unknown functional currency ${l.functionalCurrency}`);
         holder.data = {
           ledger: {
             id: l.id,
             name: l.name,
-            functional,
             status: "ACTIVE",
             lastSeq: 0,
-            defaultRateSource: "MANUAL",
-            rateMaxAgeDays: 7,
             ...(l.sourceExportCode !== undefined && { sourceExportCode: l.sourceExportCode }),
           },
           members: [],
@@ -210,22 +204,7 @@ function createTx(
       async list() {
         return [...data().members]
           .sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0))
-          .map(({ userId, role, displayCurrency }) => ({ userId, role, ...(displayCurrency !== undefined && { displayCurrency }) }));
-      },
-      async displayCurrency(userId) {
-        return holder.data?.members.find((x) => x.userId === userId)?.displayCurrency ?? null;
-      },
-      async setDisplayCurrency(userId, code) {
-        const { members } = data();
-        invariant(members.some((x) => x.userId === userId), `${userId} is not a member`);
-        invariant(code === null || hasCurrency(code), `unknown currency ${code}`);
-        edit({
-          members: members.map((x) => {
-            if (x.userId !== userId) return x;
-            const kept = { userId: x.userId, role: x.role };
-            return code === null ? kept : { ...kept, displayCurrency: code };
-          }),
-        });
+          .map(({ userId, role }) => ({ userId, role }));
       },
     },
 

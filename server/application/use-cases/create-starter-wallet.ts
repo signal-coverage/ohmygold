@@ -31,8 +31,8 @@ export async function createStarterWallet(deps: UseCaseDeps, input: { actor: Act
       return { ledgerId, created: false };
     }
 
-    const { name, functionalCurrency, accounts } = STARTER_WALLET;
-    await seedLedgerInTx(tx, deps, { ledgerId, actor, name, functionalCurrency });
+    const { name, accounts } = STARTER_WALLET;
+    await seedLedgerInTx(tx, deps, { ledgerId, actor, name });
     for (const account of accounts) {
       const accountId = deps.ids.newId();
       const after = { ...account, openedAt: WALLET_OPENED_AT };

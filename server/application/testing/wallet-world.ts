@@ -19,7 +19,7 @@ const CATEGORIES: readonly (readonly [name: string, type: CategoryType])[] = [
 ];
 
 /**
- * A starter wallet (ARS functional, owner u1) with a manual clock at 2026-03-10T15:00Z, plus some categories of its
+ * A starter wallet (owner u1) with a manual clock at 2026-03-10T15:00Z, plus some categories of its
  * own. For the wallet's use-case tests.
  */
 export async function setupWalletWorld() {

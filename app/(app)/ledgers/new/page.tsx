@@ -11,7 +11,7 @@ export default async function NewLedgerPage() {
   await auth.protect();
   return (
     <div className={PAGE}>
-      <PageHeader title="Nuevo libro" description="Un libro es una contabilidad aparte, con sus propias cuentas, tipos de cambio y operaciones." actions={<TextLink href="/templates">Plantilla de Excel</TextLink>} />
+      <PageHeader title="Nuevo libro" description="Un libro es una contabilidad aparte, con sus propias cuentas y operaciones." actions={<TextLink href="/templates">Plantilla de Excel</TextLink>} />
       <LedgerForm />
     </div>
   );

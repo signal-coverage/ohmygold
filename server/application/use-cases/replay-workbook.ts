@@ -8,7 +8,6 @@ import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { postInTx } from "@/server/application/use-cases/post-in-tx";
 import { replayStore } from "@/server/application/use-cases/replay-store";
 import { reverseInTx } from "@/server/application/use-cases/reverse-in-tx";
-import { STARTER_WALLET } from "@/server/application/wallet/consts";
 import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import { collectIssues, shownIssue } from "@/server/application/workbook/issues";
 import { mapAccountRefs } from "@/server/application/workbook/keys";
@@ -75,9 +74,7 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
   if (!plan) return { issues, summary, balances: [], belowZero: [] };
 
   const { exportCode } = data.meta;
-  // A workbook names no functional currency, and a ledger still asks for one.
-  const { functionalCurrency } = STARTER_WALLET;
-  await tx.ledgers.create({ id: ledgerId, name, functionalCurrency, sourceExportCode: exportCode });
+  await tx.ledgers.create({ id: ledgerId, name, sourceExportCode: exportCode });
   await tx.members.add(actor.userId, "OWNER");
   const ledger = await tx.ledgers.get();
   if (!ledger) throw new StoreInvariantError(`ledger ${ledgerId} does not exist after creating it`);
@@ -112,7 +109,7 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
     action: "LEDGER_IMPORTED",
     entityType: "ledger",
     entityId: ledgerId,
-    after: { name, functionalCurrency, exportCode, fileHash, ...result.summary },
+    after: { name, exportCode, fileHash, ...result.summary },
   });
   return { ...result, issues: [] };
 }

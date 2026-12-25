@@ -10,12 +10,9 @@ export interface LedgerOverview {
   ledger: {
     id: string;
     name: string;
-    functionalCurrency: string;
     status: LedgerStatus;
     /** Local date `YYYY-MM-DD`. */
     lockedThrough?: string;
-    defaultRateSource: string;
-    rateMaxAgeDays: number;
   };
   /** The caller's role. */
   role: Role;
@@ -36,11 +33,8 @@ export async function getLedgerOverview(deps: UseCaseDeps, input: { ledgerId: st
       ledger: {
         id: ledger.id,
         name: ledger.name,
-        functionalCurrency: ledger.functional.code,
         status: ledger.status,
         ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
-        defaultRateSource: ledger.defaultRateSource,
-        rateMaxAgeDays: ledger.rateMaxAgeDays,
       },
       role: me.role,
       currencies: orderByUse(currencies, movementsByCurrency(entries)).map((c) => ({ code: c.code, kind: c.kind, scale: c.scale })),
