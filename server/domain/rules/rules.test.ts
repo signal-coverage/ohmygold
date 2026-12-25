@@ -91,10 +91,20 @@ describe("what a movement refuses", () => {
     expect(() => planTransfer(ctx(), { fromAccountId: "bank-ars", toAccountId: "bank-usd", amount: ars("1") })).toThrow(InvalidOperationError);
   });
 
-  it("refuses an amount that is not positive", () => {
-    const line = { accountId: "expense-food", amount: usd("0") };
-    expect(() => planExpense(ctx(), { assetAccountId: "bank-usd", lines: [line] })).toThrow(InvalidOperationError);
-    expect(() => planOpeningBalance(ctx(), { accountId: "bank-usd", amount: usd("0") })).toThrow(InvalidOperationError);
+  const line = (accountId: string, amount: Money) => ({ accountId, amount });
+  const salary = () => [line("income-salary", ars("100"))];
+
+  it.each<[what: string, name: string, plan: (amount: string) => PlannedEntry]>([
+    ["an expense line", "El importe del gasto", (a) => planExpense(ctx(), { assetAccountId: "bank-usd", lines: [line("expense-food", usd(a))] })],
+    ["an income line", "El importe del ingreso", (a) => planIncome(ctx(), { assetAccountId: "bank-ars", incomeLines: [line("income-salary", ars(a))] })],
+    ["an income deduction", "El importe del descuento", (a) => planIncome(ctx(), { assetAccountId: "bank-ars", incomeLines: salary(), deductionLines: [line("expense-taxes", ars(a))] })],
+    ["an opening balance", "El saldo inicial", (a) => planOpeningBalance(ctx(), { accountId: "bank-usd", amount: usd(a) })],
+    ["a transfer", "El importe de la transferencia", (a) => planTransfer(ctx(), { fromAccountId: "bank-ars", toAccountId: "wallet-ars", amount: ars(a) })],
+    ["the amount converted", "El importe convertido", (a) => planConversion(ctx(), { fromAccountId: "bank-ars", toAccountId: "bank-usd", from: ars(a), to: usd("1") })],
+    ["the amount received", "El importe recibido", (a) => planConversion(ctx(), { fromAccountId: "bank-ars", toAccountId: "bank-usd", from: ars("1"), to: usd(a) })],
+    ["an adjustment", "El importe del ajuste", (a) => planAdjustment(ctx(), { accountId: "bank-ars", direction: "INCREASE", amount: ars(a), reason: "counted" })],
+  ])("refuses %s of zero or less", (_what, name, plan) => {
+    for (const amount of ["0", "-5"]) expect(() => plan(amount)).toThrow(`${name} debe ser mayor que cero`);
   });
 
   it("refuses an expense or an income without lines, and one on the wrong kind of account", () => {
@@ -106,7 +116,9 @@ describe("what a movement refuses", () => {
 
   it("refuses an account of a kind the movement does not take", () => {
     const amount = ars("1");
-    expect(() => planTransfer(ctx(), { fromAccountId: "bank-ars", toAccountId: "expense-food", amount })).toThrow(InvalidOperationError);
+    // By its message: an account with no currency would also be refused as a change of currency.
+    expect(() => planTransfer(ctx(), { fromAccountId: "bank-ars", toAccountId: "expense-food", amount })).toThrow("es EXPENSE; se esperaba ASSET");
+    expect(() => planTransfer(ctx(), { fromAccountId: "income-salary", toAccountId: "bank-ars", amount })).toThrow("es INCOME; se esperaba ASSET");
     expect(() => planIncome(ctx(), { assetAccountId: "card-ars", incomeLines: [{ accountId: "income-salary", amount }] })).toThrow(InvalidOperationError);
     expect(() => planAdjustment(ctx(), { accountId: "card-ars", direction: "INCREASE", amount, reason: "counted" })).toThrow(InvalidOperationError);
     expect(() => planOpeningBalance(ctx(), { accountId: "expense-food", amount })).toThrow(InvalidOperationError);
@@ -119,7 +131,8 @@ describe("what a movement refuses", () => {
   });
 
   it("refuses lines in a currency other than the account's", () => {
-    expect(() => planExpense(ctx(), { assetAccountId: "bank-usd", lines: [{ accountId: "expense-food", amount: ars("1") }] })).toThrow(CurrencyNettingError);
+    expect(() => planExpense(ctx(), { assetAccountId: "bank-usd", lines: [line("expense-food", ars("1"))] })).toThrow(CurrencyNettingError);
+    expect(() => planIncome(ctx(), { assetAccountId: "bank-usd", incomeLines: salary() })).toThrow(CurrencyNettingError);
   });
 
   it("refuses an adjustment without a reason", () => {
