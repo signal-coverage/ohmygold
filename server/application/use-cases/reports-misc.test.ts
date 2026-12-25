@@ -8,7 +8,6 @@ import { createCategory } from "@/server/application/use-cases/create-category";
 import { getCashFlow } from "@/server/application/use-cases/get-cash-flow";
 import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
 import { getLedgerOverview } from "@/server/application/use-cases/get-ledger-overview";
-import { getNetWorth } from "@/server/application/use-cases/get-net-worth";
 import { listAccounts } from "@/server/application/use-cases/list-accounts";
 import { listLedgers } from "@/server/application/use-cases/list-ledgers";
 import { listRates } from "@/server/application/use-cases/list-rates";
@@ -77,7 +76,6 @@ describe("display currency setting", () => {
   it("a VIEWER can set it, and still cannot post", async () => {
     const { world, ledgerId, post, commands } = await setup();
     await setDisplayCurrency(world.deps, { ledgerId, actor: VIEWER, currency: "USDC" });
-    expect(await getNetWorth(world.deps, { ledgerId, actor: VIEWER })).toMatchObject({ displayCurrency: "USDC" });
     await expect(post(commands.expenseArs("1"), VIEWER)).rejects.toBeInstanceOf(ForbiddenError);
     expect(await getLedgerOverview(world.deps, { ledgerId, actor: VIEWER })).toMatchObject({ displayCurrency: "USDC" });
   });

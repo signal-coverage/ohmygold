@@ -132,8 +132,7 @@ describe("operation, report, settings and audit routers", () => {
     const balances = await api.report.balances({ ledgerId });
     expect(balances.lines.find((l) => l.accountId === ids.bank)).toMatchObject({ native: "988" });
     const netWorth = await api.report.netWorth({ ledgerId });
-    expect(netWorth).toMatchObject({ displayCurrency: "ARS", complete: true });
-    expect((await api.report.netWorth({ ledgerId, displayCurrency: "USDC" })).displayCurrency).toBe("USDC");
+    expect(netWorth.currencies.flatMap((c) => c.lines).find((l) => l.accountId === ids.bank)).toMatchObject({ balance: "988" });
 
     const range = { ledgerId, from: "2026-03-01", to: "2026-03-31" };
     expect((await api.report.incomeExpense(range)).complete).toBe(true);
@@ -153,13 +152,12 @@ describe("operation, report, settings and audit routers", () => {
     await expect(post({ ...command, description: "another description" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
-  it("reports a stale rate as incomplete instead of valuing at it", async () => {
+  it("reports a balance in its own currency, whatever the age of the rates", async () => {
     const { api, ledgerId, commands, clock, post } = await bootstrap();
     await post(commands.income("10"));
     clock.set(new Date("2026-04-20T15:00:00.000Z"));
-    const stale = await api.report.netWorth({ ledgerId, asOf: "2026-04-20T15:00:00.000Z" });
-    expect(stale.complete).toBe(false);
-    expect(stale.unvalued).toEqual([expect.objectContaining({ currency: "USDC", reason: "RATE_STALE" })]);
+    const report = await api.report.netWorth({ ledgerId, asOf: "2026-04-20T15:00:00.000Z" });
+    expect(report.currencies.find((c) => c.currency === "USDC")).toMatchObject({ total: "10" });
   });
 
   it("lets a member set their display currency, per user", async () => {
@@ -217,7 +215,7 @@ describe("access control", () => {
     const viewerId = `viewer-${randomUUID()}`;
     await addMember(ledgerId, viewerId, "VIEWER");
     const viewer = as(viewerId);
-    expect((await viewer.report.netWorth({ ledgerId })).displayCurrency).toBe("ARS");
+    expect((await viewer.report.netWorth({ ledgerId })).currencies).toEqual([]);
     expect((await viewer.account.list({ ledgerId })).length).toBeGreaterThan(0);
     await viewer.settings.setDisplayCurrency({ ledgerId, currency: null });
     await expect(viewer.operation.post({ ledgerId, command: commands.income("1") })).rejects.toMatchObject({ code: "FORBIDDEN" });

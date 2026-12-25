@@ -12,9 +12,7 @@ const period = { ledgerId, from: localDate, to: localDate, recordedUpTo: instant
 
 export const reportRouter = router({
   balances: protectedProcedure.input(z.object({ ledgerId, ...asOf })).query(({ ctx, input }) => getBalances(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
-  netWorth: protectedProcedure
-    .input(z.object({ ledgerId, ...asOf, displayCurrency: currencyCode.optional() }))
-    .query(({ ctx, input }) => getNetWorth(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
+  netWorth: protectedProcedure.input(z.object({ ledgerId, ...asOf })).query(({ ctx, input }) => getNetWorth(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
   incomeExpense: protectedProcedure
     .input(z.object({ ...period, displayCurrency: currencyCode.optional() }))
     .query(({ ctx, input }) => getIncomeExpense(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),

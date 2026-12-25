@@ -1,37 +1,28 @@
 "use client";
 
 import { LedgerAmount } from "@/components/LedgerAmount";
-import { PartialLabel } from "@/components/PartialLabel";
-import { Badge } from "@/components/ui/Badge";
 import { Table } from "@/components/ui/Table";
 import { KIND_NAMES } from "./consts";
+import { HEADING, SECTION } from "./styles";
 import type { NetWorthTableProps } from "./types";
-import { rateUsed } from "./utils";
 
-export function NetWorthTable({ report }: NetWorthTableProps) {
-  const { displayCurrency, lines, total, complete } = report;
+/** What is held in one currency, account by account, and its total. */
+export function NetWorthTable({ currency, lines, total }: NetWorthTableProps) {
+  const amount = (value: string) => <LedgerAmount value={value} currency={currency} isCurrencyHidden />;
   return (
-    <Table
-      label="Patrimonio neto"
-      rows={lines}
-      rowKey={(line) => line.accountId}
-      emptyContent="Ninguna cuenta tenía saldo entonces."
-      columns={[
-        { id: "account", header: "Cuenta", isRowHeader: true, cell: (line) => line.name },
-        { id: "kind", header: "Clase", cell: (line) => KIND_NAMES[line.kind] ?? line.kind },
-        { id: "native", header: "Saldo", align: "end", cell: (line) => <LedgerAmount value={line.native} currency={line.currency} /> },
-        { id: "rate", header: "Tipo de cambio usado", align: "end", cell: (line) => rateUsed(line, displayCurrency) },
-        {
-          id: "value",
-          header: `Valor (${displayCurrency})`,
-          align: "end",
-          cell: ({ value }) => (value === undefined ? <Badge tone="warning">Sin valuar</Badge> : <LedgerAmount value={value} currency={displayCurrency} isCurrencyHidden />),
-        },
-      ]}
-      footer={{
-        account: <PartialLabel isIncomplete={!complete}>Total</PartialLabel>,
-        value: <LedgerAmount value={total} currency={displayCurrency} isCurrencyHidden />,
-      }}
-    />
+    <section className={SECTION}>
+      <h2 className={HEADING}>{currency}</h2>
+      <Table
+        label={`Patrimonio neto en ${currency}`}
+        rows={lines}
+        rowKey={(line) => line.accountId}
+        columns={[
+          { id: "account", header: "Cuenta", isRowHeader: true, cell: (line) => line.name },
+          { id: "kind", header: "Clase", cell: (line) => KIND_NAMES[line.kind] },
+          { id: "balance", header: `Saldo (${currency})`, align: "end", cell: (line) => amount(line.balance) },
+        ]}
+        footer={{ account: "Total", balance: amount(total) }}
+      />
+    </section>
   );
 }

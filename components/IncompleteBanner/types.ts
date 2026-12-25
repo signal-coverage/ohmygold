@@ -1,6 +1,6 @@
 import type { RouterOutputs } from "@/lib/trpc/client";
 
-export type UnvaluedLine = RouterOutputs["report"]["netWorth"]["unvalued"][number];
+export type UnvaluedLine = RouterOutputs["report"]["incomeExpense"]["unvalued"][number];
 
 export interface IncompleteBannerProps {
   unvalued: readonly UnvaluedLine[];

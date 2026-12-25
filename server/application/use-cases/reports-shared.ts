@@ -2,6 +2,7 @@ import { z } from "zod";
 import { LedgerNotFoundError, ValidationError } from "@/server/application/errors";
 import type { AccountInfo, Actor, CategoryRecord, LedgerRecord, OperationRecord } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
+import { movementsByCurrency, orderByUse } from "@/server/application/wallet/currency-order";
 import { visibleEntries, visibleRates, type Currency, type ExchangeRate, type PostedEntry, type ValuationPolicy } from "@/server/domain";
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -48,6 +49,8 @@ export interface ReportContext {
   entries: PostedEntry[];
   /** Every currency the ledger can use. */
   currencies: readonly Currency[];
+  /** Their codes, in the order to list them (see `orderByUse`). */
+  currencyOrder: string[];
   operations: ReadonlyMap<string, OperationRecord>;
   /** By id, deleted ones included. */
   categories: ReadonlyMap<string, CategoryRecord>;
@@ -102,6 +105,7 @@ export async function readReport<T>(deps: UseCaseDeps, input: ReportInput, compu
         accounts,
         entries: visible,
         currencies,
+        currencyOrder: orderByUse(currencies, movementsByCurrency(visible)).map((c) => c.code),
         operations,
         categories: new Map(categoryList.map((c) => [c.id, c])),
         labels,

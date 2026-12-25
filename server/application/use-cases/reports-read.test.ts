@@ -4,6 +4,7 @@ import { AccountNotFoundError, NotAMemberError, ValidationError } from "@/server
 import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { NOON, setupPostingWorld } from "@/server/application/testing/posting-world";
+import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { archiveLedger } from "@/server/application/use-cases/archive-ledger";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { createCategory } from "@/server/application/use-cases/create-category";
@@ -30,7 +31,7 @@ describe("read use cases", () => {
     await expect(getNetWorth(world.deps, { ledgerId, actor: STRANGER })).rejects.toBeInstanceOf(NotAMemberError);
     await expect(getBalances(world.deps, { ledgerId: randomUUID(), actor: OWNER })).rejects.toBeInstanceOf(NotAMemberError);
     await archiveLedger(world.deps, { ledgerId, actor: OWNER });
-    await expect(getNetWorth(world.deps, { ledgerId, actor: OWNER })).resolves.toMatchObject({ total: "900.00" });
+    await expect(getNetWorth(world.deps, { ledgerId, actor: OWNER })).resolves.toMatchObject({ currencies: [{ currency: "ARS", total: "900" }] });
   });
 
   it("getBalances lists every account with postings as of now", async () => {
@@ -48,18 +49,31 @@ describe("read use cases", () => {
     expect(result.lines.find((l) => l.accountId === ids.food)).toBeUndefined();
   });
 
-  it("getNetWorth defaults to the functional currency and honours the display currency", async () => {
-    const { world, ledgerId } = await setup();
-    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER })).toMatchObject({ displayCurrency: "ARS", total: "900.00", complete: true });
-    const inUsdc = await getNetWorth(world.deps, { ledgerId, actor: OWNER, displayCurrency: "USDC" });
-    expect(inUsdc).toMatchObject({ displayCurrency: "USDC", total: "0.750000", complete: true });
-    await expect(getNetWorth(world.deps, { ledgerId, actor: OWNER, displayCurrency: "XXX" })).rejects.toBeInstanceOf(ValidationError);
+  it("getNetWorth gives each currency its own balances and total", async () => {
+    const { world, ledgerId, ids, post, commands } = await setup();
+    await post(commands.income());
+    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER })).toStrictEqual({
+      asOf: "2026-03-10T15:00:00.000Z",
+      currencies: [
+        { currency: "ARS", lines: [{ accountId: ids.cash, name: "Cash ARS", kind: "ASSET", balance: "900" }], total: "900" },
+        { currency: "USDC", lines: [{ accountId: ids.bank, name: expect.any(String), kind: "ASSET", balance: "10" }], total: "10" },
+      ],
+    });
   });
 
-  it("uses the member's saved display currency when the input names none", async () => {
-    const { world, ledgerId, run } = await setup();
-    await run("write", (tx) => tx.members.setDisplayCurrency(OWNER.userId, "USDC"));
-    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER })).toMatchObject({ displayCurrency: "USDC" });
+  it("getNetWorth lists a currency with more movements before one with fewer", async () => {
+    const wallet = await setupWalletWorld();
+    const commands = walletCommands(wallet);
+    await wallet.post(commands.opening("Banco", "1000"));
+    await wallet.post(commands.openingUsd("100"));
+    await wallet.post(commands.expenseUsd("1", "Comida", "2026-03-05"));
+
+    const report = await getNetWorth(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER });
+
+    expect(report.currencies.map((c) => [c.currency, c.total])).toEqual([
+      ["USD", "99"],
+      ["ARS", "1000"],
+    ]);
   });
 
   it("recordedUpTo reproduces an earlier net worth after a later reversal", async () => {
@@ -67,17 +81,17 @@ describe("read use cases", () => {
     const before = world.clock.now();
     world.clock.set(new Date("2026-03-11T15:00:00.000Z"));
     await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: lunch.operationId, idempotencyKey: "undo", reason: "oops" });
-    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER })).toMatchObject({ total: "1000.00" });
-    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER, recordedUpTo: before })).toMatchObject({ total: "900.00" });
+    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER })).toMatchObject({ currencies: [{ total: "1000" }] });
+    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER, recordedUpTo: before })).toMatchObject({ currencies: [{ total: "900" }] });
   });
 
-  it("recordedUpTo without asOf values the holdings as they were valued then, not at today's rate age", async () => {
+  it("recordedUpTo without asOf dates the report then", async () => {
     const { world, ledgerId, post, commands } = await setup();
     await post(commands.income());
     const before = world.clock.now();
-    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER })).toMatchObject({ total: "12900.00", complete: true });
+    const then = await getNetWorth(world.deps, { ledgerId, actor: OWNER });
     world.clock.set(new Date("2026-04-20T15:00:00.000Z"));
-    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER, recordedUpTo: before })).toMatchObject({ total: "12900.00", complete: true });
+    expect(await getNetWorth(world.deps, { ledgerId, actor: OWNER, recordedUpTo: before })).toEqual(then);
     const balances = await getBalances(world.deps, { ledgerId, actor: OWNER, recordedUpTo: before });
     expect(balances.asOf).toBe(before.toISOString());
   });

@@ -3,9 +3,9 @@ import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import type { ExchangeRate } from "@/server/domain/rates/rates";
 import type { ReportAccount } from "@/server/domain/reports/types";
-import { ARS, USD, USDC } from "@/server/domain/testing/fixtures";
+import { ARS, BTC, USD, USDC } from "@/server/domain/testing/fixtures";
 
-const CURRENCIES: Record<string, Currency> = { ARS, USD, USDC };
+const CURRENCIES: Record<string, Currency> = { ARS, BTC, USD, USDC };
 
 export function acct(
   id: string,

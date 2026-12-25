@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { IncompleteBanner } from "@/components/IncompleteBanner";
 import { ACCOUNTS, BANK_USD } from "@/lib/testing/accounts";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
-import { NOW, partialNetWorth } from "@/lib/testing/reports";
+import { NOW, UNVALUED_USD } from "@/lib/testing/reports";
 
-const setup = (unvalued = partialNetWorth().unvalued, ledger = {}) =>
+const setup = (unvalued = UNVALUED_USD, ledger = {}) =>
   renderInLedger(<IncompleteBanner unvalued={unvalued} into={["ARS"]} />, { "account.list": () => ACCOUNTS }, ledger);
 
 describe("IncompleteBanner", () => {
