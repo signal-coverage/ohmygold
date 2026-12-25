@@ -1,13 +1,9 @@
 import { StoreInvariantError } from "@/server/application/errors";
 import type { LedgerRecord, LedgerTx } from "@/server/application/ports";
-import type { CurrencyCatalog } from "@/server/infrastructure/prisma/store/currencies";
 import { toSeq } from "@/server/infrastructure/prisma/mappers";
 import type { DbTx, StoreEnv } from "@/server/infrastructure/prisma/types";
 
-/** The column is still required, though nothing reads it: it goes away with the next migration. */
-const UNUSED_FUNCTIONAL_CURRENCY = "ARS";
-
-export function createLedgers(tx: DbTx, env: StoreEnv, currencies: CurrencyCatalog): LedgerTx["ledgers"] {
+export function createLedgers(tx: DbTx, env: StoreEnv): LedgerTx["ledgers"] {
   const { ledgerId, actor } = env;
 
   return {
@@ -27,11 +23,9 @@ export function createLedgers(tx: DbTx, env: StoreEnv, currencies: CurrencyCatal
 
     async create(l) {
       if (l.id !== ledgerId) throw new StoreInvariantError(`the unit of work is scoped to ledger ${ledgerId}, not ${l.id}`);
-      const functionalCurrencyId = await currencies.repo.idOf(UNUSED_FUNCTIONAL_CURRENCY);
       await tx.orm.public.Ledger.create({
         id: l.id,
         name: l.name,
-        functionalCurrencyId,
         createdBy: actor.userId,
         ...(l.sourceExportCode !== undefined && { sourceExportCode: l.sourceExportCode }),
       });

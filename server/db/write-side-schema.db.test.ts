@@ -107,24 +107,3 @@ describe("reversal shape", () => {
     }
   });
 });
-
-describe("rate settings", () => {
-  it("defaults to MANUAL and 7 days, and rejects a non-positive max age", async () => {
-    const w = await newWorld();
-    const row = (await db.query(`SELECT "defaultRateSource" AS s, "rateMaxAgeDays" AS d FROM ledger WHERE id = $1`, [w.ledgerId])).rows[0];
-    expect(row).toEqual({ s: "MANUAL", d: 7 });
-    await expectSqlError(db.query(`UPDATE ledger SET "rateMaxAgeDays" = 0 WHERE id = $1`, [w.ledgerId]), SQLSTATE.checkViolation);
-  });
-
-  it("lets the application role change the rate settings", async () => {
-    const w = await newWorld();
-    await db.withClient(async (c) => {
-      await c.query("BEGIN");
-      await c.query(`SET LOCAL ROLE ohmygold_app`);
-      await c.query(`SELECT set_config('app.ledger_id', $1, true)`, [w.ledgerId]);
-      const updated = await c.query(`UPDATE ledger SET "defaultRateSource" = 'MEP', "rateMaxAgeDays" = 3 WHERE id = $1`, [w.ledgerId]);
-      expect(updated.rowCount).toBe(1);
-      await c.query("ROLLBACK");
-    });
-  });
-});

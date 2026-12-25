@@ -60,19 +60,15 @@ enum CategoryStatus {
 }
 
 model Ledger {
-  id                   Uuid         @id @onCreate(uuid(7))
-  name                 String
-  functionalCurrencyId Uuid
-  lockedThrough        Date?
-  status               LedgerStatus @default(ACTIVE)
-  sourceExportCode     String?
-  lastSeq              BigInt(storage: numeric) @default(0)
-  defaultRateSource    String       @default("MANUAL")
-  rateMaxAgeDays       Int          @default(7)
-  createdAt            DateTime     @default(now())
-  createdBy            String
+  id               Uuid                     @id @onCreate(uuid(7))
+  name             String
+  lockedThrough    Date?
+  status           LedgerStatus             @default(ACTIVE)
+  sourceExportCode String?
+  lastSeq          BigInt(storage: numeric) @default(0)
+  createdAt        DateTime                 @default(now())
+  createdBy        String
 
-  functionalCurrency Currency        @relation("LedgerFunctionalCurrency", fields: [functionalCurrencyId], references: [id], onDelete: Restrict)
   members            LedgerMember[]
   ownCurrencies      Currency[]      @relation("CurrencyOwner")
   accounts           Account[]
@@ -85,23 +81,19 @@ model Ledger {
   categories         Category[]
   movementCategories MovementCategory[]
 
-  @@check(expression: sql`"rateMaxAgeDays" > 0`, name: "ledger_rate_max_age_positive")
-  @@check(expression: sql`btrim("defaultRateSource") <> ''`, name: "ledger_default_rate_source_present")
   @@rls
   @@map("ledger")
 }
 
 model LedgerMember {
-  id                Uuid       @id @onCreate(uuid(7))
-  ledgerId          Uuid
-  userId            String
-  role              MemberRole @default(OWNER)
-  displayCurrencyId Uuid?
-  createdAt         DateTime   @default(now())
-  createdBy         String
+  id        Uuid       @id @onCreate(uuid(7))
+  ledgerId  Uuid
+  userId    String
+  role      MemberRole @default(OWNER)
+  createdAt DateTime   @default(now())
+  createdBy String
 
-  ledger          Ledger    @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
-  displayCurrency Currency? @relation(fields: [displayCurrencyId], references: [id], onDelete: Restrict)
+  ledger Ledger @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
 
   @@unique([ledgerId, userId])
   @@index([userId])
@@ -119,11 +111,9 @@ model Currency {
   createdAt DateTime     @default(now())
   createdBy String
 
-  ledger          Ledger?        @relation("CurrencyOwner", fields: [ledgerId], references: [id], onDelete: Restrict)
-  functionalOf    Ledger[]       @relation("LedgerFunctionalCurrency")
-  displayedBy     LedgerMember[]
-  accounts        Account[]
-  postings        Posting[]
+  ledger   Ledger?   @relation("CurrencyOwner", fields: [ledgerId], references: [id], onDelete: Restrict)
+  accounts Account[]
+  postings Posting[]
 
   @@unique([ledgerId, code])
   @@index([code], unique: true, where: sql`"ledgerId" IS NULL`, name: "currency_system_code_key")

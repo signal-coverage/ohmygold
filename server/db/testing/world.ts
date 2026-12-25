@@ -21,8 +21,8 @@ export const POSTING_SQL = `INSERT INTO posting (id, "ledgerId", "entryId", "acc
   VALUES ($1, $2, $3, $4, $5, $6, 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`;
 
 /**
- * Row builders for schema tests. Worlds use a ledger whose functional currency has 18 decimals, in UTC, so that
- * every builder keeps producing rows that satisfy the entry-integrity triggers (balanced pairs).
+ * Row builders for schema tests. Worlds use a currency with 18 decimals, in UTC, so that every builder keeps
+ * producing rows that satisfy the entry-integrity triggers (balanced pairs).
  */
 export function worldBuilders(db: MigratedDatabase) {
   async function newWorld(): Promise<World> {
@@ -32,7 +32,7 @@ export function worldBuilders(db: MigratedDatabase) {
       `T${currencyId.slice(0, 7)}`,
     ]);
     const ledgerId = newId();
-    await db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", "createdBy") VALUES ($1, 'Test', $2, 'test')`, [ledgerId, currencyId]);
+    await db.query(`INSERT INTO ledger (id, name, "createdBy") VALUES ($1, 'Test', 'test')`, [ledgerId]);
     const account = async (name: string) => {
       const id = newId();
       await db.query(

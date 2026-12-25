@@ -125,7 +125,7 @@ describe("application role", () => {
 
   it("can only UPDATE the granted columns of a mutable table", async () => {
     await asApp({ ledgerId: tenantA.ledgerId }, async (c) => {
-      await expectSqlError(c.query(`UPDATE ledger SET "functionalCurrencyId" = "functionalCurrencyId"`), SQLSTATE.insufficientPrivilege);
+      await expectSqlError(c.query(`UPDATE ledger SET "createdBy" = "createdBy"`), SQLSTATE.insufficientPrivilege);
     });
     await asApp({ ledgerId: tenantA.ledgerId }, async (c) => {
       const updated = await c.query(`UPDATE ledger SET name = 'Renamed'`);

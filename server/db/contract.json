@@ -966,36 +966,6 @@
                   "namespace": "public"
                 }
               },
-              "displayedBy": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "displayCurrencyId"
-                  ]
-                },
-                "to": {
-                  "model": "LedgerMember",
-                  "namespace": "public"
-                }
-              },
-              "functionalOf": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "functionalCurrencyId"
-                  ]
-                },
-                "to": {
-                  "model": "Ledger",
-                  "namespace": "public"
-                }
-              },
               "ledger": {
                 "cardinality": "N:1",
                 "nullable": true,
@@ -1395,20 +1365,6 @@
                   "kind": "scalar"
                 }
               },
-              "defaultRateSource": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "functionalCurrencyId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/uuid@1",
-                  "kind": "scalar"
-                }
-              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -1434,13 +1390,6 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "rateMaxAgeDays": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               },
@@ -1538,22 +1487,6 @@
                 },
                 "to": {
                   "model": "JournalEntry",
-                  "namespace": "public"
-                }
-              },
-              "functionalCurrency": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "functionalCurrencyId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Currency",
                   "namespace": "public"
                 }
               },
@@ -1656,12 +1589,6 @@
                 "createdBy": {
                   "column": "createdBy"
                 },
-                "defaultRateSource": {
-                  "column": "defaultRateSource"
-                },
-                "functionalCurrencyId": {
-                  "column": "functionalCurrencyId"
-                },
                 "id": {
                   "column": "id"
                 },
@@ -1673,9 +1600,6 @@
                 },
                 "name": {
                   "column": "name"
-                },
-                "rateMaxAgeDays": {
-                  "column": "rateMaxAgeDays"
                 },
                 "sourceExportCode": {
                   "column": "sourceExportCode"
@@ -1704,13 +1628,6 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "displayCurrencyId": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/uuid@1",
                   "kind": "scalar"
                 }
               },
@@ -1750,22 +1667,6 @@
               }
             },
             "relations": {
-              "displayCurrency": {
-                "cardinality": "N:1",
-                "nullable": true,
-                "on": {
-                  "localFields": [
-                    "displayCurrencyId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Currency",
-                  "namespace": "public"
-                }
-              },
               "ledger": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -1790,9 +1691,6 @@
                 },
                 "createdBy": {
                   "column": "createdBy"
-                },
-                "displayCurrencyId": {
-                  "column": "displayCurrencyId"
                 },
                 "id": {
                   "column": "id"
@@ -3781,16 +3679,6 @@
             "ledger": {
               "checks": [
                 {
-                  "expression": "btrim(\"defaultRateSource\") <> ''",
-                  "name": "ledger_default_rate_source_present_c10ce0d7",
-                  "prefix": "ledger_default_rate_source_present"
-                },
-                {
-                  "expression": "\"rateMaxAgeDays\" > 0",
-                  "name": "ledger_rate_max_age_positive_1bf3bed8",
-                  "prefix": "ledger_rate_max_age_positive"
-                },
-                {
                   "expression": "\"status\" IN ('ACTIVE', 'ARCHIVED')",
                   "name": "ledger_status_check_aef30f3b",
                   "prefix": "ledger_status_check"
@@ -3812,20 +3700,6 @@
                 "createdBy": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
-                },
-                "defaultRateSource": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "default": {
-                    "kind": "literal",
-                    "value": "MANUAL"
-                  },
-                  "nullable": false
-                },
-                "functionalCurrencyId": {
-                  "codecId": "pg/uuid@1",
-                  "dataType": "pg/uuid",
                   "nullable": false
                 },
                 "id": {
@@ -3852,15 +3726,6 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
-                "rateMaxAgeDays": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
-                  "default": {
-                    "kind": "literal",
-                    "value": 7
-                  },
-                  "nullable": false
-                },
                 "sourceExportCode": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -3882,38 +3747,8 @@
                   }
                 }
               },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "ledger_functionalCurrencyId_idx_e1701ecf"
-                  },
-                  "onDelete": "restrict",
-                  "source": {
-                    "columns": [
-                      "functionalCurrencyId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ledger"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "currency"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "functionalCurrencyId"
-                  ],
-                  "name": "ledger_functionalCurrencyId_idx_e1701ecf",
-                  "prefix": "ledger_functionalCurrencyId_idx",
-                  "unique": false
-                }
-              ],
+              "foreignKeys": [],
+              "indexes": [],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -3946,11 +3781,6 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
-                },
-                "displayCurrencyId": {
-                  "codecId": "pg/uuid@1",
-                  "dataType": "pg/uuid",
-                  "nullable": true
                 },
                 "id": {
                   "codecId": "pg/uuid@1",
@@ -3986,26 +3816,6 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "ledger_member_displayCurrencyId_idx_561cc802"
-                  },
-                  "onDelete": "restrict",
-                  "source": {
-                    "columns": [
-                      "displayCurrencyId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ledger_member"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "currency"
-                  }
-                },
-                {
-                  "index": {
                     "name": "ledger_member_ledgerId_idx_71c79e76"
                   },
                   "onDelete": "restrict",
@@ -4026,14 +3836,6 @@
                 }
               ],
               "indexes": [
-                {
-                  "columns": [
-                    "displayCurrencyId"
-                  ],
-                  "name": "ledger_member_displayCurrencyId_idx_561cc802",
-                  "prefix": "ledger_member_displayCurrencyId_idx",
-                  "unique": false
-                },
                 {
                   "columns": [
                     "ledgerId"
@@ -4742,7 +4544,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "adeddea0cc693e04a2e0b75687ba37ac36af043be9d80cee408c33c111265940"
+    "storageHash": "29a574ab04cd89f5d3cca631a8eecfd9e0d11cf03d3fd224a13b6e63604b2f81"
   },
   "execution": {
     "executionHash": "5da44a3bed4f1b239f6eb2be0448a930f4db65753c3e1fcafcce05f8289b8573",

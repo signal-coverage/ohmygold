@@ -31,12 +31,12 @@ async function insertAccount(ledgerId: string, kind: string, currencyId: string 
   return id;
 }
 
-/** Functional currency USD (2 decimals), a foreign ARS (2 decimals), one asset account in each plus an expense. */
+/** USD and ARS (2 decimals each), one asset account in each plus an expense. */
 async function fxWorld(): Promise<FxWorld> {
   const usd = await insertCurrency("USD", 2);
   const ars = await insertCurrency("ARS", 2);
   const ledgerId = newId();
-  await db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", "createdBy") VALUES ($1, 'Fx', $2, 'test')`, [ledgerId, usd]);
+  await db.query(`INSERT INTO ledger (id, name, "createdBy") VALUES ($1, 'Fx', 'test')`, [ledgerId]);
   return {
     ledgerId,
     usd,
@@ -258,9 +258,8 @@ describe("operation date and clock", () => {
 });
 
 describe("immutable identity columns", () => {
-  it("freezes a ledger's functional currency but not its name", async () => {
+  it("lets a ledger be renamed", async () => {
     const w = await fxWorld();
-    await expectSqlError(db.query(`UPDATE ledger SET "functionalCurrencyId" = $1 WHERE id = $2`, [w.ars, w.ledgerId]), SQLSTATE.checkViolation);
     await expect(db.query(`UPDATE ledger SET name = 'Renamed' WHERE id = $1`, [w.ledgerId])).resolves.toBeDefined();
   });
 

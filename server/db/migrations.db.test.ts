@@ -26,9 +26,7 @@ const EXPECTED_TRIGGERS = [
   "journal_entry.journal_entry_not_empty",
   "journal_entry.journal_entry_seq",
   "journal_entry.journal_entry_stamp",
-  "ledger.ledger_currency_in_scope",
   "ledger.ledger_guard",
-  "ledger_member.ledger_member_currency_in_scope",
   "operation.operation_no_truncate",
   "operation.operation_no_update_delete",
   "operation.operation_stamp",
@@ -113,27 +111,35 @@ describe("hardening matrix", () => {
     expect(columns.sort()).toEqual(["accountId", "amount", "createdAt", "createdBy", "currencyId", "entryId", "id", "ledgerId", "position"]);
   });
 
-  it("keeps no function that names exchange rates or converted values", async () => {
+  it("keeps a ledger and a membership free of currencies and rate settings", async () => {
+    const columnsOf = async (table: string) =>
+      (await db.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`, [table])).rows.map((r) => r.column_name).sort();
+    expect(await columnsOf("ledger")).toEqual(["createdAt", "createdBy", "id", "lastSeq", "lockedThrough", "name", "sourceExportCode", "status"]);
+    expect(await columnsOf("ledger_member")).toEqual(["createdAt", "createdBy", "id", "ledgerId", "role", "userId"]);
+  });
+
+  it("keeps no function that names exchange rates, converted values or ledger currencies", async () => {
     const rows = (
       await db.query(
         `SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
-         AND prosrc ~* 'exchange_rate|functionalAmount|rateSource|rateId|rateEffectiveAt|rateOrigin' ORDER BY 1`,
+         AND prosrc ~* 'exchange_rate|functionalAmount|rateSource|rateId|rateEffectiveAt|rateOrigin|functionalCurrency|displayCurrency|rateMaxAge' ORDER BY 1`,
       )
     ).rows;
     expect(rows).toEqual([]);
   });
 
-  it("runs the posting validators and the currency guard with the owner rights and a pinned search_path (a replaced function loses both)", async () => {
+  it("runs the posting validators and the ledger and currency guards with the owner rights and a pinned search_path (a replaced function loses both)", async () => {
     const rows = (
       await db.query(
         `SELECT proname, prosecdef, proconfig FROM pg_proc
-         WHERE pronamespace = 'public'::regnamespace AND proname IN ('ledger_check_entry_balanced', 'ledger_guard_currency', 'ledger_validate_posting') ORDER BY 1`,
+         WHERE pronamespace = 'public'::regnamespace AND proname IN ('ledger_check_entry_balanced', 'ledger_guard_currency', 'ledger_guard_ledger', 'ledger_validate_posting') ORDER BY 1`,
       )
     ).rows;
     const hardened = { prosecdef: true, proconfig: ["search_path=pg_catalog, public"] };
     expect(rows).toEqual([
       { proname: "ledger_check_entry_balanced", ...hardened },
       { proname: "ledger_guard_currency", ...hardened },
+      { proname: "ledger_guard_ledger", ...hardened },
       { proname: "ledger_validate_posting", ...hardened },
     ]);
   });

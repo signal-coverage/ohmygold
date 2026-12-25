@@ -35,6 +35,10 @@ describe("entry seq allocation", () => {
     await expectSqlError(insertEntry(w.ledgerId, await insertOperation(w.ledgerId), 2), SQLSTATE.checkViolation);
   });
 
+  it("starts a new ledger at lastSeq 0", async () => {
+    await expectSqlError(db.query(`INSERT INTO ledger (id, name, "lastSeq", "createdBy") VALUES ($1, 'Test', 1, 'test')`, [newId()]), SQLSTATE.checkViolation);
+  });
+
   it("lets the ledger counter move by exactly one", async () => {
     const w = await newWorld();
     await expectSqlError(db.query(`UPDATE ledger SET "lastSeq" = "lastSeq" + 2 WHERE id = $1`, [w.ledgerId]), SQLSTATE.checkViolation);
