@@ -2,11 +2,14 @@
 
 import { trpc } from "@/lib/trpc/client";
 
-/** Marks everything read from the books as out of date, after a write that moves them. Pages on screen load it again. */
+/**
+ * Marks everything read from the books as out of date, after a write that moves them. Pages on screen load it again.
+ * That includes the ledger overview, which lists the currencies ordered by use.
+ */
 export function useRefreshBooks(): () => void {
   const utils = trpc.useUtils();
   return () => {
-    for (const books of [utils.account, utils.operation, utils.report, utils.audit, utils.wallet, utils.category]) void books.invalidate();
+    for (const books of [utils.ledger.overview, utils.account, utils.operation, utils.report, utils.audit, utils.wallet, utils.category]) void books.invalidate();
   };
 }
 
