@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { TOAST_API } from "@/components/ui/Toast/hooks";
@@ -380,6 +380,7 @@ describe("correcting", () => {
         operationId: entry(1).operationId,
         reason: "Typo",
         redateIfLocked: false,
+        confirmed: false,
         categoryId: PHARMACY.id,
         replacement: {
           type: "EXPENSE",
@@ -463,22 +464,6 @@ describe("correcting", () => {
       expect(inputsOf("category.assign")).toHaveLength(0);
     });
 
-    it("does not ask again for the reason of a rate given for the operation", async () => {
-      const dollars = posting(BANK_USD, "-4", { functionalAmount: "-6000", rate: "1500", rateSource: "MANUAL", rateOrigin: "USER_OVERRIDE" });
-      const { inputsOf } = await setup([spent({ postings: [posting(SPENDING, "6000"), dollars] })], { "category.assign": () => undefined });
-      const dialog = await openDialog("Corregir", "Lunch 1");
-      const lostReason = /^La sección Movimientos no muestra el motivo original/;
-      expect(dialog.getByText(lostReason)).toBeInTheDocument();
-      expect(dialog.getByLabelText("Motivo de este tipo de cambio")).toBeRequired();
-      await choose("Categoría", GROCERIES.name);
-      expectRelabelWording(dialog);
-      expect(dialog.queryByText(lostReason)).not.toBeInTheDocument();
-      expect(dialog.queryByLabelText("Motivo de este tipo de cambio")).not.toBeInTheDocument();
-      await saveCategory(dialog);
-      await waitFor(() => expect(inputsOf("category.assign")).toHaveLength(1));
-      expect(inputsOf("operation.correct")).toHaveLength(0);
-    });
-
     it("shows the refusal of a locked period and stays open", async () => {
       await setup([spent()], { "category.assign": reject("CATEGORY_LOCKED", LOCKED) });
       const dialog = await openDialog("Corregir", "Lunch 1");
@@ -536,74 +521,93 @@ describe("correcting", () => {
     expect(dialog.getByText(/^La sección Movimientos no muestra el motivo original/)).toBeInTheDocument();
   });
 
-  describe("a conversion between two foreign currencies", () => {
+  describe("a conversion", () => {
     const swap = entry(1, {
       type: "CONVERSION",
       category: EXCHANGE,
-      postings: [
-        posting(BANK_USD, "-4", { functionalAmount: "-5000" }),
-        posting(CLEARING_USD, "4", { functionalAmount: "5000" }),
-        posting(CLEARING_EUR, "-3.9", { functionalAmount: "-5000" }),
-        posting(BANK_EUR, "3.9", { functionalAmount: "5000" }),
-      ],
+      postings: [posting(BANK_USD, "-1.505"), posting(CLEARING_USD, "1.505"), posting(CLEARING_EUR, "-3.9"), posting(BANK_EUR, "3.9")],
     });
-    const currencies = (["ARS", "USD", "EUR"] as const).map((code) => ({ code, kind: "FIAT" as const, scale: 2 }));
-    async function correctAmounts() {
+    const currencies = [{ code: "ARS", kind: "FIAT" as const, scale: 2 }, { code: "USD", kind: "FIAT" as const, scale: 3 }, { code: "EUR", kind: "FIAT" as const, scale: 2 }];
+
+    it("reopens its two amounts, with a decimal comma, and the rate they stand for", async () => {
       const { inputsOf } = await setup([swap], { "operation.correct": () => ({}) }, { currencies });
       const dialog = await openDialog("Corregir", "Lunch 1");
-      fireEvent.change(dialog.getByLabelText("Usted entrega (USD)"), { target: { value: "40" } });
-      fireEvent.change(dialog.getByLabelText("Usted recibe (EUR)"), { target: { value: "39" } });
+      expect(dialog.getByLabelText("Usted entrega (USD)")).toHaveValue("1,505");
+      expect(dialog.getByLabelText("Usted recibe (EUR)")).toHaveValue("3,9");
+      expect(dialog.getByText("1 USD = 2,59136213 EUR")).toBeInTheDocument();
+      expect(dialog.queryByLabelText(/Cuánto valía|tipo de cambio|cotización/i)).not.toBeInTheDocument();
       await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
-      return { dialog, sent: () => inputsOf("operation.correct")[0]!.replacement };
-    }
-
-    it("leaves its value empty and sends none, so new amounts are not given the old value", async () => {
-      const { dialog, sent } = await correctAmounts();
-      expect(dialog.getByLabelText("Cuánto valía (ARS)")).toHaveValue("");
-      expect(dialog.getByText(/^Valuada originalmente en/)).toHaveTextContent(
-        "Valuada originalmente en 5.000,00 ARS (según la contabilidad). Ingrese un valor solo si quiere indicarlo; si no, se usa el tipo de cambio de la tabla.",
-      );
       await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
-      await waitFor(() => expect(sent).not.toThrow());
-      expect(sent()).toMatchObject({ from: { currency: "USD", amount: "40" }, to: { currency: "EUR", amount: "39" } });
-      expect(sent()).not.toHaveProperty("executedFunctional");
-    });
-
-    it("states the original value when asked to", async () => {
-      const { dialog, sent } = await correctAmounts();
-      await userEvent.click(dialog.getByRole("button", { name: "Usar el valor original" }));
-      expect(dialog.getByLabelText("Cuánto valía (ARS)")).toHaveValue("5000");
-      await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
-      await waitFor(() => expect(sent).not.toThrow());
-      expect(sent()).toMatchObject({ executedFunctional: { currency: "ARS", amount: "5000" } });
+      await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
+      expect(inputsOf("operation.correct")[0]!.replacement).toEqual({
+        type: "CONVERSION",
+        idempotencyKey: expect.any(String),
+        effectiveAt: "2026-12-01T13:00:00.000Z",
+        description: "Lunch 1",
+        fromAccountId: BANK_USD.id,
+        toAccountId: BANK_EUR.id,
+        from: { currency: "USD", amount: "1.505" },
+        to: { currency: "EUR", amount: "3.9" },
+      });
     });
   });
 
-  it("pre-fills recorded decimals with a comma, the original value included, and sends them back unchanged", async () => {
-    const swap = entry(1, {
-      type: "CONVERSION",
-      category: EXCHANGE,
-      postings: [
-        posting(BANK_USD, "-1.505", { functionalAmount: "-5000.25" }),
-        posting(CLEARING_USD, "1.505", { functionalAmount: "5000.25" }),
-        posting(CLEARING_EUR, "-3.9", { functionalAmount: "-5000.25" }),
-        posting(BANK_EUR, "3.9", { functionalAmount: "5000.25" }),
-      ],
+  describe("leaving an account below zero", () => {
+    const belowZero = apiError("raw server text", {
+      code: "UNPROCESSABLE_CONTENT",
+      appCode: "BALANCE_BELOW_ZERO",
+      belowZero: [{ accountId: BANK_ARS.id, name: "Bank", currency: "ARS", current: "50", resulting: "-850" }],
     });
-    const currencies = [{ code: "ARS", kind: "FIAT" as const, scale: 2 }, { code: "USD", kind: "FIAT" as const, scale: 3 }, { code: "EUR", kind: "FIAT" as const, scale: 2 }];
-    const { inputsOf } = await setup([swap], { "operation.correct": () => ({}) }, { currencies });
-    const dialog = await openDialog("Corregir", "Lunch 1");
-    expect(dialog.getByLabelText("Usted entrega (USD)")).toHaveValue("1,505");
-    expect(dialog.getByLabelText("Usted recibe (EUR)")).toHaveValue("3,9");
-    await userEvent.click(dialog.getByRole("button", { name: "Usar el valor original" }));
-    expect(dialog.getByLabelText("Cuánto valía (ARS)")).toHaveValue("5000,25");
-    await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
-    await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
-    await waitFor(() => expect(inputsOf("operation.correct")).toHaveLength(1));
-    expect(inputsOf("operation.correct")[0]!.replacement).toMatchObject({
-      from: { currency: "USD", amount: "1.505" },
-      to: { currency: "EUR", amount: "3.9" },
-      executedFunctional: { currency: "ARS", amount: "5000.25" },
+    async function refuse() {
+      let attempts = 0;
+      const view = await setup([spent({ effectiveAt: "2026-12-01T13:00:42.000Z" })], {
+        "operation.correct": () => {
+          attempts += 1;
+          if (attempts === 1) throw belowZero;
+          return {};
+        },
+      });
+      const dialog = await openDialog("Corregir", "Lunch 1");
+      await userEvent.type(dialog.getByLabelText("Importe (ARS)"), "0");
+      await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
+      await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+      const question = within(await screen.findByRole("dialog", { name: "El saldo quedaría en negativo" }));
+      return { ...view, question };
+    }
+    const correction = () => screen.queryByRole("dialog", { name: "Corregir Lunch 1" });
+    const gone = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    it("asks first, and on «Registrar igual» corrects with the same request, confirmed", async () => {
+      const success = vi.spyOn(TOAST_API, "success");
+      const { inputsOf, question } = await refuse();
+      expect(success).not.toHaveBeenCalled();
+      await userEvent.click(question.getByRole("button", { name: "Registrar igual" }));
+      await gone();
+      const [first, second] = inputsOf("operation.correct");
+      expect(second).toEqual({ ...first, confirmed: true });
+      expect(first).toMatchObject({ confirmed: false, reason: "Typo", categoryId: PHARMACY.id, replacement: { effectiveAt: "2026-12-01T13:00:42.000Z" } });
+      expect(success).toHaveBeenCalledWith("Se corrigió Lunch 1.");
+    });
+
+    it.each([
+      ["«Cancelar»", (question: ReturnType<typeof within>) => userEvent.click(question.getByRole("button", { name: "Cancelar" }))],
+      ["the close button", (question: ReturnType<typeof within>) => userEvent.click(question.getByRole("button", { name: "Cerrar" }))],
+      ["Escape", () => userEvent.keyboard("{Escape}")],
+    ])("stays on the correction after leaving the question with %s, and saves it again unconfirmed", async (_how, leave) => {
+      const { inputsOf, question } = await refuse();
+      await leave(question);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "El saldo quedaría en negativo" })).not.toBeInTheDocument());
+      expect(correction()).toBeInTheDocument();
+      const dialog = within(correction()!);
+      expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+      expect(dialog.getByLabelText("Importe (ARS)")).toHaveValue("1000");
+      expect(dialog.getByLabelText("¿Por qué se corrige?")).toHaveValue("Typo");
+      await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
+      await gone();
+      const [first, second] = inputsOf("operation.correct");
+      // Dated like the original both times: the form holds no instant of its own for the attempt given up.
+      expect(second).toEqual(first);
+      expect(second).toMatchObject({ confirmed: false, replacement: { effectiveAt: "2026-12-01T13:00:42.000Z" } });
     });
   });
 

@@ -18,13 +18,13 @@ export function CorrectForm({ item, accounts, categories, onDone }: CorrectFormP
       </Alert>
     );
   }
-  const isReasonLost = original.type === "ADJUSTMENT" || original.values.overrideBase !== undefined;
+  const isReasonLost = original.type === "ADJUSTMENT";
   return (
     <OperationForm
       type={original.type}
       accounts={accounts}
       categories={categories}
-      original={{ values: original.values, effectiveAt: item.effectiveAt, bookedValue: original.bookedValue }}
+      original={{ values: original.values, effectiveAt: item.effectiveAt }}
       submitLabel="Guardar corrección"
       relabelSubmitLabel="Guardar categoría"
       onSubmit={save}

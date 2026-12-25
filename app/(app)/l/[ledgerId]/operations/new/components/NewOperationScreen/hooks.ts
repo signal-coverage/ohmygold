@@ -17,9 +17,9 @@ export function useNewOperation() {
   // The router keeps the page mounted: old news would still be here on the way back.
   useLayoutEffect(() => () => setRecorded(undefined), []);
 
-  async function record(command: OperationCommand, { categoryId }: OperationExtra) {
+  async function record(command: OperationCommand, { categoryId, confirmed }: OperationExtra) {
     setRecorded(undefined);
-    setRecorded(await post.mutateAsync({ ledgerId, command, ...(categoryId !== undefined && { categoryId }) }));
+    setRecorded(await post.mutateAsync({ ledgerId, command, confirmed, ...(categoryId !== undefined && { categoryId }) }));
   }
 
   function changeType(next: OperationType) {

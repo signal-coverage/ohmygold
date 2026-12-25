@@ -1,10 +1,11 @@
 import { holdingAccounts } from "@/lib/accounts/options";
 import type { Account } from "@/lib/accounts/types";
 import { formSchema, type Checker, type Scaled } from "@/lib/forms/checker";
-import { figureOf, nowLocal } from "@/lib/format";
+import { figureOf, nowLocal, parseAmountInput } from "@/lib/format";
+import { conversionRateText } from "@/lib/format/rate";
 import { isCategoryType } from "@/server/application/categories/consts";
 import type { CategoryListItem } from "@/server/application/use-cases/list-categories";
-import { BOOKS_ACCOUNT_KEYS, COST_OPTIONS, DIRECTION_OPTIONS, NOTE_MAX, NO_BOOKS_ACCOUNT } from "./consts";
+import { ANY_SCALE, BOOKS_ACCOUNT_KEYS, DIRECTION_OPTIONS, NOTE_MAX, NO_BOOKS_ACCOUNT } from "./consts";
 import type { Book, OperationBody, OperationDraft, OperationSubmission, OperationType, OperationValues } from "./types";
 
 export function emptyValues(): OperationValues {
@@ -16,14 +17,8 @@ export function emptyValues(): OperationValues {
     categoryId: null,
     amount: "",
     toAmount: "",
-    executed: "",
-    costKind: null,
-    cost: "",
     direction: null,
     reason: "",
-    overrideBase: null,
-    overrideRate: "",
-    overrideReason: "",
   };
 }
 
@@ -58,36 +53,22 @@ export function currencyOf(accountId: string | null, book: Book): Scaled | undef
   return book.currencies.find((c) => c.code === code);
 }
 
-export function isForeign(currency: Scaled | undefined, book: Book): boolean {
-  return currency !== undefined && currency.code !== book.functional.code;
-}
-
-/** Whether a conversion moves no money in the ledger's own currency, so its worth there has to come from elsewhere. */
-export function needsExecutedValue(values: OperationValues, book: Book): boolean {
-  return isForeign(currencyOf(values.accountId, book), book) && isForeign(currencyOf(values.toAccountId, book), book);
-}
-
-/** The foreign currency whose exchange rate the server will look up for this operation, if any (the posting rules, seen from here). */
-export function rateNeeded(type: OperationType, values: OperationValues, book: Book): string | undefined {
-  const currency = currencyOf(values.accountId, book);
-  if (currency === undefined || !isForeign(currency, book)) return undefined;
-  const isLookedUp = {
-    INCOME: true,
-    EXPENSE: true,
-    TRANSFER: false,
-    CONVERSION: needsExecutedValue(values, book) && values.executed.trim() === "",
-    OPENING_BALANCE: values.costKind === "ASSUMED_AT_MARKET",
-    ADJUSTMENT: values.direction === "INCREASE",
-  }[type];
-  return isLookedUp ? currency.code : undefined;
+/** The rate the two figures of a conversion stand for, once both can be read. It is shown, never sent. */
+export function rateLine({ accountId, toAccountId, amount, toAmount }: OperationValues, book: Book): string | undefined {
+  const from = currencyOf(accountId, book);
+  const to = currencyOf(toAccountId, book);
+  if (from === undefined || to === undefined || from.code === to.code) return undefined;
+  const given = parseAmountInput(amount, ANY_SCALE);
+  const received = parseAmountInput(toAmount, ANY_SCALE);
+  if (!given.ok || !received.ok) return undefined;
+  return conversionRateText({ currency: from.code, amount: given.value }, { currency: to.code, amount: received.value });
 }
 
 const ids = (items: readonly { id: string }[]) => items.map((item) => item.id);
 
 /** What a record says of an operation but its category, so that two ways of writing one figure read alike. The reasons are in no record. */
-function recorded({ at, description, accountId, toAccountId, amount, toAmount, executed, costKind, cost, direction, overrideBase, overrideRate }: OperationValues) {
-  const figures = [amount, toAmount, executed, cost, overrideRate].map(figureOf);
-  return JSON.stringify([at.date, at.time, description.trim(), accountId, toAccountId, costKind, direction, overrideBase, ...figures]);
+function recorded({ at, description, accountId, toAccountId, amount, toAmount, direction }: OperationValues) {
+  return JSON.stringify([at.date, at.time, description.trim(), accountId, toAccountId, direction, ...[amount, toAmount].map(figureOf)]);
 }
 
 /** Whether another category is all that the values change of the operation they started from. */
@@ -123,14 +104,12 @@ function draftOf(type: OperationType, values: OperationValues, book: Book, check
   // Without an account the submit has already failed; this only lets the amount be checked too.
   const currency = currencyOf(values.accountId, book) ?? { code: "esta moneda", scale: 18 };
   const money = () => ({ currency: currency.code, amount: check.positiveAmount("amount", values.amount, currency) });
-  const inFunctional = (field: "cost" | "executed") => ({ currency: book.functional.code, amount: check.positiveAmount(field, values[field], book.functional) });
   const categoryId = isCategoryType(type) ? categoryChoice(type, values, book, check) : undefined;
   const line = () => ({ accountId: booksAccount(type, book) ?? check.fail("accountId", NO_BOOKS_ACCOUNT), amount: money() });
 
   const common = {
     effectiveAt: check.instant("at", values.at, book.originalAt),
     description: isCategoryType(type) ? noteOf(values, check) : check.text("description", values.description, "Describa la operación."),
-    ...overrideOf(type, values, book, check),
   };
 
   const command = (): OperationBody => {
@@ -146,7 +125,6 @@ function draftOf(type: OperationType, values: OperationValues, book: Book, check
       case "CONVERSION": {
         const toAccountId = check.choice("toAccountId", values.toAccountId, ids(destinations(type, values.accountId, book)), "Elija una cuenta en otra moneda.");
         const received = currencyOf(values.toAccountId, book) ?? { code: "esta moneda", scale: 18 };
-        const isStated = needsExecutedValue(values, book) && values.executed.trim() !== "";
         return {
           ...common,
           type,
@@ -154,11 +132,10 @@ function draftOf(type: OperationType, values: OperationValues, book: Book, check
           toAccountId,
           from: money(),
           to: { currency: received.code, amount: check.positiveAmount("toAmount", values.toAmount, received) },
-          ...(isStated && { executedFunctional: inFunctional("executed") }),
         };
       }
       case "OPENING_BALANCE":
-        return { ...common, type, accountId, amount: money(), ...(isForeign(currencyOf(values.accountId, book), book) && { cost: openingCost(values, check, () => inFunctional("cost")) }) };
+        return { ...common, type, accountId, amount: money() };
       case "ADJUSTMENT":
         return {
           ...common,
@@ -171,25 +148,4 @@ function draftOf(type: OperationType, values: OperationValues, book: Book, check
     }
   };
   return { command: command(), ...(categoryId !== undefined && { categoryId }) };
-}
-
-/** R21: a foreign balance without its cost would make up a gain the day it is spent. */
-function openingCost(values: OperationValues, check: Checker<OperationValues>, explicit: () => { currency: string; amount: string }) {
-  const kind = check.choice("costKind", values.costKind, COST_OPTIONS.map((o) => o.value), "Indique cómo se conoce el costo.");
-  return kind === "EXPLICIT" ? { kind: "EXPLICIT" as const, functional: explicit() } : { kind: "ASSUMED_AT_MARKET" as const };
-}
-
-/** The rate given for this operation only. One typed for another currency is not sent: the account was changed since. */
-function overrideOf(type: OperationType, values: OperationValues, book: Book, check: Checker<OperationValues>) {
-  if (values.overrideBase === null || values.overrideBase !== rateNeeded(type, values, book)) return {};
-  return {
-    rateOverrides: [
-      {
-        base: values.overrideBase,
-        quote: book.functional.code,
-        rate: check.rate("overrideRate", values.overrideRate),
-        reason: check.text("overrideReason", values.overrideReason, "Indique por qué corresponde este tipo de cambio."),
-      },
-    ],
-  };
 }

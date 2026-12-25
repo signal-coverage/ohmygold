@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ACCOUNTS, BANK_ARS, BANK_USD, CASH_ARS, EARNINGS, SPENDING, SYSTEM_ACCOUNTS } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, BANK_USD, CASH_ARS, EARNINGS, SPENDING, SYSTEM_ACCOUNTS, account } from "@/lib/testing/accounts";
 import { CATEGORIES, EXCHANGE, GROCERIES, PAY, SAVING } from "@/lib/testing/categories";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
@@ -157,21 +157,79 @@ describe("NewOperationScreen", () => {
     expect(inputsOf("operation.post")[0]).toMatchObject({ categoryId: EXCHANGE.id });
   });
 
-  it("asks a foreign opening balance what it cost", async () => {
+  it("records an opening balance in a foreign currency as its account and amount alone", async () => {
     const { commands, inputsOf } = await setup("Saldo inicial");
-    await choose("Cuenta", "Bank (ARS)");
-    expect(screen.queryByRole("button", { name: /Costo en ARS$/ })).not.toBeInTheDocument();
     await choose("Cuenta", "Dollars (USD)");
-    await type("Importe (USD)", "100");
+    await type("Importe (USD)", "500");
     await type("Descripción", "Savings");
     await record();
-    expect(await screen.findByText("Indique cómo se conoce el costo.")).toBeInTheDocument();
-    await choose("Costo en ARS", "Sé cuánto costó");
-    await type("Cuánto costó (ARS)", "120000");
-    await record();
     await waitFor(() => expect(commands()).toHaveLength(1));
-    expect(commands()[0]).toMatchObject({ accountId: BANK_USD.id, cost: { kind: "EXPLICIT", functional: { currency: "ARS", amount: "120000" } } });
+    expect(commands()[0]).toEqual({
+      type: "OPENING_BALANCE",
+      idempotencyKey: expect.any(String),
+      effectiveAt: expect.any(String),
+      description: "Savings",
+      accountId: BANK_USD.id,
+      amount: { currency: "USD", amount: "500" },
+    });
     expect(inputsOf("operation.post")[0]).not.toHaveProperty("categoryId");
+  });
+
+  describe("between two crypto currencies", () => {
+    const USDC = account(41, { name: "Stable", kind: "ASSET", currency: "USDC" });
+    const BTC = account(42, { name: "Coins", kind: "ASSET", currency: "BTC" });
+    const crypto = {
+      currencies: [...LEDGER.currencies, { code: "USDC", kind: "CRYPTO" as const, scale: 6 }, { code: "BTC", kind: "CRYPTO" as const, scale: 8 }],
+    };
+    const books = { "account.list": () => [...ACCOUNTS, USDC, BTC] };
+
+    it("converts with the two amounts alone, and shows the rate they stand for", async () => {
+      const { commands } = await setup("Conversión", () => POSTED, crypto, books);
+      await choose("Desde", "Stable (USDC)");
+      await choose("Hacia", "Coins (BTC)");
+      await choose("Categoría", "Exchange");
+      await type("Usted entrega (USDC)", "1000");
+      expect(screen.queryByText(/^1 BTC =/)).not.toBeInTheDocument();
+      await type("Usted recibe (BTC)", "0,0125");
+      expect(screen.getByText("1 BTC = 80.000 USDC")).toBeInTheDocument();
+      await record();
+      await waitFor(() => expect(commands()).toHaveLength(1));
+      expect(commands()[0]).toEqual({
+        type: "CONVERSION",
+        idempotencyKey: expect.any(String),
+        effectiveAt: expect.any(String),
+        description: "",
+        fromAccountId: USDC.id,
+        toAccountId: BTC.id,
+        from: { currency: "USDC", amount: "1000" },
+        to: { currency: "BTC", amount: "0.0125" },
+      });
+    });
+
+    const inForeign = async (from: string, to?: string) => {
+      await choose(from, "Stable (USDC)");
+      if (to !== undefined) await choose(to, "Coins (BTC)");
+    };
+    it.each<[string, () => Promise<void>]>([
+      ["Gasto", () => inForeign("Pagado desde")],
+      ["Ingreso", () => inForeign("Recibido en")],
+      ["Transferencia", () => inForeign("Desde")],
+      ["Conversión", () => inForeign("Desde", "Hacia")],
+      ["Saldo inicial", () => inForeign("Cuenta")],
+      [
+        "Ajuste",
+        async () => {
+          await inForeign("Cuenta");
+          await choose("El saldo debe", "Subir");
+        },
+      ],
+    ])("asks no rate, cost or value on %s", async (tab, fill) => {
+      await setup(tab, () => POSTED, crypto, books);
+      await fill();
+      const form = screen.getByRole("form");
+      expect(within(form).queryByText(/tipo de cambio|cotización|costo|cuánto|valía|valor/i)).not.toBeInTheDocument();
+      expect(within(form).queryByLabelText(/tipo de cambio|cotización|costo|cuánto|valía|valor/i)).not.toBeInTheDocument();
+    });
   });
 
   it("requires a reason for an adjustment", async () => {
@@ -186,33 +244,6 @@ describe("NewOperationScreen", () => {
     await record();
     await waitFor(() => expect(commands()).toHaveLength(1));
     expect(commands()[0]).toMatchObject({ direction: "DECREASE", reason: "Counted the drawer" });
-  });
-
-  it.each(["RATE_STALE", "RATE_NOT_FOUND"])("on %s offers to add the rate, or to give one with a reason", async (appCode) => {
-    let attempts = 0;
-    const { commands } = await setup("Gasto", () => {
-      attempts += 1;
-      if (attempts === 1) throw apiError("raw", { code: "UNPROCESSABLE_CONTENT", appCode });
-      return POSTED;
-    });
-    await fillDollarExpense();
-    await typeDate("Fecha", "2026-12-01");
-    await typeTime("Hora", "09:00");
-    await record();
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/tipo de cambio (para|de) esa moneda/);
-    expect(within(alert).getByRole("link", { name: "Agregar un tipo de cambio USD/ARS" })).toHaveAttribute("href", `/l/${LEDGER_A}/rates?base=USD&quote=ARS&at=2026-12-01T09%3A00%3A00Z`);
-    await userEvent.click(within(alert).getByRole("button", { name: "Indicar un tipo de cambio solo para esta operación" }));
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await type("Cotización (ARS por 1 USD)", "1300,5");
-    await record();
-    expect(await screen.findByText("Indique por qué corresponde este tipo de cambio.")).toBeInTheDocument();
-    expect(commands()).toHaveLength(1);
-    await type("Motivo de este tipo de cambio", "Card statement");
-    await record();
-    await waitFor(() => expect(commands()).toHaveLength(2));
-    expect(commands()[1]).toMatchObject({ rateOverrides: [{ base: "USD", quote: "ARS", rate: "1300.5", reason: "Card statement" }] });
-    expect(commands()[1]!.idempotencyKey).toBe(commands()[0]!.idempotencyKey);
   });
 
   it("explains any other rejection and keeps the draft", async () => {
@@ -257,6 +288,63 @@ describe("NewOperationScreen", () => {
     await screen.findByText("Operación registrada");
     expect(commands()[1]!.idempotencyKey).toBe(commands()[0]!.idempotencyKey);
     expect(commands()[2]!.idempotencyKey).not.toBe(commands()[0]!.idempotencyKey);
+  });
+
+  describe("leaving an account below zero", () => {
+    const belowZero = apiError("raw server text", {
+      code: "UNPROCESSABLE_CONTENT",
+      appCode: "BALANCE_BELOW_ZERO",
+      belowZero: [{ accountId: BANK_USD.id, name: "Dollars", currency: "USD", current: "4", resulting: "-6" }],
+    });
+    const refusedOnce = () => {
+      let attempts = 0;
+      return () => {
+        attempts += 1;
+        if (attempts === 1) throw belowZero;
+        return POSTED;
+      };
+    };
+    const question = () => screen.findByRole("dialog", { name: "El saldo quedaría en negativo" });
+    const answered = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    it("asks first, and on «Registrar igual» records the same request, confirmed", async () => {
+      const { commands, inputsOf } = await setup("Gasto", refusedOnce());
+      await fillDollarExpense();
+      await record();
+      const dialog = await question();
+      expect(dialog).toHaveTextContent("Saldo actual4,00 USD");
+      expect(dialog).toHaveTextContent("Saldo resultante-6,00 USD");
+      await quickUser().click(within(dialog).getByRole("button", { name: "Registrar igual" }));
+      expect(await screen.findByText("Operación registrada")).toBeInTheDocument();
+      await answered();
+      const [first, second] = commands();
+      expect(second).toEqual(first);
+      expect(inputsOf("operation.post").map((input) => input.confirmed)).toEqual([false, true]);
+      expect(inputsOf("operation.post")[1]).toMatchObject({ categoryId: GROCERIES.id });
+    });
+
+    it.each([
+      ["«Cancelar»", async () => quickUser().click(within(await question()).getByRole("button", { name: "Cancelar" }))],
+      ["the close button", async () => quickUser().click(within(await question()).getByRole("button", { name: "Cerrar" }))],
+      ["Escape", () => quickUser().keyboard("{Escape}")],
+    ])("keeps the draft on leaving with %s, and dates what is saved next as the field says", async (_how, leave) => {
+      const { commands, inputsOf } = await setup("Gasto", refusedOnce());
+      await fillDollarExpense();
+      await typeDate("Fecha", "2026-12-01");
+      await typeTime("Hora", "09:00");
+      await record();
+      await question();
+      await leave();
+      await answered();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Importe (USD)")).toHaveValue("10");
+      await typeTime("Hora", "10:30");
+      await record();
+      await screen.findByText("Operación registrada");
+      expect(commands().map((command) => command.effectiveAt)).toEqual(["2026-12-01T09:00:00Z", "2026-12-01T10:30:00Z"]);
+      expect(commands()[1]!.idempotencyKey).toBe(commands()[0]!.idempotencyKey);
+      expect(inputsOf("operation.post").map((input) => input.confirmed)).toEqual([false, false]);
+    });
   });
 
   it("warns about a possible duplicate after recording", async () => {
