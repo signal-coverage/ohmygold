@@ -17,7 +17,8 @@ const accountId = z.string().min(1);
 
 const money = z.strictObject({ currency: currencyCode, amount: positiveDecimal });
 const line = z.strictObject({ accountId, amount: money });
-const lines = z.array(line).min(1);
+/** What it was for is a category, a label beside the command, so an expense or an income is one line. */
+const oneLine = z.array(line).length(1, "debe tener exactamente una línea");
 
 const rateOverride = z.strictObject({
   base: currencyCode,
@@ -26,16 +27,19 @@ const rateOverride = z.strictObject({
   reason: z.string().trim().min(1, "un tipo de cambio propio necesita un motivo"),
 });
 
-const fee = z.strictObject({ amount: money, expenseAccountId: accountId });
+const note = z.string().trim().max(500);
 
 const common = {
   idempotencyKey: z.string().min(1).max(200),
   effectiveAt: z.iso.datetime().transform((text) => new Date(text)),
-  description: z.string().trim().min(1).max(500),
+  description: note.min(1),
   externalRef: z.string().trim().min(1).max(200).optional(),
   evidenceRef: z.string().trim().min(1).max(500).optional(),
   rateOverrides: z.array(rateOverride).optional(),
 };
+
+/** For the types that take a category: its name titles the movement when there is no description. */
+const categorized = { ...common, description: note };
 
 const openingCost = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("EXPLICIT"), functional: money }),
@@ -44,18 +48,17 @@ const openingCost = z.discriminatedUnion("kind", [
 
 export const postCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...common, type: z.literal("OPENING_BALANCE"), accountId, amount: money, cost: openingCost.optional() }),
-  z.strictObject({ ...common, type: z.literal("INCOME"), assetAccountId: accountId, incomeLines: lines, deductionLines: lines.optional() }),
-  z.strictObject({ ...common, type: z.literal("EXPENSE"), assetAccountId: accountId, lines }),
-  z.strictObject({ ...common, type: z.literal("TRANSFER"), fromAccountId: accountId, toAccountId: accountId, amount: money, fee: fee.optional() }),
+  z.strictObject({ ...categorized, type: z.literal("INCOME"), assetAccountId: accountId, incomeLines: oneLine }),
+  z.strictObject({ ...categorized, type: z.literal("EXPENSE"), assetAccountId: accountId, lines: oneLine }),
+  z.strictObject({ ...categorized, type: z.literal("TRANSFER"), fromAccountId: accountId, toAccountId: accountId, amount: money }),
   z.strictObject({
-    ...common,
+    ...categorized,
     type: z.literal("CONVERSION"),
     fromAccountId: accountId,
     toAccountId: accountId,
     from: money,
     to: money,
     executedFunctional: money.optional(),
-    fee: fee.optional(),
   }),
   z.strictObject({
     ...common,
@@ -80,18 +83,18 @@ export function parsePostCommand(input: unknown): PostCommand {
 
 /** Every account a command names, with where it appears. */
 function accountRefs(command: PostCommand): [path: string, id: string][] {
-  const lines = (path: string, list: readonly { accountId: string }[] | undefined): [string, string][] => (list ?? []).map((l, i) => [`${path}.${i}.accountId`, l.accountId]);
+  const lines = (path: string, list: readonly { accountId: string }[]): [string, string][] => list.map((l, i) => [`${path}.${i}.accountId`, l.accountId]);
   switch (command.type) {
     case "OPENING_BALANCE":
     case "ADJUSTMENT":
       return [["accountId", command.accountId]];
     case "INCOME":
-      return [["assetAccountId", command.assetAccountId], ...lines("incomeLines", command.incomeLines), ...lines("deductionLines", command.deductionLines)];
+      return [["assetAccountId", command.assetAccountId], ...lines("incomeLines", command.incomeLines)];
     case "EXPENSE":
       return [["assetAccountId", command.assetAccountId], ...lines("lines", command.lines)];
     case "TRANSFER":
     case "CONVERSION":
-      return [["fromAccountId", command.fromAccountId], ["toAccountId", command.toAccountId], ...(command.fee ? ([["fee.expenseAccountId", command.fee.expenseAccountId]] as [string, string][]) : [])];
+      return [["fromAccountId", command.fromAccountId], ["toAccountId", command.toAccountId]];
   }
 }
 

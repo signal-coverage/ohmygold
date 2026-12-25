@@ -1,12 +1,13 @@
 import type { SelectOption } from "@/components/ui/Select";
+import { SYSTEM_KEYS } from "@/server/application/system-keys";
 import type { Account, AccountKind } from "./types";
 
-/** The system accounts a person may choose as a category. The others are written only by the posting rules. */
-const CATEGORY_KEYS: ReadonlySet<string> = new Set(["FEES_AND_TAXES", "TAXES", "INTEREST_INCOME"]);
+/** The system accounts that hold what a person spends and earns: what it was for is a category beside the movement. */
+const HOLDS_A_CATEGORY: ReadonlySet<string | undefined> = new Set([SYSTEM_KEYS.expenses, SYSTEM_KEYS.income]);
 
-/** Whether only the posting rules write to it: clearing, rounding, realized FX, opening balances and differences. */
+/** Whether it is one of the books' own accounts, whose postings say nothing of what a person recorded. */
 export function isBookkeeping(account: Account): boolean {
-  return account.isSystem && !CATEGORY_KEYS.has(account.systemKey ?? "");
+  return account.isSystem && !HOLDS_A_CATEGORY.has(account.systemKey);
 }
 
 const isOpen = (account: Account) => account.status === "OPEN";
@@ -14,10 +15,6 @@ const isOpen = (account: Account) => account.status === "OPEN";
 /** The open accounts of the user that hold money, of those kinds. */
 export function holdingAccounts(accounts: readonly Account[], kinds: readonly AccountKind[]): Account[] {
   return accounts.filter((a) => isOpen(a) && !a.isSystem && kinds.includes(a.kind));
-}
-
-export function categoriesOf(accounts: readonly Account[], kind: "INCOME" | "EXPENSE"): Account[] {
-  return accounts.filter((a) => isOpen(a) && a.kind === kind && !isBookkeeping(a));
 }
 
 /** "Bank / Savings (ARS)": two accounts may share a name under different parents. */

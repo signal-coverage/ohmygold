@@ -53,6 +53,7 @@ Never run `prisma db update` on a hardened database: it reconciles to the contra
 | `import_lookup` | `import_record`: index on `fileHash`, policy `member_imports` (SELECT the records of any ledger the user is a member of, so an import into a new ledger can warn about a repeated file) | None |
 | `access_control` | `@@rls` + policies on 13 tables, `@@index([userId])` | Role `ohmygold_app` (first step). Grants (last step): SELECT/INSERT, plus column-limited UPDATE on mutable tables |
 | `drop_timezone` | Drops `Ledger.timezone` (destructive) | Replaces `ledger_stamp_operation()` (`effectiveDate = (effectiveAt AT TIME ZONE 'UTC')::date`) and `ledger_guard_ledger()` (no timezone to freeze) |
+| `categories` | `Category` and `MovementCategory` (the category of an operation), `@@rls` + policies | Grants for both: SELECT/INSERT, plus UPDATE on `category` (`name`, `icon`, `colour`, `status`) and `movement_category` (`categoryId`) |
 
 `migrations.db.test.ts` pins this matrix: the exact table list, the exact trigger list, RLS enabled everywhere, and that `ohmygold_app` holds only SELECT/INSERT (plus column UPDATE, never on append-only tables). **A new table or trigger fails that test until you add it there**, which is the point: a new table also needs a `GRANT` and a policy.
 
@@ -147,13 +148,14 @@ The file is written in Spanish: sheet names, column headers, dropdown values, ac
 | --- | --- |
 | `Información` | Layout version, export code, functional currency, rule version, date, end of the source's audit trail (informational). |
 | `Monedas` | The currencies the file may use. They must match the system catalog. |
-| `Cuentas`, `Categorías` | Asset, liability and equity accounts; income and expense accounts. `Sistema` marks the ones every ledger owns. |
+| `Cuentas` | Every account, income and expense ones included. `Sistema` marks the ones every ledger owns; expenses and incomes post to `Gastos` and `Ingresos`. |
+| `Categorías` | The labels of the movements, one list per type, deleted ones included. They are not accounts. |
 | `Tipos de cambio` | The rate table, corrections included. Operations never read it during an import. |
-| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Orden de lotes` keeps FIFO ties as they were. |
+| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). `Orden de lotes` keeps FIFO ties as they were. |
 | `Control` | Totals per account and currency that the import must reproduce. |
 | `Etiquetas`, `Instrucciones` | Ignored by the import. |
 
-Every cell is text. Money never passes through an Excel number: a numeric cell is accepted only when its double is exactly the decimal written in the file (0.5 is, 0.1 is not). Text that starts with `=`, `+`, `-` or `@` is stored with a leading `'`, which the reader removes. Formulas are refused.
+Every cell is text. Money never passes through an Excel number: a numeric cell is accepted only when its double is exactly the decimal written in the file (0.5 is, 0.1 is not). Text that starts with `=`, `+`, `-` or `@` is stored with a leading `'`, which the reader removes; a plain negative number (`-50.25`) is stored as it is. Formulas are refused.
 
 ### Limits
 

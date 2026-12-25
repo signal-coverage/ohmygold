@@ -11,7 +11,7 @@ const VALID = {
   OPENING_BALANCE: { type: "OPENING_BALANCE", accountId: "bank-usdc", amount: usdc("100"), cost: { kind: "EXPLICIT", functional: ars("120000") } },
   INCOME: { type: "INCOME", assetAccountId: "bank-usdc", incomeLines: [{ accountId: "income-salary", amount: usdc("1000") }] },
   EXPENSE: { type: "EXPENSE", assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: usdc("10") }] },
-  TRANSFER: { type: "TRANSFER", fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: usdc("5"), fee: { amount: usdc("0.5"), expenseAccountId: "expense-fees" } },
+  TRANSFER: { type: "TRANSFER", fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: usdc("5") },
   CONVERSION: { type: "CONVERSION", fromAccountId: "bank-usdc", toAccountId: "bank-usd", from: usdc("1000"), to: { currency: "USD", amount: "998" }, executedFunctional: ars("1250000") },
   ADJUSTMENT: { type: "ADJUSTMENT", accountId: "bank-ars", direction: "INCREASE", amount: ars("50"), reason: "cash count" },
 } as const;
@@ -42,18 +42,40 @@ describe("parsePostCommand", () => {
     }
   });
 
-  it("rejects an unknown type, a missing key, a zone offset, a blank description and unknown fields", () => {
+  it("rejects an unknown type, a missing key, a zone offset and unknown fields", () => {
     expect(issuesOf({ ...META, type: "GIFT" }).length).toBeGreaterThan(0);
     const { idempotencyKey: _omitted, ...withoutKey } = { ...META, ...VALID.INCOME };
     void _omitted;
     expect(issuesOf(withoutKey).join(" ")).toContain("idempotencyKey");
     expect(issuesOf({ ...META, ...VALID.INCOME, effectiveAt: "2026-03-10T12:00:00+02:00" }).length).toBeGreaterThan(0);
-    expect(issuesOf({ ...META, ...VALID.INCOME, description: "   " }).length).toBeGreaterThan(0);
     expect(issuesOf({ ...META, ...VALID.INCOME, surprise: true }).length).toBeGreaterThan(0);
   });
 
+  it("takes exactly one line and no deductions", () => {
+    const [earned] = VALID.INCOME.incomeLines;
+    const [spent] = VALID.EXPENSE.lines;
+    for (const count of [[], [earned, earned]]) expect(issuesOf({ ...META, ...VALID.INCOME, incomeLines: count }).join(" ")).toContain("incomeLines");
+    for (const count of [[], [spent, spent]]) expect(issuesOf({ ...META, ...VALID.EXPENSE, lines: count }).join(" ")).toContain("lines");
+    expect(issuesOf({ ...META, ...VALID.INCOME, deductionLines: [spent] }).join(" ")).toContain("deductionLines");
+  });
+
+  it.each(["INCOME", "EXPENSE", "TRANSFER", "CONVERSION"] as const)("takes a %s with no description, which its category titles", (type) => {
+    expect(parsePostCommand({ ...META, ...VALID[type], description: "   " }).description).toBe("");
+  });
+
+  it.each(["OPENING_BALANCE", "ADJUSTMENT"] as const)("rejects a blank description for a %s, which has no category", (type) => {
+    expect(issuesOf({ ...META, ...VALID[type], description: "   " }).join(" ")).toContain("description");
+  });
+
   it("reports every problem, not only the first", () => {
-    expect(issuesOf({ ...META, ...VALID.INCOME, description: "", incomeLines: [] }).length).toBeGreaterThanOrEqual(2);
+    expect(issuesOf({ ...META, ...VALID.ADJUSTMENT, description: "", reason: "" }).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("refuses a fee on a transfer and on a conversion", () => {
+    const common = { idempotencyKey: "k", effectiveAt: "2026-03-10T12:00:00.000Z", description: "x", fromAccountId: "a", toAccountId: "b" };
+    const fee = { amount: { currency: "ARS", amount: "1" }, expenseAccountId: "c" };
+    expect(() => parsePostCommand({ ...common, type: "TRANSFER", amount: { currency: "ARS", amount: "10" }, fee })).toThrow(ValidationError);
+    expect(() => parsePostCommand({ ...common, type: "CONVERSION", from: { currency: "ARS", amount: "10" }, to: { currency: "USD", amount: "1" }, fee })).toThrow(ValidationError);
   });
 
   it("requires a reason for every rate override", () => {

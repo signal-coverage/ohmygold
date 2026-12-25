@@ -1,7 +1,7 @@
 "use client";
 
 import { Form } from "@/components/Form";
-import { TextField } from "@/components/ui/TextField";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { addDays } from "@/lib/format";
 import { useLockForm } from "./hooks";
 import type { LockFormProps } from "./types";
@@ -11,9 +11,8 @@ export function LockForm(props: LockFormProps) {
   const { form, readOnlyReason } = useLockForm(props);
   return (
     <Form label="Bloquear un período" submitLabel="Bloquear período" onSubmit={form.submit} isSubmitting={form.isSubmitting} readOnlyReason={readOnlyReason} error={form.formError}>
-      <TextField
+      <DatePicker
         label="Bloquear hasta"
-        type="date"
         min={lockedThrough === undefined ? undefined : addDays(lockedThrough, 1)}
         max={lastEndedDay}
         value={form.values.date}

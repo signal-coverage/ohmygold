@@ -45,18 +45,21 @@ describe("parseRows", () => {
     all.Accounts![2]![SHEETS.Accounts.columns.indexOf("System")] = "Cambio de moneda ETH";
     all.Accounts![2]![SHEETS.Accounts.columns.indexOf("Key")] = "mi billetera";
     const { accounts } = parseRows(toSheets(all));
-    expect(accounts.map((a) => a.systemKey)).toEqual(["OPENING_BALANCES", "FX_CLEARING:ETH", undefined]);
+    expect(accounts.map((a) => a.systemKey)).toEqual(["OPENING_BALANCES", "FX_CLEARING:ETH", undefined, "EXPENSES"]);
     expect(accounts[1]!.key).toBe("mi billetera");
   });
 
   it("reads the Spanish of the file into the codes of the application", () => {
     const all = grids();
     all.Accounts![2]![SHEETS.Accounts.columns.indexOf("Subtype")] = "Billetera cripto";
-    const { accounts, currencies, operations, rates, meta } = parseRows(toSheets(all));
+    const { accounts, categories, currencies, operations, rates, meta } = parseRows(toSheets(all));
     expect(all.Currencies![1]).toEqual(["ARS", "Fiduciaria", "2"]);
-    expect(all.Meta![1]).toEqual(["Versión de formato", "2"]);
+    expect(all.Meta![1]).toEqual(["Versión de formato", "3"]);
     expect(currencies[0]!.kind).toBe("FIAT");
     expect(accounts[1]).toMatchObject({ kind: "ASSET", status: "OPEN", subtype: "CRYPTO_WALLET" });
+    expect(all.Categories![1]).toEqual(["CAT-1", "Gasto", "'+Food", "Comida", "Naranja", "Activa"]);
+    expect(categories[1]).toMatchObject({ type: "TRANSFER", icon: "other", colour: "neutral", status: "DELETED" });
+    expect(operations.map((o) => o.category)).toEqual(["CAT-1", undefined]);
     expect(operations.map((o) => o.type)).toEqual(["EXPENSE", "REVERSAL"]);
     expect(rates[1]!.sourceType).toBe("IMPORTED");
     expect(meta.functionalCurrency).toBe("ARS");
@@ -64,6 +67,12 @@ describe("parseRows", () => {
 
   it.each(["10.50", "1.505", "0.500", "1500.000", "1.5000"])("reads %j as the file format says: it is not a way to write thousands, or it is one no export writes", (text) => {
     expect(issuesWith("Rates", 2, "Rate", text)).toEqual([]);
+  });
+
+  it("reads a blank description as none, which the payload is then checked against", () => {
+    const all = grids();
+    all.Operations![1]![SHEETS.Operations.columns.indexOf("Description")] = "";
+    expect(parseRows(toSheets(all)).operations[0]!.description).toBe("");
   });
 
   it("is the inverse of toRows", () => {
@@ -91,12 +100,17 @@ describe("parseRows", () => {
     ["Currencies", 2, "Scale", "19", /0 a 18/],
     ["Operations", 2, "LotOrder", "1, 2", /números enteros/],
     ["Operations", 2, "LotOrder", "0", /números enteros/],
-    ["Accounts", 3, "Kind", "Gasto", /Activo, Pasivo, Capital/],
+    ["Accounts", 3, "Kind", "Resultado", /Activo, Pasivo, Capital, Ingreso, Gasto/],
     ["Accounts", 3, "Name", "", /obligatorio/],
     ["Accounts", 3, "Currency", "", /obligatorio en las cuentas de tipo Activo y Pasivo/],
     ["Accounts", 3, "OpenedAt", "2026-02-30", /2026-03-31/],
     ["Accounts", 3, "OpenedAt", "46023", /2026-03-31/],
-    ["Categories", 2, "Status", "abierta", /Abierta, Cerrada/],
+    ["Accounts", 3, "Status", "abierta", /Abierta, Cerrada/],
+    ["Categories", 2, "Status", "Abierta", /Activa, Eliminada/],
+    ["Categories", 2, "Type", "Saldo inicial", /Gasto, Ingreso, Transferencia, Conversión/],
+    ["Categories", 2, "Icon", "food", /Comida, Transporte/],
+    ["Categories", 2, "Colour", "Rojo", /Naranja, Celeste/],
+    ["Categories", 2, "Name", "", /obligatorio/],
     ["Rates", 2, "Rate", "1,200.50", /número decimal simple/],
     ["Rates", 2, "Rate", "1E+21", /número decimal simple/],
     ["Rates", 2, "Rate", "1.200,50", /punto decimal y sin separador de miles/],
@@ -121,9 +135,11 @@ describe("parseRows", () => {
     expect(issuesWith(sheet, row, column, text)).toEqual([{ ...place(sheet, row, column), message: expect.stringMatching(message) }]);
   });
 
-  it("rejects duplicate keys, naming the first use; accounts and categories share one namespace", () => {
+  it("rejects duplicate keys, naming the first use; categories have keys of their own", () => {
     expect(issuesWith("Accounts", 4, "Key", "ACC-1")).toEqual([{ ...place("Accounts", 4, "Key"), message: 'la clave "ACC-1" ya se usó en Cuentas fila 2' }]);
-    expect(issuesWith("Categories", 2, "Key", "ACC-1")).toMatchObject([place("Categories", 2, "Key")]);
+    expect(issuesWith("Categories", 3, "Key", "CAT-1")).toEqual([{ ...place("Categories", 3, "Key"), message: 'la clave "CAT-1" ya se usó en Categorías fila 2' }]);
+    // Only the Category column names a category, so it may look like an account's.
+    expect(issuesWith("Categories", 3, "Key", "ACC-1")).toEqual([]);
     expect(issuesWith("Rates", 3, "Key", "RATE-1")).toMatchObject([place("Rates", 3, "Key")]);
     expect(issuesWith("Operations", 3, "Key", "OP-1")).toMatchObject([place("Operations", 3, "Key")]);
     expect(issuesWith("Currencies", 3, "Code", "ARS")).toMatchObject([place("Currencies", 3, "Code")]);
@@ -137,10 +153,10 @@ describe("parseRows", () => {
 
   it("reports only the version when the file has another layout", () => {
     const all = grids();
-    all.Meta![1]![1] = "1";
+    all.Meta![1]![1] = "2";
     all.Future = [["x"]];
     delete all.Rates;
-    expect(issuesOf(toSheets(all))).toEqual([{ ...place("Meta", 2, "Value"), message: expect.stringMatching(/versión de formato 1.*versión 2/) }]);
+    expect(issuesOf(toSheets(all))).toEqual([{ ...place("Meta", 2, "Value"), message: expect.stringMatching(/versión de formato 2.*versión 3/) }]);
   });
 
   it("rejects unknown, repeated and missing sheets", () => {

@@ -18,4 +18,11 @@ describe("Tabs", () => {
     expect(screen.getByRole("tab", { name: "Expense" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel", { name: "Expense" })).toHaveTextContent("Expense form");
   });
+
+  it("narrows its tabs when they are fitted, for several in little room", () => {
+    const { rerender } = render(<Tabs label="Operation type" items={ITEMS} />);
+    expect(screen.getByRole("tab", { name: "Income" })).not.toHaveClass("text-xs");
+    rerender(<Tabs label="Operation type" items={ITEMS} isFitted />);
+    expect(screen.getByRole("tab", { name: "Income" })).toHaveClass("px-1.5", "text-xs", "xl:text-sm");
+  });
 });

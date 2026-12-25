@@ -13,7 +13,6 @@ export interface SystemAccounts {
   realizedFxLoss: string;
   rounding: string;
   unreconciledDifference: string;
-  fees: string;
   fxClearing(currencyCode: string): string;
 }
 

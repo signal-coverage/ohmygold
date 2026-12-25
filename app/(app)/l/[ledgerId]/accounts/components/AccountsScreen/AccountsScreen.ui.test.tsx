@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ACCOUNTS, BANK_ARS, CASH_ARS, FEES, FOOD, SALARY, account, type TestAccount } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, CASH_ARS, EARNINGS, FOOD, FX_GAIN, OPENING, SALARY, SPENDING, UNRECONCILED, account, type TestAccount } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
@@ -23,8 +23,8 @@ describe("AccountsScreen", () => {
   it("groups accounts by kind and nests children under their parent", async () => {
     await setup([BANK_ARS, SAVINGS, SALARY, FOOD]);
     const assets = await screen.findByRole("list", { name: "Activos" });
-    expect(screen.getByRole("list", { name: "Categorías de ingreso" })).toHaveTextContent("Salary");
-    expect(screen.getByRole("list", { name: "Categorías de gasto" })).toHaveTextContent("Food");
+    expect(screen.getByRole("list", { name: "Ingresos" })).toHaveTextContent("Salary");
+    expect(screen.getByRole("list", { name: "Gastos" })).toHaveTextContent("Food");
     expect(screen.queryByRole("list", { name: "Pasivos" })).not.toBeInTheDocument();
     const nested = within(assets).getByRole("list", { name: "Dentro de Bank" });
     expect(nested).toHaveTextContent("Savings");
@@ -32,11 +32,21 @@ describe("AccountsScreen", () => {
   });
 
   it("labels system accounts and gives them no close button", async () => {
-    await setup([FEES, FOOD]);
-    const fees = (await screen.findByText("Fees")).closest("li")!;
-    expect(within(fees).getByText("Sistema")).toBeInTheDocument();
-    expect(within(fees).queryByRole("button")).not.toBeInTheDocument();
+    await setup([OPENING, FOOD]);
+    const system = (await screen.findByText("Opening Balances")).closest("li")!;
+    expect(within(system).getByText("Sistema")).toBeInTheDocument();
+    expect(within(system).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cerrar Food" })).toBeInTheDocument();
+  });
+
+  // They hold what was spent and earned, or keep the books balanced: no money is in them.
+  it("leaves out the books' own income and expense accounts, not the person's", async () => {
+    await setup([BANK_ARS, SALARY, OPENING, SPENDING, EARNINGS, FX_GAIN, UNRECONCILED]);
+    await screen.findByText("Bank");
+    expect(within(screen.getByRole("list", { name: "Ingresos" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("list", { name: "Ingresos" })).toHaveTextContent("Salary");
+    expect(screen.queryByRole("list", { name: "Gastos" })).not.toBeInTheDocument();
+    expect(screen.getByText("Opening Balances")).toBeInTheDocument();
   });
 
   it("creates an asset account under an id made here and refreshes the list", async () => {
@@ -80,26 +90,26 @@ describe("AccountsScreen", () => {
     expect(inputsOf("account.create")).toEqual([]);
   });
 
-  it.each([
-    ["Categoría de ingreso", "INCOME"],
-    ["Categoría de gasto", "EXPENSE"],
-  ])("asks no currency for: %s", async (label, kind) => {
-    const { inputsOf } = await setup([BANK_ARS, SALARY, FOOD], { "account.create": () => ({ accountId: "x", replayed: false }) });
-    const form = await openForm();
-    await choose("Clase", label);
-    expect(form.queryByRole("button", { name: /Currency$/ })).not.toBeInTheDocument();
-    await userEvent.type(form.getByLabelText("Nombre"), "Thing");
-    await userEvent.click(form.getByRole("button", { name: "Crear cuenta" }));
-    await waitFor(() => expect(inputsOf("account.create")).toHaveLength(1));
-    expect(inputsOf("account.create")[0]).toMatchObject({ kind, name: "Thing", subtype: "CUSTOM" });
-    expect(inputsOf("account.create")[0]).not.toHaveProperty("currency");
+  it("offers only money and debt accounts", async () => {
+    await setup([...ACCOUNTS]);
+    await openForm();
+    expect(await optionsOf("Clase")).toEqual(["Activo", "Pasivo"]);
+  });
+
+  it("speaks only of where the money is, not of categories", async () => {
+    await setup([SPENDING, EARNINGS]);
+    expect(await screen.findByText("Todavía no tiene cuentas")).toBeInTheDocument();
+    expect(screen.getByText("Las cuentas marcadas «Sistema» vienen con cada libro y mantienen la contabilidad en orden. Agregue dónde está su dinero.")).toBeInTheDocument();
+    expect(screen.getByText("Dónde está su dinero.")).toBeInTheDocument();
+    expect(screen.queryByText(/categoría/i)).not.toBeInTheDocument();
   });
 
   it("offers as parents only open accounts of the same kind that are not system accounts", async () => {
     await setup([...ACCOUNTS, OLD]);
     await openForm();
-    await choose("Clase", "Categoría de gasto");
-    expect(await optionsOf("Dentro de")).toEqual(["Ninguna", "Food"]);
+    expect(await optionsOf("Dentro de")).toEqual(["Ninguna", "Bank (ARS)", "Cash (ARS)", "Dollars (USD)", "Wallet (USD)", "Euros (EUR)"]);
+    await choose("Clase", "Pasivo");
+    expect(await optionsOf("Dentro de")).toEqual(["Ninguna", "Card (ARS)"]);
   });
 
   it("shows why the server refuses to close an account", async () => {

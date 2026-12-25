@@ -11,4 +11,5 @@ export interface JournalTableProps {
   isFiltered: boolean;
   onReverse: (item: JournalItem) => void;
   onCorrect: (item: JournalItem) => void;
+  onChangeCategory: (item: JournalItem) => void;
 }

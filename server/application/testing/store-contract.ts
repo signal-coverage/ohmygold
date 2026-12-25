@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { toChainRows } from "@/server/application/audit";
-import { ForbiddenError, IdempotencyConflictError, NotAMemberError } from "@/server/application/errors";
+import { ForbiddenError, IdempotencyConflictError, NotAMemberError, StoreInvariantError } from "@/server/application/errors";
 import type { Actor, LedgerTx, UnitOfWork } from "@/server/application/ports";
-import { SYSTEM_KEYS } from "@/server/application/system-keys";
+import { SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS } from "@/server/application/system-keys";
 import { OWNER, SEEDED, newEntry, newOperation } from "@/server/application/testing/fixtures";
 import { GENESIS_HASH, d, newLot, verifyChain } from "@/server/domain";
 import { ARS, USDC } from "@/server/domain/testing/fixtures";
@@ -296,7 +296,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
 
         it("flags system accounts and maps every system key to its account", async () => {
           const keys = await read((tx) => tx.accounts.systemKeys());
-          for (const key of Object.values(SYSTEM_KEYS)) expect(keys.has(key), key).toBe(true);
+          for (const { key } of SYSTEM_ACCOUNT_SPECS) expect(keys.has(key), key).toBe(true);
           const accounts = await read((tx) => tx.accounts.all());
           const rounding = accounts.find((a) => a.id === keys.get(SYSTEM_KEYS.rounding));
           expect(rounding).toMatchObject({ isSystem: true, kind: "EXPENSE" });
@@ -309,6 +309,22 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           expect((await read((tx) => tx.accounts.all())).find((a) => a.id === id)).toMatchObject({ status: "CLOSED", name: "Groceries" });
           await write((tx) => tx.accounts.update(id, { status: "OPEN" }));
           expect((await read((tx) => tx.accounts.all())).find((a) => a.id === id)?.status).toBe("OPEN");
+        });
+      });
+
+      describe("categories", () => {
+        const food = { id: randomUUID(), type: "EXPENSE" as const, name: "Comida", icon: "food" as const, colour: "orange" as const };
+
+        it("stores a category, changes it and keeps it once deleted", async () => {
+          await write((tx) => tx.categories.create(food));
+          expect(await read((tx) => tx.categories.all())).toEqual([{ ...food, status: "ACTIVE" }]);
+          await write((tx) => tx.categories.update(food.id, { name: "Super", status: "DELETED" }));
+          expect(await read((tx) => tx.categories.get(food.id))).toEqual({ ...food, name: "Super", status: "DELETED" });
+          expect(await read((tx) => tx.categories.get(randomUUID()))).toBeNull();
+        });
+
+        it("refuses to change a category that does not exist", async () => {
+          await expect(write((tx) => tx.categories.update(randomUUID(), { name: "Ghost" }))).rejects.toBeInstanceOf(StoreInvariantError);
         });
       });
 
@@ -501,6 +517,13 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           await expect(write((tx) => tx.operations.insert(newOperation({ idempotencyKey: "same-key" })))).rejects.toThrow();
         });
 
+        it("rejects a second operation with the same external reference, even once the first is reversed", async () => {
+          const first = newOperation({ externalRef: "bank-1" });
+          await write((tx) => tx.operations.insert(first));
+          await write((tx) => tx.operations.insert(newOperation({ type: "REVERSAL", reversesOperationId: first.id })));
+          await expect(write((tx) => tx.operations.insert(newOperation({ externalRef: "bank-1" })))).rejects.toThrow();
+        });
+
         it("finds the reversal of an operation", async () => {
           const original = newOperation();
           const reversal = newOperation({ type: "REVERSAL", reversesOperationId: original.id });
@@ -522,6 +545,34 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           expect(await found({ description: "dinner" })).toEqual([]);
           expect(await found({ accountId: salary })).toEqual([]);
           expect((await found({ accountId: salary, amount: d("-50") })).map((o) => o.id)).toEqual([operation.id]);
+        });
+      });
+
+      describe("category labels", () => {
+        it("labels an operation and replaces the label", async () => {
+          const [a, b] = [randomUUID(), randomUUID()];
+          const operation = newOperation();
+          await write(async (tx) => {
+            for (const [id, name] of [[a, "A"], [b, "B"]] as const) await tx.categories.create({ id, type: "EXPENSE", name, icon: "other", colour: "neutral" });
+            await tx.operations.insert(operation);
+            await tx.categories.label(operation.id, a);
+          });
+          expect(await read((tx) => tx.categories.labelOf(operation.id))).toBe(a);
+          await write((tx) => tx.categories.label(operation.id, b));
+          expect(await read((tx) => tx.categories.labels())).toEqual(new Map([[operation.id, b]]));
+        });
+
+        it("has no label for an unlabelled operation and refuses an unknown operation or category", async () => {
+          const id = randomUUID();
+          const operation = newOperation();
+          await write(async (tx) => {
+            await tx.categories.create({ id, type: "EXPENSE", name: "C", icon: "other", colour: "neutral" });
+            await tx.operations.insert(operation);
+          });
+          expect(await read((tx) => tx.categories.labelOf(operation.id))).toBeNull();
+          await expect(write((tx) => tx.categories.label(randomUUID(), id))).rejects.toThrow();
+          await expect(write((tx) => tx.categories.label(operation.id, randomUUID()))).rejects.toThrow();
+          expect(await read((tx) => tx.categories.labels())).toEqual(new Map());
         });
       });
 

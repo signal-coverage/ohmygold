@@ -40,10 +40,37 @@ export class OperationNotFoundError extends ApplicationError {
   }
 }
 
+export class CategoryNotFoundError extends ApplicationError {
+  constructor() {
+    super("CATEGORY_NOT_FOUND", "La categoría no existe o ya fue eliminada.");
+  }
+}
+
+export class CategoryInUseError extends ApplicationError {
+  constructor(name: string, movements: number) {
+    const [count, pronoun] = movements === 1 ? ["1 movimiento", "Cámbiele"] : [`${movements} movimientos`, "Cámbieles"];
+    super("CATEGORY_IN_USE", `La categoría «${name}» está en ${count}. ${pronoun} la categoría antes de eliminarla.`);
+  }
+}
+
+/** A locked period refuses a new category as it refuses an entry, but there is no other date to pick for it. */
+export class CategoryLockedError extends ApplicationError {
+  constructor() {
+    super("CATEGORY_LOCKED", "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, un propietario tiene que reabrir el período en Configuración.");
+  }
+}
+
 /** The idempotency key was already used for a different command. Maps to HTTP 409. */
 export class IdempotencyConflictError extends ApplicationError {
   constructor(key: string) {
     super("IDEMPOTENCY_CONFLICT", `la clave de idempotencia "${key}" ya se usó con otra operación`);
+  }
+}
+
+/** An opening balance is what an account held before anything recorded, so only one with no live movement takes it. */
+export class AccountHasMovementsError extends ApplicationError {
+  constructor(accountId: string) {
+    super("ACCOUNT_HAS_MOVEMENTS", `la cuenta ${accountId} ya tiene movimientos y no admite un saldo inicial`);
   }
 }
 

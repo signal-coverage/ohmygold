@@ -6,7 +6,7 @@ import { GROUP, LEGEND } from "./styles";
 import type { RateOverrideFieldProps } from "./types";
 
 /** R5: a rate for this operation alone, which the books keep together with its reason. */
-export function RateOverrideField({ form, book, base }: RateOverrideFieldProps) {
+export function RateOverrideField({ form, book, base, isRelabel }: RateOverrideFieldProps) {
   const { values, errors, setField } = form;
   return (
     <fieldset className={GROUP}>
@@ -19,13 +19,15 @@ export function RateOverrideField({ form, book, base }: RateOverrideFieldProps) 
         errorMessage={errors.overrideRate}
         isRequired
       />
-      <TextField
-        label="Motivo de este tipo de cambio"
-        value={values.overrideReason}
-        onChange={(reason) => setField("overrideReason", reason)}
-        errorMessage={errors.overrideReason}
-        isRequired
-      />
+      {!isRelabel && (
+        <TextField
+          label="Motivo de este tipo de cambio"
+          value={values.overrideReason}
+          onChange={(reason) => setField("overrideReason", reason)}
+          errorMessage={errors.overrideReason}
+          isRequired
+        />
+      )}
       <Button variant="ghost" size="sm" onPress={() => setField("overrideBase", null)}>
         Usar el tipo de cambio registrado
       </Button>

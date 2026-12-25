@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Actor, LedgerTx } from "@/server/application/ports";
+import { defaultCategories } from "@/server/application/testing/default-categories";
 import { testWorld } from "@/server/application/testing/deps";
 import { OWNER, SEEDED } from "@/server/application/testing/fixtures";
 import { postOperation } from "@/server/application/use-cases/post-operation";
@@ -61,7 +62,10 @@ export async function setupPostingWorld() {
     adjustment: (over: Record<string, unknown> = {}) => ({ ...common(), type: "ADJUSTMENT", accountId: ids.cash, direction: "INCREASE", amount: { currency: "ARS", amount: "5" }, reason: "found cash", ...over }),
   };
 
-  const post = (command: unknown, actor: Actor = OWNER) => postOperation(world.deps, { ledgerId, actor, command });
+  const filed = defaultCategories(world.unitOfWork, ledgerId, OWNER);
+  /** Posts `command` under `categoryId`, or else under a category of its type when the type takes one. */
+  const post = async (command: unknown, actor: Actor = OWNER, categoryId?: string) =>
+    postOperation(world.deps, { ledgerId, actor, command, ...(categoryId !== undefined ? { categoryId } : await filed(command)) });
   const stats = () =>
     run("read", async (tx) => ({
       entries: (await tx.entries.all()).length,

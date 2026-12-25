@@ -30,6 +30,19 @@ describe("useIdempotencyKey", () => {
     expect(result.current.key).toMatch(UUID);
     expect(result.current.key).not.toBe(first);
   });
+
+  it("works over http on a network address, where crypto.randomUUID does not exist", () => {
+    vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) });
+    try {
+      const { result } = renderHook(() => useIdempotencyKey());
+      const first = result.current.key;
+      act(() => result.current.reset());
+      expect(result.current.key).toMatch(UUID);
+      expect(result.current.key).not.toBe(first);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("useForm", () => {
@@ -49,6 +62,19 @@ describe("useForm", () => {
     const { result } = renderHook(() => useForm({ schema: pair, initial: { from: "a", to: "a" }, onSubmit: vi.fn() }));
     await act(() => result.current.submit());
     expect(result.current.formError).toBe("Choose two different accounts");
+  });
+
+  it("takes a whole new set of values at once, and forgets what was wrong with the old ones", async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error("No"));
+    const { result } = renderHook(() => useForm({ schema, initial: VALID, onSubmit }));
+    await act(() => result.current.submit());
+    act(() => result.current.replaceValues({ name: "", currency: "ARS" }));
+    expect(result.current.values).toEqual({ name: "", currency: "ARS" });
+    expect(result.current.formError).toBeUndefined();
+    await act(() => result.current.submit());
+    expect(result.current.errors).toEqual({ name: "Enter a name" });
+    act(() => result.current.replaceValues(VALID));
+    expect(result.current.errors).toEqual({});
   });
 
   it("submits what the schema produced", async () => {

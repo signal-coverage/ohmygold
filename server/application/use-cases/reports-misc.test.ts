@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ForbiddenError, NotAMemberError, ValidationError } from "@/server/application/errors";
+import { SYSTEM_KEYS } from "@/server/application/system-keys";
+import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
+import { createCategory } from "@/server/application/use-cases/create-category";
 import { getCashFlow } from "@/server/application/use-cases/get-cash-flow";
 import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
 import { getLedgerOverview } from "@/server/application/use-cases/get-ledger-overview";
@@ -10,6 +13,7 @@ import { getNetWorth } from "@/server/application/use-cases/get-net-worth";
 import { listAccounts } from "@/server/application/use-cases/list-accounts";
 import { listLedgers } from "@/server/application/use-cases/list-ledgers";
 import { listRates } from "@/server/application/use-cases/list-rates";
+import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 import { setDisplayCurrency } from "@/server/application/use-cases/set-display-currency";
 
@@ -31,6 +35,32 @@ describe("period reports", () => {
     expect(ie.totals).toEqual({ income: "0.00", expense: "100.00", net: "-100.00" });
     const cf = await getCashFlow(world.deps, { ledgerId, actor: VIEWER, ...RANGE });
     expect(cf.total).toEqual({ inflow: "1000.00", outflow: "100.00", net: "900.00" });
+  });
+
+  it("shows one row per category, not per account", async () => {
+    const { world, ledgerId, commands, run, ids, lunch } = await setup();
+    // As one recorded before the category was required.
+    forgetCategory(world, ledgerId, lunch.operationId);
+    const base = { ledgerId, actor: OWNER };
+    const spending = await run("read", async (tx) => (await tx.accounts.info()).find((a) => a.systemKey === SYSTEM_KEYS.expenses)!.id);
+    const { id } = await createCategory(world.deps, { ...base, type: "EXPENSE", name: "Comida", icon: "food", colour: "orange" });
+    const spend = (amount: string, accountId: string) =>
+      postOperation(world.deps, { ...base, command: commands.expenseArs(amount, { lines: [{ accountId, amount: { currency: "ARS", amount } }] }), categoryId: id });
+    await spend("30", spending);
+    await spend("20", ids.food);
+    const annulled = await spend("7", spending);
+    await reverseOperation(world.deps, { ...base, operationId: annulled.operationId, idempotencyKey: "annul", reason: "oops" });
+    // A deleted category keeps naming what was spent under it.
+    await run("write", (tx) => tx.categories.update(id, { status: "DELETED" }));
+
+    const report = await getIncomeExpense(world.deps, { ...base, ...RANGE });
+
+    // The lunch posted by `setup` has no category, so it stays under its account.
+    expect(report.categories.map((c) => [c.accountId, c.name, c.total])).toEqual([
+      [id, "Comida", "50.00"],
+      [ids.food, "Food", "100.00"],
+    ]);
+    expect(report.totals.expense).toBe("150.00");
   });
 
   it("the bridge reconciles over a ledger with a reversal", async () => {

@@ -2,6 +2,7 @@
 
 import { Form } from "@/components/Form";
 import { Button } from "@/components/ui/Button";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { TextField } from "@/components/ui/TextField";
 import { addDays } from "@/lib/format";
 import { useReopenForm } from "./hooks";
@@ -27,9 +28,8 @@ export function ReopenForm(props: ReopenFormProps) {
       }
     >
       <p>Los días posteriores al que elija se podrán modificar otra vez, así que los informes ya usados pueden dejar de coincidir.</p>
-      <TextField
+      <DatePicker
         label="Mantener bloqueado hasta"
-        type="date"
         max={addDays(lockedThrough, -1)}
         value={values.date}
         onChange={(date) => setField("date", date)}

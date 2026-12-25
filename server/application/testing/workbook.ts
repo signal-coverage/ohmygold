@@ -17,7 +17,7 @@ export function inCodeNames(issue: WorkbookIssue): WorkbookIssue {
 export function sampleWorkbook(): WorkbookData {
   return {
     meta: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       exportCode: "7d3a7a0e-6a55-4a0b-9f0b-0d8f4a4f6a10",
       functionalCurrency: "ARS",
       ruleVersion: 1,
@@ -32,8 +32,12 @@ export function sampleWorkbook(): WorkbookData {
       { at: { sheet: "Accounts", row: 2 }, key: "ACC-1", name: "Opening Balances", kind: "EQUITY", subtype: "SYSTEM", openedAt: "1900-01-01", status: "OPEN", systemKey: "OPENING_BALANCES" },
       { at: { sheet: "Accounts", row: 3 }, key: "ACC-2", name: " Wallet <&> \"x\" ", kind: "ASSET", subtype: "WALLET", currency: "ETH", openedAt: "2026-01-01", status: "OPEN" },
       { at: { sheet: "Accounts", row: 4 }, key: "ACC-3", parent: "ACC-2", name: "'tis 家計 🪙", kind: "ASSET", subtype: "WALLET", currency: "ETH", openedAt: "2026-01-01", status: "CLOSED" },
+      { at: { sheet: "Accounts", row: 5 }, key: "ACC-4", name: "Gastos", kind: "EXPENSE", subtype: "SYSTEM", openedAt: "1900-01-01", status: "OPEN", systemKey: "EXPENSES" },
     ],
-    categories: [{ at: { sheet: "Categories", row: 2 }, key: "CAT-1", name: "+Food", kind: "EXPENSE", subtype: "FOOD", openedAt: "2026-01-01", status: "OPEN" }],
+    categories: [
+      { at: { sheet: "Categories", row: 2 }, key: "CAT-1", type: "EXPENSE", name: "+Food", icon: "food", colour: "orange", status: "ACTIVE" },
+      { at: { sheet: "Categories", row: 3 }, key: "CAT-2", type: "TRANSFER", name: "Old", icon: "other", colour: "neutral", status: "DELETED" },
+    ],
     rates: [
       { at: { sheet: "Rates", row: 2 }, key: "RATE-1", base: "ETH", quote: "ARS", rate: "3000000.123456789012345678", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" },
       { at: { sheet: "Rates", row: 3 }, key: "RATE-2", base: "ETH", quote: "ARS", rate: "0.1", effectiveAt: "2026-03-09T00:00:00.000Z", source: "@blue", sourceType: "IMPORTED", supersedes: "RATE-1" },
@@ -48,9 +52,10 @@ export function sampleWorkbook(): WorkbookData {
         externalRef: "-7",
         evidenceRef: "line one\r\nline two\ttab \u0007 _x0041_ _x0042\u0001",
         ruleVersion: 1,
-        payload: { type: "EXPENSE", assetAccountId: "ACC-2", lines: [{ accountId: "CAT-1", amount: { currency: "ETH", amount: "0.000000000000000001" } }] },
+        payload: { type: "EXPENSE", assetAccountId: "ACC-2", lines: [{ accountId: "ACC-4", amount: { currency: "ETH", amount: "0.000000000000000001" } }] },
         originalRecordedAt: "2026-03-10T15:00:00.000Z",
         originalCreatedBy: "u1",
+        category: "CAT-1",
         lotOrder: [2, 1],
         summary: "+Food 0.000000000000000001 ETH",
       },
@@ -67,7 +72,7 @@ export function sampleWorkbook(): WorkbookData {
     ],
     journal: [
       { at: { sheet: "Journal", row: 2 }, accountKey: "ACC-2", currency: "ETH", native: "-0.000000000000000001", functional: "-12345678901234567890.12" },
-      { at: { sheet: "Journal", row: 3 }, accountKey: "CAT-1", currency: "ETH", native: "0.000000000000000001", functional: "12345678901234567890.12" },
+      { at: { sheet: "Journal", row: 3 }, accountKey: "ACC-4", currency: "ETH", native: "0.000000000000000001", functional: "12345678901234567890.12" },
     ],
   };
 }

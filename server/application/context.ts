@@ -4,7 +4,7 @@ import type { Ids, LedgerRecord, LedgerTx, OperationRecord } from "@/server/appl
 import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec, systemAccountsFor } from "@/server/application/system-keys";
 import { lookupRate, type Account, type ExchangeRate, type PlannedEntry, type PostingContext } from "@/server/domain";
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 const pairKey = (a: string, b: string): string => [a, b].sort().join("/");
 
@@ -20,20 +20,18 @@ export function currencyCodesOf(command: PostCommand): string[] {
       if (command.cost?.kind === "EXPLICIT") add(command.cost.functional);
       break;
     case "INCOME":
-      for (const line of [...command.incomeLines, ...(command.deductionLines ?? [])]) add(line.amount);
+      for (const line of command.incomeLines) add(line.amount);
       break;
     case "EXPENSE":
       for (const line of command.lines) add(line.amount);
       break;
     case "TRANSFER":
       add(command.amount);
-      add(command.fee?.amount);
       break;
     case "CONVERSION":
       add(command.from);
       add(command.to);
       add(command.executedFunctional);
-      add(command.fee?.amount);
       break;
     case "ADJUSTMENT":
       add(command.amount);

@@ -63,20 +63,18 @@ describe("planOperation", () => {
     expect(summary(planOperation(makeContext({ lots: lots() }).ctx, command, currencies))).toEqual(summary(expected));
   });
 
-  it("plans a transfer with a fee like planTransfer", () => {
+  it("plans a transfer like planTransfer", () => {
     const command = parsePostCommand({
       ...META,
       type: "TRANSFER",
       fromAccountId: "bank-usdc",
       toAccountId: "wallet-usdc-2",
       amount: { currency: "USDC", amount: "100" },
-      fee: { amount: { currency: "USDC", amount: "1" }, expenseAccountId: "expense-fees" },
     });
     const expected = planTransfer(makeContext({ lots: lots() }).ctx, {
       fromAccountId: "bank-usdc",
       toAccountId: "wallet-usdc-2",
       amount: usdc("100"),
-      fee: { amount: usdc("1"), expenseAccountId: "expense-fees" },
     });
     expect(summary(planOperation(makeContext({ lots: lots() }).ctx, command, currencies))).toEqual(summary(expected));
   });

@@ -4,7 +4,7 @@ import { Select } from "@/components/ui/Select";
 import { accountOptions } from "@/lib/accounts/options";
 import type { AccountPickerProps } from "./types";
 
-/** One of the form's accounts or categories. */
+/** One of the form's accounts. */
 export function AccountPicker({ form, book, field, label, offered }: AccountPickerProps) {
   return (
     <Select

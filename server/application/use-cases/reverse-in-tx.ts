@@ -23,8 +23,8 @@ export interface ReversedOperation {
 
 /**
  * Stores the mirror of `operationId` inside the caller's write unit of work: a REVERSAL operation and entry, lots
- * restored or voided. It does not look at idempotency and does not write the audit row, so a correction can reverse and
- * post a replacement in one transaction with one audit row.
+ * restored or voided, under the original's category. It does not look at idempotency and does not write the audit row,
+ * so a correction can reverse and post a replacement in one transaction with one audit row.
  */
 export async function reverseInTx(
   tx: LedgerTx,
@@ -76,6 +76,9 @@ export async function reverseInTx(
     reversesOperationId: operationId,
     ...provenanceFields(input.original),
   });
+  // The reversal takes the original's category, so a report can place any entry by its own operation.
+  const categoryId = await tx.categories.labelOf(operationId);
+  if (categoryId !== null) await tx.categories.label(reversalOperationId, categoryId);
 
   const postings: PostedPosting[] = plan.mirror.map((p) => ({ ...p, id: ids.newId() }));
   const entryId = ids.newId();

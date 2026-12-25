@@ -6,7 +6,7 @@ import { trpc } from "@/lib/trpc/client";
 export function useRefreshBooks(): () => void {
   const utils = trpc.useUtils();
   return () => {
-    for (const books of [utils.account, utils.operation, utils.report, utils.audit]) void books.invalidate();
+    for (const books of [utils.account, utils.operation, utils.report, utils.audit, utils.wallet, utils.category]) void books.invalidate();
   };
 }
 

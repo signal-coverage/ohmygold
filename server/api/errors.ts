@@ -20,6 +20,7 @@ function codeOf(error: ApplicationError | DomainError): Code | undefined {
     case "LEDGER_NOT_FOUND":
     case "OPERATION_NOT_FOUND":
     case "ACCOUNT_NOT_FOUND":
+    case "CATEGORY_NOT_FOUND":
       return "NOT_FOUND";
     case "IDEMPOTENCY_CONFLICT":
     case "CONCURRENCY":

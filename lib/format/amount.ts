@@ -39,6 +39,14 @@ export function parseAmountInput(
   return { ok: true, value: isNegative && /[1-9]/.test(value) ? `-${value}` : value };
 }
 
+/** The figure a typed amount says, however it is written, to tell two of them apart. What says none stays as it is. */
+export function figureOf(text: string): string {
+  // More decimals than any currency has: whether there are too many is for the field's own check.
+  const parsed = parseAmountInput(text, 18);
+  if (!parsed.ok) return text;
+  return parsed.value.includes(".") ? parsed.value.replace(/\.?0+$/, "") : parsed.value;
+}
+
 const MARK_NAMES = { ",": "coma", ".": "punto" } as const;
 const ARTICLES = { ",": "La", ".": "El" } as const;
 

@@ -7,6 +7,16 @@ import { valueAmount, type ValuationPolicy } from "@/server/domain/reports/valua
 import { KIND_ORDER, compareText, type ReportAccount, type UnvaluedLine } from "@/server/domain/reports/types";
 
 const FX_KEYS = new Set(["REALIZED_FX_GAIN", "REALIZED_FX_LOSS"]);
+/** The system accounts that hold labelled spending and income; what it was for is the operation's category. */
+const CATEGORY_HOLDER_KEYS = new Set(["EXPENSES", "INCOME"]);
+
+/**
+ * Whether what an income or expense account takes is filed under the operation's category: one of the user's own, or one of
+ * the two system accounts for spending and income. The others only keep the books.
+ */
+export function holdsCategory(account: Pick<ReportAccount, "isSystem" | "systemKey">): boolean {
+  return !account.isSystem || CATEGORY_HOLDER_KEYS.has(account.systemKey ?? "");
+}
 
 interface Range {
   entries: readonly PostedEntry[];
@@ -16,11 +26,20 @@ interface Range {
   to: string;
 }
 
+export interface CategoryLabel {
+  id: string;
+  name: string;
+  /** The kind of operation the category is for: a transfer and a conversion have categories too. */
+  type: string;
+}
+
 export interface IncomeExpenseInput extends Range {
   display: Currency;
   functional: Currency;
   rates: readonly ExchangeRate[];
   policy: ValuationPolicy;
+  /** operationId -> its category, which then takes the place of the account in the report's rows. */
+  labels?: ReadonlyMap<string, CategoryLabel>;
 }
 
 export interface IncomeExpenseReport {
@@ -29,6 +48,7 @@ export interface IncomeExpenseReport {
   displayCurrency: string;
   basis: { rateSource: string; maxAgeMs: number; valuation: "rate at each entry date" };
   months: { month: string; income: string; expense: string; net: string }[];
+  /** `accountId` is the category's id on a row of labelled operations, so it is not always an account. */
   categories: { accountId: string; name: string; kind: AccountKind; parentId?: string; byMonth: Record<string, string>; total: string }[];
   /** Realized FX gain positive, loss negative; never part of income or expense. */
   realizedFx: { byMonth: Record<string, string>; total: string };
@@ -65,11 +85,26 @@ function inRange(entries: readonly PostedEntry[], r: Range): { entry: PostedEntr
 const add = (map: Map<string, Decimal>, key: string, value: string) => map.set(key, (map.get(key) ?? d("0")).plus(value));
 const sum = (values: Iterable<Decimal>) => [...values].reduce((a, b) => a.plus(b), d("0"));
 
+interface CategoryRow {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  parentId?: string;
+  byMonth: Map<string, Decimal>;
+}
+
+/** The row a posting counts in: its operation's category, else its account. */
+function rowOf(account: ReportAccount, label: CategoryLabel | undefined): Omit<CategoryRow, "byMonth"> {
+  // A category's row holds one kind only: the tax withheld from a labelled salary is not salary.
+  if (holdsCategory(account) && label?.type === account.kind) return { id: label.id, name: label.name, kind: account.kind };
+  return { id: account.id, name: account.name, kind: account.kind, ...(account.parentId !== undefined && { parentId: account.parentId }) };
+}
+
 /** Income and expense per local month and category, in the display currency, each posting valued at the rate of its own entry date. */
 export function incomeExpense(input: IncomeExpenseInput): IncomeExpenseReport {
   const scale = input.display.scale;
   const byId = new Map(input.accounts.map((a) => [a.id, a]));
-  const perAccount = new Map<string, Map<string, Decimal>>();
+  const rows = new Map<string, CategoryRow>();
   const fx = new Map<string, Decimal>();
   const unvalued: UnvaluedLine[] = [];
 
@@ -81,48 +116,44 @@ export function incomeExpense(input: IncomeExpenseInput): IncomeExpenseReport {
       // Income and gains are credits (negative); expenses and losses are debits. Realized FX is gain-positive, so both flip.
       const amount = account.kind === "INCOME" || isFx ? p.functionalAmount.negated() : p.functionalAmount;
       const valued = valueAmount(input.rates, amount, input.functional.code, input.display.code, entry.effectiveAt, input.policy, scale);
-      if (!isFx && !perAccount.has(account.id)) perAccount.set(account.id, new Map());
+      const target = isFx ? undefined : rowOf(account, input.labels?.get(entry.operationId));
+      if (target !== undefined && !rows.has(target.id)) rows.set(target.id, { ...target, byMonth: new Map() });
       if ("unvalued" in valued) {
-        unvalued.push({ accountId: account.id, currency: input.functional.code, at: entry.effectiveAt.toISOString(), reason: valued.unvalued });
+        // The row's id, so that the reader can tell which line misses this amount.
+        unvalued.push({ accountId: target?.id ?? account.id, currency: input.functional.code, at: entry.effectiveAt.toISOString(), reason: valued.unvalued });
         continue;
       }
-      if (isFx) add(fx, month, valued.value);
-      else add(perAccount.get(account.id)!, month, valued.value);
+      add(target === undefined ? fx : rows.get(target.id)!.byMonth, month, valued.value);
     }
   }
 
-  const months = monthsBetween(input.from, input.to);
-  const categories = input.accounts
-    .filter((a) => perAccount.has(a.id))
+  const categories = [...rows.values()]
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || compareText(a.name, b.name) || compareText(a.id, b.id))
-    .map((a) => {
-      const values = perAccount.get(a.id)!;
-      return {
-        accountId: a.id,
-        name: a.name,
-        kind: a.kind,
-        ...(a.parentId !== undefined && { parentId: a.parentId }),
-        byMonth: Object.fromEntries([...values].sort(([x], [y]) => compareText(x, y)).map(([m, v]) => [m, v.toFixed(scale)])),
-        total: sum(values.values()).toFixed(scale),
-      };
-    });
+    .map(({ id, name, kind, parentId, byMonth }) => ({
+      accountId: id,
+      name,
+      kind,
+      ...(parentId !== undefined && { parentId }),
+      byMonth: Object.fromEntries([...byMonth].sort(([x], [y]) => compareText(x, y)).map(([m, v]) => [m, v.toFixed(scale)])),
+      total: sum(byMonth.values()).toFixed(scale),
+    }));
 
   const monthTotal = (kind: AccountKind, month: string) =>
-    sum(input.accounts.filter((a) => a.kind === kind).map((a) => perAccount.get(a.id)?.get(month) ?? d("0")));
-  const rows = months.map((month) => {
+    sum([...rows.values()].filter((row) => row.kind === kind).map((row) => row.byMonth.get(month) ?? d("0")));
+  const totalsByMonth = monthsBetween(input.from, input.to).map((month) => {
     const income = monthTotal("INCOME", month);
     const expense = monthTotal("EXPENSE", month);
     return { month, income, expense, net: income.minus(expense) };
   });
-  const income = sum(rows.map((r) => r.income));
-  const expense = sum(rows.map((r) => r.expense));
+  const income = sum(totalsByMonth.map((r) => r.income));
+  const expense = sum(totalsByMonth.map((r) => r.expense));
 
   return {
     from: input.from,
     to: input.to,
     displayCurrency: input.display.code,
     basis: { rateSource: input.policy.source, maxAgeMs: input.policy.maxAgeMs, valuation: "rate at each entry date" },
-    months: rows.map((r) => ({ month: r.month, income: r.income.toFixed(scale), expense: r.expense.toFixed(scale), net: r.net.toFixed(scale) })),
+    months: totalsByMonth.map((r) => ({ month: r.month, income: r.income.toFixed(scale), expense: r.expense.toFixed(scale), net: r.net.toFixed(scale) })),
     categories,
     realizedFx: {
       byMonth: Object.fromEntries([...fx].sort(([x], [y]) => compareText(x, y)).map(([m, v]) => [m, v.toFixed(scale)])),

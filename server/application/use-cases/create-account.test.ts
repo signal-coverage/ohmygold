@@ -44,25 +44,35 @@ describe("createAccount", () => {
     expect((error as ValidationError).issues.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("accepts an income or expense account with no currency", async () => {
+  it("accepts an equity account with no currency", async () => {
     const { create } = await setup();
-    await expect(create({ kind: "EXPENSE", name: "Rent", subtype: "HOUSING", currency: undefined })).resolves.toHaveProperty("accountId");
+    await expect(create({ kind: "EQUITY", name: "Capital", subtype: "CUSTOM", currency: undefined })).resolves.toHaveProperty("accountId");
+  });
+
+  it.each(["INCOME", "EXPENSE"])("refuses an income or an expense account: %s", async (kind) => {
+    const { create, run } = await setup();
+    const snapshot = () => run("read", async (tx) => ({ accounts: (await tx.accounts.all()).length, audit: (await tx.audit.all()).length }));
+    const before = await snapshot();
+    const error = await create({ kind, name: "Rent", subtype: "HOUSING", currency: undefined }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).issues).toEqual(["kind: las categorías se gestionan en Categorías"]);
+    expect(await snapshot()).toEqual(before);
   });
 
   describe("parent", () => {
     it("must exist in this ledger and be of the same kind", async () => {
       const { create, run, ids } = await setup();
-      const parent = await create({ kind: "EXPENSE", name: "Home", subtype: "HOUSING", currency: undefined });
-      const child = await create({ kind: "EXPENSE", name: "Rent", subtype: "HOUSING", currency: undefined, parentId: parent.accountId });
+      const parent = await create({ name: "Broker" });
+      const child = await create({ name: "Broker cash", parentId: parent.accountId });
       expect((await run("read", (tx) => tx.accounts.all())).some((a) => a.id === child.accountId)).toBe(true);
-      await expect(create({ kind: "EXPENSE", name: "Orphan", subtype: "X", currency: undefined, parentId: randomUUID() })).rejects.toBeInstanceOf(ValidationError);
-      await expect(create({ kind: "INCOME", name: "Mismatch", subtype: "X", currency: undefined, parentId: ids.food })).rejects.toBeInstanceOf(ValidationError);
+      await expect(create({ name: "Orphan", parentId: randomUUID() })).rejects.toBeInstanceOf(ValidationError);
+      await expect(create({ kind: "LIABILITY", name: "Mismatch", parentId: ids.cash })).rejects.toBeInstanceOf(ValidationError);
     });
 
     it("cannot be a system account", async () => {
       const { create, run } = await setup();
-      const system = (await run("read", (tx) => tx.accounts.all())).find((a) => a.isSystem && a.kind === "EXPENSE")!;
-      await expect(create({ kind: "EXPENSE", name: "Under system", subtype: "X", currency: undefined, parentId: system.id })).rejects.toBeInstanceOf(ValidationError);
+      const system = (await run("read", (tx) => tx.accounts.all())).find((a) => a.isSystem && a.kind === "EQUITY")!;
+      await expect(create({ kind: "EQUITY", name: "Under system", currency: undefined, parentId: system.id })).rejects.toBeInstanceOf(ValidationError);
     });
   });
 

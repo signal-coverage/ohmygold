@@ -53,6 +53,7 @@ const EXPECTED_TABLES = [
   "account",
   "audit_log",
   "balance_assertion",
+  "category",
   "currency",
   "exchange_rate",
   "import_record",
@@ -61,6 +62,7 @@ const EXPECTED_TABLES = [
   "ledger_member",
   "lot",
   "lot_consumption",
+  "movement_category",
   "operation",
   "posting",
 ];

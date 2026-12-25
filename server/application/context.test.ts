@@ -58,7 +58,6 @@ describe("loadPostingContext", () => {
       expect(ctx.currencies.get("USDC")?.scale).toBe(6);
       expect(ctx.effectiveAt).toEqual(NOW);
       expect(ctx.system.rounding).toBe(keys.get(SYSTEM_KEYS.rounding));
-      expect(ctx.system.fees).toBe(keys.get(SYSTEM_KEYS.fees));
       expect(ctx.lots).toEqual([]);
       expect(ctx.accounts).toBe(accounts);
       expect([...accounts.values()].some((a) => a.name === SEEDED.cashArs)).toBe(true);
@@ -186,10 +185,10 @@ describe("what a command needs", () => {
   it("lists the distinct currencies a command mentions", () => {
     const conversion = parsePostCommand({ ...META, type: "CONVERSION", fromAccountId: "a", toAccountId: "b", from: money("USDC"), to: money("USD"), executedFunctional: money("ARS") });
     expect(currencyCodesOf(conversion).sort()).toEqual(["ARS", "USD", "USDC"]);
-    const transfer = parsePostCommand({ ...META, type: "TRANSFER", fromAccountId: "a", toAccountId: "b", amount: money("USDC"), fee: { amount: money("USDC"), expenseAccountId: "f" } });
+    const transfer = parsePostCommand({ ...META, type: "TRANSFER", fromAccountId: "a", toAccountId: "b", amount: money("USDC") });
     expect(currencyCodesOf(transfer)).toEqual(["USDC"]);
-    const income = parsePostCommand({ ...META, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "i", amount: money("USDC") }], deductionLines: [{ accountId: "t", amount: money("ARS") }] });
-    expect(currencyCodesOf(income).sort()).toEqual(["ARS", "USDC"]);
+    const income = parsePostCommand({ ...META, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "i", amount: money("USDC") }] });
+    expect(currencyCodesOf(income)).toEqual(["USDC"]);
     const opening = parsePostCommand({ ...META, type: "OPENING_BALANCE", accountId: "a", amount: money("BTC"), cost: { kind: "EXPLICIT", functional: money("ARS") } });
     expect(currencyCodesOf(opening).sort()).toEqual(["ARS", "BTC"]);
   });

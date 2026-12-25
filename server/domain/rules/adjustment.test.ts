@@ -25,7 +25,7 @@ describe("planAdjustment", () => {
 
   it("decreases at carrying cost and never realizes FX, even if spot differs", () => {
     const { ctx, rateCalls } = makeContext({ rates: { "USDC/ARS": "1300" }, lots: [lotA()] });
-    const entry = planAdjustment(ctx, { accountId: "bank-usdc", direction: "DECREASE", amount: Money.of("10", USDC), reason: "fee not recorded" });
+    const entry = planAdjustment(ctx, { accountId: "bank-usdc", direction: "DECREASE", amount: Money.of("10", USDC), reason: "charge not recorded" });
     expect(show(entry.postings)).toEqual([
       ["bank-usdc", "-10", "-12000"],
       ["sys-unreconciled", "10", "12000"],

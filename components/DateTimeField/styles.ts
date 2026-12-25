@@ -1,3 +1,4 @@
 export const FIELDSET = "flex flex-col gap-2";
 export const LEGEND = "text-sm font-medium";
-export const INPUTS = "grid grid-cols-1 gap-3 sm:grid-cols-2";
+/** Side by side where each has room, one below the other in a narrow column. */
+export const INPUTS = "grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3";

@@ -21,7 +21,11 @@
   "dependencies": {
     "@clerk/localizations": "^4.30.0",
     "@clerk/nextjs": "^7.15.3",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@heroui/react": "^3.2.9",
+    "@internationalized/date": "^3.12.4",
     "@neon/config": "^1.19.0",
     "@neon/env": "^2.1.32",
     "@prisma/orm-family-sql": "8.0.0-rc.29",

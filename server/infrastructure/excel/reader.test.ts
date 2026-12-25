@@ -55,7 +55,7 @@ function editPart(part: string, edit: (xml: string) => string): Buffer {
 const rawCell = (sheet: SheetName, address: string, cell: string) => editPart(partOf(sheet), (xml) => xml.replace(new RegExp(`<c r="${address}"[^>]*>.*?</c>`), cell));
 
 /** The sample with one more shared string, and an Operations sheet of `rows` valid-looking rows that all use it in one column. */
-function withRepeatedString(si: string, rows: number, column: "D" | "J" = "J"): Buffer {
+function withRepeatedString(si: string, rows: number, column: "C" | "D" | "J" = "J"): Buffer {
   return editZip(sample, (parts) => {
     const strings = parts.get("xl/sharedStrings.xml")!;
     const index = strings.match(/<si>/g)!.length;
@@ -350,11 +350,12 @@ describe("small files that expand once they are read", () => {
   }, 60_000);
 
   it.each([
-    ["too long for a cell", 40_000, "x", /32,?767/],
-    ["just short enough for a cell", 32_000, "x", /demasiado texto/],
-    ["without any text", 40_000, "", /es obligatorio/],
-  ])("joins a formatted text %s once, not once per cell", async (_, runs, text, message) => {
-    const bytes = withRepeatedString(`<r><t>${text}</t></r>`.repeat(runs), 19_000, "D");
+    ["too long for a cell", 40_000, "x", "D", /32,?767/],
+    ["just short enough for a cell", 32_000, "x", "D", /demasiado texto/],
+    // In the date column: a blank description is allowed, so it would be accepted there.
+    ["without any text", 40_000, "", "C", /es obligatorio/],
+  ] as const)("joins a formatted text %s once, not once per cell", async (_, runs, text, column, message) => {
+    const bytes = withRepeatedString(`<r><t>${text}</t></r>`.repeat(runs), 19_000, column);
     expect(bytes.byteLength).toBeLessThan(MAX_FILE_BYTES);
     const { result, ms } = await timed(() => issuesOf(bytes));
     expect(result[0]!.message).toMatch(message);

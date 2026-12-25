@@ -22,7 +22,7 @@ export function StatementReport({ accounts }: StatementReportProps) {
               {data.lines.length === 0 && <p>No hubo movimientos en este período.</p>}
               <StatementTable statement={data} accountName={accountName} />
               <ReportBasis recorded={toolbar.options.recorded}>
-                {`En el orden en que se registró. Un signo más es un débito: dinero que entra en una cuenta o que se gasta en una categoría. Los valores contables están en ${functionalCurrency}, al tipo de cambio con el que se registró cada operación.`}
+                {`En el orden en que se registró. Un signo más es un débito: dinero que entra en una cuenta o que se gasta. Los valores contables están en ${functionalCurrency}, al tipo de cambio con el que se registró cada operación.`}
               </ReportBasis>
             </>
           )}

@@ -10,6 +10,7 @@ import { AccountForm } from "../AccountForm";
 import { AccountTree } from "../AccountTree";
 import { useAccountsScreen } from "./hooks";
 import { SCREEN } from "./styles";
+import { withoutResultAccounts } from "./utils";
 
 export function AccountsScreen() {
   const { accounts, readOnlyReason, showClosed, setShowClosed, creation } = useAccountsScreen();
@@ -17,7 +18,7 @@ export function AccountsScreen() {
     <div className={SCREEN}>
       <PageHeader
         title="Cuentas"
-        description="Dónde está su dinero y las categorías de las que viene y a las que va."
+        description="Dónde está su dinero."
         actions={
           <Button onPress={() => creation.open(true)} disabledReason={readOnlyReason}>
             Nueva cuenta
@@ -29,11 +30,11 @@ export function AccountsScreen() {
           <>
             {list.every((account) => account.isSystem) && (
               <Alert tone="info" title="Todavía no tiene cuentas">
-                Las de abajo mantienen la contabilidad en orden y vienen con cada libro. Agregue dónde está su dinero y las categorías que usa.
+                Las cuentas marcadas «Sistema» vienen con cada libro y mantienen la contabilidad en orden. Agregue dónde está su dinero.
               </Alert>
             )}
             <Checkbox label="Mostrar cuentas cerradas" isSelected={showClosed} onChange={setShowClosed} />
-            <AccountTree accounts={list} showClosed={showClosed} />
+            <AccountTree accounts={withoutResultAccounts(list)} showClosed={showClosed} />
             <Modal title="Nueva cuenta" isOpen={creation.subject !== undefined} onClose={creation.close}>
               <AccountForm accounts={list} onDone={creation.close} />
             </Modal>

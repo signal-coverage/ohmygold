@@ -18,13 +18,15 @@ const schema = z
   .refine((a) => (a.kind !== "ASSET" && a.kind !== "LIABILITY") || a.currency !== undefined, {
     message: "las cuentas ASSET y LIABILITY necesitan una moneda",
     path: ["currency"],
-  });
+  })
+  .refine((a) => a.kind !== "INCOME" && a.kind !== "EXPENSE", { message: "las categorías se gestionan en Categorías", path: ["kind"] });
 
 export interface CreateAccountInput {
   ledgerId: string;
   actor: Actor;
   /** R15: a UUID the client generated before sending, so a retry cannot create a second account. Omit it to let the server choose. */
   accountId?: string;
+  /** INCOME and EXPENSE are refused: what money came from or went to is a category, not an account. */
   kind: AccountKind;
   name: string;
   subtype: string;

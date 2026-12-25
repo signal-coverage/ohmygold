@@ -1,0 +1,251 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { NotAMemberError } from "@/server/application/errors";
+import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
+import { forgetCategory } from "@/server/application/testing/deps";
+import { OWNER } from "@/server/application/testing/fixtures";
+import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
+import { assignCategory } from "@/server/application/use-cases/assign-category";
+import { closeAccount } from "@/server/application/use-cases/close-account";
+import { createCategory } from "@/server/application/use-cases/create-category";
+import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
+import { getWalletOverview } from "@/server/application/use-cases/get-wallet-overview";
+import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
+
+async function setup() {
+  const wallet = await setupWalletWorld();
+  const commands = walletCommands(wallet);
+  const overview = () => getWalletOverview(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER });
+  const reverse = (operationId: string) =>
+    reverseOperation(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
+  const base = { ledgerId: wallet.ledgerId, actor: OWNER };
+  /** A category beyond the ones the wallet world makes. */
+  const newCategory = async (name: string, type: CategoryType = "EXPENSE", icon: CategoryIconKey = "other", colour: CategoryColourKey = "neutral") =>
+    (await createCategory(wallet.world.deps, { ...base, type, name, icon, colour })).id;
+  /** Posts `command` and files it under the category. */
+  const postUnder = async (categoryId: string, command: Record<string, unknown>) => {
+    const posted = await wallet.post(command);
+    await assignCategory(wallet.world.deps, { ...base, operationId: posted.operationId, categoryId });
+    return posted;
+  };
+  return { ...wallet, commands, overview, reverse, newCategory, postUnder };
+}
+
+/** A month of use: pesos and dollars, spending in two months, one income. */
+async function sampleMonth() {
+  const wallet = await setup();
+  const { post, commands } = wallet;
+  await post(commands.opening("Banco", "1000"));
+  await post(commands.openingUsd("100", "100000"));
+  const groceries = await post(commands.expense("250", "Comida", "2026-03-05"));
+  await post(commands.expenseUsd("10", "Ocio", "2026-03-06"));
+  await post(commands.expense("40", "Comida", "2026-02-20"));
+  await post(commands.income("500", "2026-03-07"));
+  return { ...wallet, groceries };
+}
+
+const balanceOf = (overview: Awaited<ReturnType<typeof getWalletOverview>>, name: string) => overview.accounts.find((a) => a.name === name);
+
+describe("getWalletOverview", () => {
+  it("adds up what is available per currency and what was spent and earned, never converting", async () => {
+    const { overview, category } = await sampleMonth();
+    const o = await overview();
+    const look = { icon: "other", colour: "neutral" };
+
+    expect(o).toMatchObject({ currency: "ARS", month: "2026-03" });
+    expect(o.available).toEqual([
+      { currency: "ARS", amount: "1210" },
+      { currency: "USD", amount: "90" },
+    ]);
+    expect(o.flows.map((f) => f.currency)).toEqual(["ARS", "USD"]);
+    expect(o.flows[0]).toMatchObject({ currency: "ARS", spent: "250", earned: "500" });
+    expect(o.flows[0]!.trend.map((m) => m.month)).toEqual(["2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03"]);
+    expect(o.flows[0]!.trend.at(-2)).toEqual({ month: "2026-02", spent: "40", earned: "0" });
+    expect(o.flows[1]).toMatchObject({ currency: "USD", spent: "10", earned: "0" });
+    expect(o.spending).toEqual([
+      { currency: "ARS", total: "250", categories: [{ categoryId: category("Comida"), name: "Comida", ...look, amount: "250", percent: 100 }] },
+      { currency: "USD", total: "10", categories: [{ categoryId: category("Ocio"), name: "Ocio", ...look, amount: "10", percent: 100 }] },
+    ]);
+  });
+
+  it("lists the money accounts with their balance and whether anything moved them", async () => {
+    const { overview, id } = await sampleMonth();
+    const o = await overview();
+
+    expect(o.accounts.map((a) => a.name)).toEqual(["Banco", "Dólares", "Efectivo"]);
+    expect(balanceOf(o, "Banco")).toEqual({ accountId: id("Banco"), name: "Banco", subtype: "BANK", currency: "ARS", balance: "1210", hasMovements: true });
+    expect(balanceOf(o, "Efectivo")).toMatchObject({ balance: "0", hasMovements: false });
+  });
+
+  it("shows a new wallet as empty, with pesos first", async () => {
+    const { overview } = await setup();
+    const o = await overview();
+
+    expect(o.available).toEqual([
+      { currency: "ARS", amount: "0" },
+      { currency: "USD", amount: "0" },
+    ]);
+    expect(o.flows).toEqual([expect.objectContaining({ currency: "ARS", spent: "0", earned: "0" })]);
+    expect(o.flows[0]!.trend).toHaveLength(6);
+    expect(o.spending).toEqual([{ currency: "ARS", total: "0", categories: [] }]);
+  });
+
+  it("orders this month's categories by amount and gives each its share", async () => {
+    const { post, commands, overview } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.expense("100", "Salud", "2026-03-02"));
+    await post(commands.expense("150", "Comida", "2026-03-03"));
+    await post(commands.expense("50", "Comida", "2026-03-04"));
+
+    const [pesos] = (await overview()).spending;
+
+    expect(pesos!.total).toBe("300");
+    expect(pesos!.categories.map((c) => [c.name, c.amount, c.percent])).toEqual([
+      ["Comida", "200", 67],
+      ["Salud", "100", 33],
+    ]);
+  });
+
+  it("groups spending by category, not by account", async () => {
+    const { commands, overview, reverse, newCategory, postUnder } = await setup();
+    const supermarket = await newCategory("Super", "EXPENSE", "house", "violet");
+    const delivery = await newCategory("Delivery", "EXPENSE", "food", "orange");
+    await postUnder(supermarket, commands.expense("90", "Comida", "2026-03-02"));
+    await postUnder(delivery, commands.expense("100", "Comida", "2026-03-03"));
+    await postUnder(supermarket, commands.expense("60", "Salud", "2026-03-04"));
+    await reverse((await postUnder(delivery, commands.expense("40", "Comida", "2026-03-05"))).operationId);
+
+    const [pesos] = (await overview()).spending;
+
+    expect(pesos!.categories).toEqual([
+      { categoryId: supermarket, name: "Super", icon: "house", colour: "violet", amount: "150", percent: 60 },
+      { categoryId: delivery, name: "Delivery", icon: "food", colour: "orange", amount: "100", percent: 40 },
+    ]);
+  });
+
+  it("counts what is posted to the books' own expense and income accounts, under its category", async () => {
+    const { commands, overview, newCategory, postUnder } = await setup();
+    const supermarket = await newCategory("Super");
+    const salary = await newCategory("Trabajo", "INCOME");
+    await postUnder(supermarket, commands.expense("30", "Comida", "2026-03-02"));
+    await postUnder(salary, commands.income("500", "2026-03-03"));
+
+    const o = await overview();
+
+    expect(o.spending[0]!.categories).toEqual([{ categoryId: supermarket, name: "Super", icon: "other", colour: "neutral", amount: "30", percent: 100 }]);
+    expect(o.flows[0]).toMatchObject({ spent: "30", earned: "500" });
+  });
+
+  // Only what was recorded before the category was required has none.
+  it("files what has no category under the account it was posted to, as the income and expense report does", async () => {
+    const { world, ledgerId, id, post, commands, overview } = await setup();
+    const { operationId } = await post(commands.expense("30", "Comida", "2026-03-02"));
+    forgetCategory(world, ledgerId, operationId);
+
+    expect((await overview()).spending[0]!.categories).toEqual([{ categoryId: id("Gastos"), name: "Gastos", icon: "other", colour: "neutral", amount: "30", percent: 100 }]);
+  });
+
+  it("does not file a posting under a category of another kind, as the income and expense report does not", async () => {
+    const { id, category, post, commands, overview, run } = await setup();
+    const { operationId } = await post(commands.expense("30", "Comida", "2026-03-02"));
+    await run("write", (tx) => tx.categories.label(operationId, category("Sueldo")));
+
+    const o = await overview();
+
+    expect(o.spending[0]!.categories).toEqual([expect.objectContaining({ categoryId: id("Gastos"), name: "Gastos", amount: "30" })]);
+    expect(o.flows[0]).toMatchObject({ spent: "30", earned: "0" });
+  });
+
+  // Only an import or the API writes to such an account.
+  it("counts what an income or expense account of one's own took, as the income and expense report does", async () => {
+    const { world, ledgerId, category, commands, overview, post, run } = await setup();
+    const kiosk = randomUUID();
+    const tips = randomUUID();
+    await run("write", async (tx) => {
+      await tx.accounts.create({ id: kiosk, kind: "EXPENSE", name: "Kiosco", subtype: "FOOD", openedAt: "2026-01-01" });
+      await tx.accounts.create({ id: tips, kind: "INCOME", name: "Propinas", subtype: "SALARY", openedAt: "2026-01-01" });
+    });
+    await post(commands.expense("30", "Comida", "2026-03-02", { lines: [{ accountId: kiosk, amount: { currency: "ARS", amount: "30" } }] }));
+    await post(commands.income("500", "2026-03-03", { incomeLines: [{ accountId: tips, amount: { currency: "ARS", amount: "500" } }] }));
+
+    const o = await overview();
+    const report = await getIncomeExpense(world.deps, { ledgerId, actor: OWNER, from: "2026-03-01", to: "2026-03-31" });
+
+    expect(report.totals).toEqual({ income: "500.00", expense: "30.00", net: "470.00" });
+    expect(o.flows[0]).toMatchObject({ spent: "30", earned: "500" });
+    expect(o.spending[0]!.categories).toEqual([expect.objectContaining({ categoryId: category("Comida"), name: "Comida", amount: "30" })]);
+    expect(report.categories).toContainEqual(expect.objectContaining({ accountId: category("Comida"), name: "Comida", total: "30.00" }));
+  });
+
+  it("counts none of the books' own result accounts but the two for spending and income", async () => {
+    const { id, commands, overview, post } = await setup();
+    await post(commands.expense("4", "Comida", "2026-03-02", { lines: [{ accountId: id("Redondeo"), amount: { currency: "ARS", amount: "4" } }] }));
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "0" });
+    expect(o.spending[0]!.categories).toEqual([]);
+  });
+
+  it("counts neither a move nor an adjustment as spending", async () => {
+    const { post, commands, overview } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.adjustment("DECREASE", "5", "2026-03-03"));
+    await post(commands.transfer("100", "2026-03-04"));
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "0", earned: "0" });
+    expect(o.spending[0]!.categories).toEqual([]);
+    expect(balanceOf(o, "Banco")?.balance).toBe("895");
+    expect(balanceOf(o, "Efectivo")?.balance).toBe("100");
+  });
+
+  it("forgets an annulled expense, both it and its reversal", async () => {
+    const { overview, reverse, groceries } = await sampleMonth();
+    await reverse(groceries.operationId);
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "0", earned: "500" });
+    expect(o.spending[0]).toEqual({ currency: "ARS", total: "0", categories: [] });
+    expect(balanceOf(o, "Banco")?.balance).toBe("1460");
+  });
+
+  it("offers an opening balance again once it is annulled", async () => {
+    const { post, commands, overview, reverse } = await setup();
+    const opening = await post(commands.opening("Banco", "1000"));
+    await reverse(opening.operationId);
+
+    expect(balanceOf(await overview(), "Banco")).toMatchObject({ balance: "0", hasMovements: false });
+  });
+
+  it("leaves what is dated after now out of the figures, though the account has moved", async () => {
+    const { post, commands, overview, id } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.expense("75", "Comida", "2026-03-11"));
+    await post(commands.expense("20", "Comida", "2026-03-11", { assetAccountId: id("Efectivo") }));
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "0" });
+    expect(o.spending[0]!.categories).toEqual([]);
+    expect(balanceOf(o, "Banco")?.balance).toBe("1000");
+    expect(balanceOf(o, "Efectivo")).toMatchObject({ balance: "0", hasMovements: true });
+  });
+
+  it("drops a closed account that holds nothing", async () => {
+    const { world, ledgerId, id, overview } = await setup();
+    await closeAccount(world.deps, { ledgerId, actor: OWNER, accountId: id("Dólares") });
+
+    const o = await overview();
+
+    expect(o.accounts.map((a) => a.name)).toEqual(["Banco", "Efectivo"]);
+    expect(o.available).toEqual([{ currency: "ARS", amount: "0" }]);
+  });
+
+  it("is refused to someone who is not a member", async () => {
+    const { world, ledgerId } = await setup();
+    await expect(getWalletOverview(world.deps, { ledgerId, actor: { userId: "stranger" } })).rejects.toBeInstanceOf(NotAMemberError);
+  });
+});

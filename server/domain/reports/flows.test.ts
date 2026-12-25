@@ -83,6 +83,73 @@ describe("incomeExpense", () => {
   });
 });
 
+describe("incomeExpense by category", () => {
+  const books = [
+    ...accounts,
+    acct("spending", "EXPENSE", { name: "Gastos", systemKey: "EXPENSES" }),
+    acct("earnings", "INCOME", { name: "Ingresos", systemKey: "INCOME" }),
+    acct("rounding", "EXPENSE", { name: "Rounding", systemKey: "ROUNDING" }),
+  ];
+  const eating = { id: "c-eating", name: "Eating out", type: "EXPENSE" };
+  const work = { id: "c-work", name: "Work", type: "INCOME" };
+  const byCategory = { ...base, accounts: books };
+  const spent = (id: string, seq: number, account: string, amount: string) =>
+    entry({ id, seq, at: "2026-03-05T15:00:00Z", lines: [[account, "ARS", amount, amount], ["bank", "ARS", `-${amount}`, `-${amount}`]] });
+
+  it("groups labelled operations by category and leaves realized FX apart", () => {
+    // The same category on a system posting and on an account of the old books, with the FX result of paying in USDC.
+    const card = entry({ id: "s1", seq: 1, at: "2026-03-05T15:00:00Z", lines: [["spending", "ARS", "1200", "1200"], ["usdc", "USDC", "-1", "-1000"], ["fxg", "ARS", "-200", "-200"]] });
+    const old = spent("s2", 2, "food", "300");
+    const unlabelled = spent("s3", 3, "spending", "40");
+    const rounded = spent("s4", 4, "rounding", "1");
+    const paid = entry({ id: "s5", seq: 5, at: "2026-03-06T15:00:00Z", lines: [["bank", "ARS", "5000", "5000"], ["earnings", "ARS", "-5000", "-5000"]] });
+    const labels = new Map([["op-s1", eating], ["op-s2", eating], ["op-s4", eating], ["op-s5", work]]);
+
+    const report = incomeExpense({ ...byCategory, labels, entries: [card, old, unlabelled, rounded, paid] });
+
+    expect(report.categories.map((c) => [c.accountId, c.name, c.kind, c.total])).toEqual([
+      ["c-work", "Work", "INCOME", "5000.00"],
+      ["c-eating", "Eating out", "EXPENSE", "1500.00"],
+      ["spending", "Gastos", "EXPENSE", "40.00"],
+      ["rounding", "Rounding", "EXPENSE", "1.00"],
+    ]);
+    expect(report.realizedFx.total).toBe("200.00");
+    expect(report.totals).toEqual({ income: "5000.00", expense: "1541.00", net: "3459.00" });
+  });
+
+  it("nets a reversal out inside its category", () => {
+    const lunch = spent("s1", 1, "spending", "300");
+    const dinner = spent("s2", 2, "spending", "100");
+    const reversal = entry({ id: "s3", seq: 3, at: "2026-03-06T15:00:00Z", kind: "REVERSAL", reverses: "s1", lines: [["spending", "ARS", "-300", "-300"], ["bank", "ARS", "300", "300"]] });
+    const labels = new Map([["op-s1", eating], ["op-s2", eating], ["op-s3", eating]]);
+
+    const report = incomeExpense({ ...byCategory, labels, entries: [lunch, dinner, reversal] });
+
+    expect(report.categories.map((c) => [c.accountId, c.total])).toEqual([["c-eating", "100.00"]]);
+  });
+
+  it("names the category's row on a posting it could not value", () => {
+    const rates = [rate("r1", "USDC", "ARS", "1000", "2026-01-01T00:00:00Z")];
+    const lunch = spent("s1", 1, "spending", "300");
+
+    const report = incomeExpense({ ...byCategory, labels: new Map([["op-s1", eating]]), entries: [lunch], display: USDC, rates });
+
+    expect(report.unvalued.map((line) => line.accountId)).toEqual(["c-eating"]);
+    expect(report.categories.map((c) => c.accountId)).toEqual(["c-eating"]);
+  });
+
+  it("keeps tax withheld from labelled income out of the income category", () => {
+    const salaryNet = entry({ id: "s1", seq: 1, at: "2026-03-05T15:00:00Z", lines: [["bank", "ARS", "800", "800"], ["earnings", "ARS", "-1000", "-1000"], ["food", "ARS", "200", "200"]] });
+
+    const report = incomeExpense({ ...byCategory, labels: new Map([["op-s1", work]]), entries: [salaryNet] });
+
+    expect(report.categories.map((c) => [c.accountId, c.kind, c.total])).toEqual([
+      ["c-work", "INCOME", "1000.00"],
+      ["food", "EXPENSE", "200.00"],
+    ]);
+  });
+});
+
 describe("cashFlow", () => {
   it("reports inflow, outflow and net of cash accounts per month in the functional currency", () => {
     const report = cashFlow({ accounts, entries: [salary, lunch], from: "2026-02-01", to: "2026-03-31", functional: ARS });

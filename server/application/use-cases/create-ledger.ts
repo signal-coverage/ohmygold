@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IdempotencyConflictError, NotAMemberError, ValidationError } from "@/server/application/errors";
-import type { Actor } from "@/server/application/ports";
+import type { Actor, LedgerTx } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 
@@ -17,6 +17,34 @@ export interface CreateLedgerInput {
   /** Code of a system catalog currency. */
   functionalCurrency: string;
   actor: Actor;
+}
+
+/**
+ * Writes a new ledger inside a `create` unit of work whose ledger does not exist yet: the ledger itself, `actor` as its
+ * OWNER, the system accounts and the audit row.
+ */
+export async function seedLedgerInTx(
+  tx: LedgerTx,
+  deps: UseCaseDeps,
+  input: { ledgerId: string; actor: Actor; name: string; functionalCurrency: string },
+): Promise<void> {
+  const { ledgerId, actor, name, functionalCurrency } = input;
+  if (!(await tx.currencies.all()).some((c) => c.code === functionalCurrency)) {
+    throw new ValidationError([`functionalCurrency: "${functionalCurrency}" no es una moneda del catálogo`]);
+  }
+
+  await tx.ledgers.create({ id: ledgerId, name, functionalCurrency });
+  await tx.members.add(actor.userId, "OWNER");
+  for (const spec of SYSTEM_ACCOUNT_SPECS) {
+    await tx.accounts.create({ id: deps.ids.newId(), kind: spec.kind, name: spec.name, subtype: spec.subtype, systemKey: spec.key, openedAt: SYSTEM_ACCOUNT_OPENED_AT });
+  }
+  await tx.audit.append({
+    actorId: actor.userId,
+    action: "LEDGER_CREATED",
+    entityType: "ledger",
+    entityId: ledgerId,
+    after: { name, functionalCurrency },
+  });
 }
 
 /**
@@ -37,22 +65,7 @@ export async function createLedger(deps: UseCaseDeps, input: CreateLedgerInput):
       return { ledgerId: params.ledgerId, created: false };
     }
 
-    if (!(await tx.currencies.all()).some((c) => c.code === params.functionalCurrency)) {
-      throw new ValidationError([`functionalCurrency: "${params.functionalCurrency}" no es una moneda del catálogo`]);
-    }
-
-    await tx.ledgers.create({ id: params.ledgerId, name: params.name, functionalCurrency: params.functionalCurrency });
-    await tx.members.add(actor.userId, "OWNER");
-    for (const spec of SYSTEM_ACCOUNT_SPECS) {
-      await tx.accounts.create({ id: deps.ids.newId(), kind: spec.kind, name: spec.name, subtype: spec.subtype, systemKey: spec.key, openedAt: SYSTEM_ACCOUNT_OPENED_AT });
-    }
-    await tx.audit.append({
-      actorId: actor.userId,
-      action: "LEDGER_CREATED",
-      entityType: "ledger",
-      entityId: params.ledgerId,
-      after: { name: params.name, functionalCurrency: params.functionalCurrency },
-    });
+    await seedLedgerInTx(tx, deps, { ...params, actor });
     return { ledgerId: params.ledgerId, created: true };
   });
 }

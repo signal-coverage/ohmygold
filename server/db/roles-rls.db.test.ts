@@ -22,6 +22,8 @@ const SCOPED: ReadonlyArray<readonly [table: string, column: string]> = [
   ["balance_assertion", `"ledgerId"`],
   ["audit_log", `"ledgerId"`],
   ["import_record", `"resultingLedgerId"`],
+  ["category", `"ledgerId"`],
+  ["movement_category", `"ledgerId"`],
 ];
 
 interface Tenant extends World {
@@ -63,6 +65,9 @@ async function seedTenant(): Promise<Tenant> {
     [newId(), w.ledgerId, w.currencyId, otherCurrency],
   );
   await db.query(`INSERT INTO import_record (id, "exportCode", "fileHash", "resultingLedgerId", "createdBy") VALUES ($1, 'EXP', $2, $3, 'test')`, [newId(), "f".repeat(64), w.ledgerId]);
+  const categoryId = newId();
+  await db.query(`INSERT INTO category (id, "ledgerId", type, name, icon, colour, "createdBy") VALUES ($1, $2, 'EXPENSE', 'Comida', 'food', 'orange', 'test')`, [categoryId, w.ledgerId]);
+  await db.query(`INSERT INTO movement_category ("operationId", "ledgerId", "categoryId", "createdBy") VALUES ($1, $2, $3, 'test')`, [operationId, w.ledgerId, categoryId]);
   return { ...w, userId, customCurrencyId, operationId };
 }
 
@@ -142,6 +147,23 @@ describe("application role", () => {
       const updated = await c.query(`UPDATE ledger SET name = 'Renamed'`);
       expect(updated.rowCount).toBe(1);
     });
+  });
+
+  it("can rename, restyle and delete a category, and relabel a movement, but not move either elsewhere", async () => {
+    await asApp({ ledgerId: tenantA.ledgerId }, async (c) => {
+      expect((await c.query(`UPDATE category SET name = 'Super', icon = 'house', colour = 'teal', status = 'DELETED'`)).rowCount).toBe(1);
+      expect((await c.query(`UPDATE movement_category SET "categoryId" = "categoryId"`)).rowCount).toBe(1);
+    });
+    for (const statement of [
+      `UPDATE category SET type = 'INCOME'`,
+      `UPDATE movement_category SET "operationId" = "operationId"`,
+      `DELETE FROM category`,
+      `DELETE FROM movement_category`,
+    ]) {
+      await asApp({ ledgerId: tenantA.ledgerId }, async (c) => {
+        await expectSqlError(c.query(statement), SQLSTATE.insufficientPrivilege);
+      });
+    }
   });
 
   it("can read the Prisma contract signature but not write it", async () => {

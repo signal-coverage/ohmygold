@@ -9,8 +9,8 @@ import { LIST } from "./styles";
 import type { IncompleteBannerProps } from "./types";
 
 /** Says which amounts a report leaves out, why, and how to fix it. Renders nothing when nothing is missing. */
-export function IncompleteBanner({ unvalued, into }: IncompleteBannerProps) {
-  const { nameOf, isExpanded, expand } = useIncompleteBanner();
+export function IncompleteBanner({ unvalued, into, names }: IncompleteBannerProps) {
+  const { nameOf, isExpanded, expand } = useIncompleteBanner(names);
   if (unvalued.length === 0) return null;
   const shown = isExpanded ? unvalued : unvalued.slice(0, SHOWN_AT_FIRST);
   return (

@@ -26,37 +26,44 @@ function renderAt(pathname: string, ledgerId?: string) {
   );
 }
 
+const sections = () => within(screen.getByRole("navigation", { name: "Libro" })).getAllByRole("link");
+
 beforeEach(() => {
   nav.ledgerId = undefined;
 });
 
 describe("AppShell", () => {
-  it("links every section of the current ledger", () => {
+  it("links the four sections of the current ledger, each an icon that says its name", () => {
     renderAt(`/l/${LEDGER_A}`, LEDGER_A);
-    const links = within(screen.getByRole("navigation", { name: "Libro" })).getAllByRole("link");
-    expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
-      ["Panel", `/l/${LEDGER_A}`],
-      ["Cuentas", `/l/${LEDGER_A}/accounts`],
-      ["Nueva operación", `/l/${LEDGER_A}/operations/new`],
-      ["Diario", `/l/${LEDGER_A}/journal`],
-      ["Tipos de cambio", `/l/${LEDGER_A}/rates`],
-      ["Saldos declarados", `/l/${LEDGER_A}/assertions`],
-      ["Patrimonio neto", `/l/${LEDGER_A}/reports/net-worth`],
-      ["Ingresos y gastos", `/l/${LEDGER_A}/reports/income-expense`],
-      ["Flujo de fondos", `/l/${LEDGER_A}/reports/cash-flow`],
-      ["Extracto", `/l/${LEDGER_A}/reports/statement`],
-      ["Variación del patrimonio", `/l/${LEDGER_A}/reports/bridge`],
-      ["Importar y exportar", `/l/${LEDGER_A}/import-export`],
-      ["Configuración", `/l/${LEDGER_A}/settings`],
-      ["Auditoría", `/l/${LEDGER_A}/audit`],
-    ]);
-    expect(within(screen.getByRole("list", { name: "Informes" })).getAllByRole("link")).toHaveLength(5);
+    const expected = [
+      ["Inicio", `/l/${LEDGER_A}`],
+      ["Movimientos", `/l/${LEDGER_A}/journal`],
+      ["Reportes", `/l/${LEDGER_A}/reports`],
+      ["Ajustes", `/l/${LEDGER_A}/preferences`],
+    ];
+    const links = sections();
+    expect(links.map((link) => [link.getAttribute("title"), link.getAttribute("href")])).toEqual(expected);
+    links.forEach((link, index) => expect(link).toHaveAccessibleName(expected[index]![0]));
   });
 
-  it("marks only the current route", () => {
-    renderAt(`/l/${LEDGER_A}/reports/bridge`, LEDGER_A);
-    const current = screen.getAllByRole("link").filter((l) => l.hasAttribute("aria-current"));
-    expect(current.map((l) => l.textContent)).toEqual(["Variación del patrimonio"]);
+  it.each([
+    ["", "Inicio"],
+    ["/journal", "Movimientos"],
+    ["/operations/new", "Movimientos"],
+    ["/reports", "Reportes"],
+    ["/reports/bridge", "Reportes"],
+    ["/preferences", "Ajustes"],
+    ["/accounts", "Ajustes"],
+    ["/categories", "Ajustes"],
+    ["/rates", "Ajustes"],
+    ["/assertions", "Ajustes"],
+    ["/audit", "Ajustes"],
+    ["/import-export", "Ajustes"],
+    ["/settings", "Ajustes"],
+  ])('marks only the section that holds "%s": %s', (path, section) => {
+    renderAt(`/l/${LEDGER_A}${path}`, LEDGER_A);
+    const current = sections().filter((link) => link.hasAttribute("aria-current"));
+    expect(current.map((link) => link.getAttribute("title"))).toEqual([section]);
     expect(current[0]).toHaveAttribute("aria-current", "page");
   });
 
@@ -69,21 +76,17 @@ describe("AppShell", () => {
 
   it("has no ledger navigation outside a ledger", () => {
     renderAt("/ledgers/new");
-    expect(screen.queryByRole("navigation", { name: "Libro" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("shows the sections as they are, with no button to open them", () => {
+    renderAt(`/l/${LEDGER_A}`, LEDGER_A);
     expect(screen.queryByRole("button", { name: "Navegación" })).not.toBeInTheDocument();
   });
 
-  it("collapses on small screens behind a button that says whether it is open, and closes on navigation", async () => {
+  it("lets a page take the height left under the top bar", () => {
     renderAt(`/l/${LEDGER_A}`, LEDGER_A);
-    const toggle = screen.getByRole("button", { name: "Navegación" });
-    const navigation = screen.getByRole("navigation", { name: "Libro" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveAttribute("aria-controls", navigation.id);
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    navigation.addEventListener("click", (e) => e.preventDefault());
-    await userEvent.click(within(navigation).getByRole("link", { name: "Diario" }));
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("main")).toHaveClass("flex", "flex-col", "flex-1");
   });
 
   it("lets keyboard users skip the navigation", async () => {

@@ -15,7 +15,7 @@ export function SavedBefore({ form, journalPath, canRepeat }: SavedBeforeProps) 
   return (
     <Alert tone="danger" title={form.formError ?? ""}>
       <span className={WAYS_OUT}>
-        <TextLink href={journalPath}>Abrir el diario</TextLink>
+        <TextLink href={journalPath}>Abrir Movimientos</TextLink>
         {canRepeat && (
           <Button variant="secondary" size="sm" onPress={repeat}>
             Registrar esto como otra operación

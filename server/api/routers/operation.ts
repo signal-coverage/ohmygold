@@ -11,7 +11,9 @@ import { reverseOperation } from "@/server/application/use-cases/reverse-operati
 const command = z.record(z.string(), z.unknown());
 
 export const operationRouter = router({
-  post: protectedProcedure.input(z.object({ ledgerId, command })).mutation(({ ctx, input }) => postOperation(ctx.getDeps(), { ...input, actor: ctx.actor })),
+  post: protectedProcedure
+    .input(z.object({ ledgerId, command, categoryId: z.uuid().optional() }))
+    .mutation(({ ctx, input }) => postOperation(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
   reverse: protectedProcedure
     .input(z.object({ ledgerId, operationId: z.uuid(), idempotencyKey: z.string(), reason: z.string(), effectiveAt: instant.optional() }))
     .mutation(({ ctx, input }) => reverseOperation(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
@@ -22,6 +24,7 @@ export const operationRouter = router({
         operationId: z.uuid(),
         reason: z.string(),
         replacement: command,
+        categoryId: z.uuid().optional(),
         reverseAt: instant.optional(),
         redateIfLocked: z.boolean().optional(),
       }),
@@ -34,6 +37,7 @@ export const operationRouter = router({
         from: localDate.optional(),
         to: localDate.optional(),
         accountId: accountId.optional(),
+        categoryId: z.uuid().optional(),
         cursor: z.string().optional(),
         limit: z.number().int().optional(),
         recordedUpTo: instant.optional(),

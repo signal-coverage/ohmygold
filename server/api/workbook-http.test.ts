@@ -301,6 +301,21 @@ describe("a good file", () => {
     expect(await ledgers()).toHaveLength(1);
   });
 
+  it("names a balance after its account, whatever keys the categories have", async () => {
+    const { handlers, good, data } = await setup();
+    const cash = data.accounts.find((a) => a.name === "Cash ARS")!;
+    const first = data.categories[0]!;
+    // The Category column names categories by their own list, so a category may have the key of an account.
+    const file: WorkbookData = {
+      ...data,
+      categories: data.categories.map((c) => (c === first ? { ...c, key: cash.key } : c)),
+      operations: data.operations.map((o) => (o.category === first.key ? { ...o, category: cash.key } : o)),
+    };
+    const preview = await (await handlers.preview(post({ ...good(), file: new File([await files.write(file) as BlobPart], "ledger.xlsx") }))).json();
+    expect(preview).toMatchObject({ ok: true, issues: [] });
+    expect(preview.balances).toContainEqual(expect.objectContaining({ accountKey: cash.key, accountName: "Cash ARS" }));
+  });
+
   it("imports it under the hash of its bytes, and replays the same request", async () => {
     const { handlers, good, bytes, deps, ledgers } = await setup();
     const fields = good();

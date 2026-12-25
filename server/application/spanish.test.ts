@@ -13,9 +13,8 @@ describe("what the server writes for people", () => {
       "Pérdida por diferencia de cambio",
       "Redondeo",
       "Diferencia sin conciliar",
-      "Comisiones",
-      "Impuestos",
-      "Intereses ganados",
+      "Gastos",
+      "Ingresos",
       "Cambio de moneda USD",
     ]);
   });

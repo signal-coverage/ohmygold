@@ -59,6 +59,20 @@ enum RateOrigin {
   DERIVED       = "DERIVED"
 }
 
+enum CategoryType {
+  @@type("pg/text@1")
+  EXPENSE    = "EXPENSE"
+  INCOME     = "INCOME"
+  TRANSFER   = "TRANSFER"
+  CONVERSION = "CONVERSION"
+}
+
+enum CategoryStatus {
+  @@type("pg/text@1")
+  ACTIVE  = "ACTIVE"
+  DELETED = "DELETED"
+}
+
 model Ledger {
   id                   Uuid         @id @onCreate(uuid(7))
   name                 String
@@ -85,6 +99,8 @@ model Ledger {
   assertions         BalanceAssertion[]
   auditLogs          AuditLog[]
   importRecords      ImportRecord[]
+  categories         Category[]
+  movementCategories MovementCategory[]
 
   @@check(expression: sql`"rateMaxAgeDays" > 0`, name: "ledger_rate_max_age_positive")
   @@check(expression: sql`btrim("defaultRateSource") <> ''`, name: "ledger_default_rate_source_present")
@@ -222,6 +238,7 @@ model Operation {
   supersedes   Operation?     @relation("OperationSupersedes", fields: [ledgerId, supersedesOperationId], references: [ledgerId, id], onDelete: Restrict)
   supersededBy Operation[]    @relation("OperationSupersedes")
   entries      JournalEntry[]
+  categories   MovementCategory[]
 
   @@unique([ledgerId, id])
   @@unique([ledgerId, idempotencyKey])
@@ -366,6 +383,43 @@ model BalanceAssertion {
   @@map("balance_assertion")
 }
 
+// A label on movements, not an accounting account. A deleted one is kept, so the history can still name it.
+model Category {
+  id        Uuid           @id @onCreate(uuid(7))
+  ledgerId  Uuid
+  type      CategoryType
+  name      String
+  icon      String
+  colour    String
+  status    CategoryStatus @default(ACTIVE)
+  createdAt DateTime       @default(now())
+  createdBy String
+
+  ledger    Ledger             @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  movements MovementCategory[]
+
+  @@unique([ledgerId, id])
+  @@rls
+  @@map("category")
+}
+
+// The category of an operation, stored beside it: operations are append-only, and this one can change.
+model MovementCategory {
+  operationId Uuid     @id
+  ledgerId    Uuid
+  categoryId  Uuid
+  createdAt   DateTime @default(now())
+  createdBy   String
+
+  ledger    Ledger    @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
+  operation Operation @relation(fields: [ledgerId, operationId], references: [ledgerId, id], onDelete: Restrict)
+  category  Category  @relation(fields: [ledgerId, categoryId], references: [ledgerId, id], onDelete: Restrict)
+
+  @@index([ledgerId, categoryId])
+  @@rls
+  @@map("movement_category")
+}
+
 model AuditLog {
   id         Uuid                  @id @onCreate(uuid(7))
   ledgerId   Uuid
@@ -473,6 +527,20 @@ policy_all lot_consumption_isolation {
 
 policy_all balance_assertion_isolation {
   target    = BalanceAssertion
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all category_isolation {
+  target    = Category
+  roles     = [ohmygold_app]
+  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
+}
+
+policy_all movement_category_isolation {
+  target    = MovementCategory
   roles     = [ohmygold_app]
   using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
   withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`

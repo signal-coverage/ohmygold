@@ -2,7 +2,7 @@ import { z } from "zod";
 import { localDate } from "@/server/application/use-cases/reports-shared";
 import { WorkbookError, type WorkbookIssue } from "@/server/application/workbook/errors";
 import { collectIssues, shownIssue, type Issues } from "@/server/application/workbook/issues";
-import type { AccountRow, CurrencyRow, JournalRow, OperationRow, RateRow, RowPlace, WorkbookData, WorkbookMeta } from "@/server/application/workbook/model";
+import type { AccountRow, CategoryRow, CurrencyRow, JournalRow, OperationRow, RateRow, RowPlace, WorkbookData, WorkbookMeta } from "@/server/application/workbook/model";
 import {
   CHOICES,
   EXAMPLE_PREFIX,
@@ -93,6 +93,7 @@ function parseAll(sheets: readonly RawSheet[], issues: Issues, limits: ParseLimi
 
   const table = (name: SheetName): Row[] => tableOf(byName.get(name), name, issues);
   const accountKeys = new UniqueKeys();
+  const categoryKeys = new UniqueKeys();
   const rateKeys = new UniqueKeys();
   const operationKeys = new UniqueKeys();
   const currencyCodes = new UniqueKeys();
@@ -103,8 +104,8 @@ function parseAll(sheets: readonly RawSheet[], issues: Issues, limits: ParseLimi
     const code = r.key("Code", currencyCodes);
     return { at: r.at, code, kind: r.choice("Kind", CHOICES.Currencies.Kind), scale: r.integer("Scale", 18) };
   });
-  const accounts = table("Accounts").flatMap((r) => accountRow(r, CHOICES.Accounts.Kind, accountKeys));
-  const categories = table("Categories").flatMap((r) => accountRow(r, CHOICES.Categories.Kind, accountKeys));
+  const accounts = table("Accounts").flatMap((r) => accountRow(r, accountKeys));
+  const categories = table("Categories").flatMap((r) => categoryRow(r, categoryKeys));
   const rates = table("Rates").flatMap((r) => rateRow(r, rateKeys));
   const operationRows = table("Operations");
   refuseTooMuchWork(operationRows, limits);
@@ -339,7 +340,7 @@ function parseMeta(rows: readonly Row[], hasSheet: boolean, issues: Issues): Wor
   };
 }
 
-function accountRow(r: Row, kinds: readonly AccountRow["kind"][], keys: UniqueKeys): AccountRow[] {
+function accountRow(r: Row, keys: UniqueKeys): AccountRow[] {
   if (r.isExample("Key")) return [];
   const system = r.token("System");
   const row: AccountRow = {
@@ -347,7 +348,7 @@ function accountRow(r: Row, kinds: readonly AccountRow["kind"][], keys: UniqueKe
     key: r.key("Key", keys),
     ...optional("parent", r.token("Parent")),
     name: r.required("Name"),
-    kind: r.choice("Kind", kinds),
+    kind: r.choice("Kind", CHOICES.Accounts.Kind),
     subtype: subtypeCode(r.required("Subtype")),
     ...optional("currency", r.token("Currency")),
     openedAt: r.date("OpenedAt"),
@@ -356,6 +357,21 @@ function accountRow(r: Row, kinds: readonly AccountRow["kind"][], keys: UniqueKe
   };
   if ((row.kind === "ASSET" || row.kind === "LIABILITY") && r.isBlank("Currency")) r.report("Currency", `es obligatorio en las cuentas de tipo ${valueLabel("ASSET")} y ${valueLabel("LIABILITY")}`);
   return [row];
+}
+
+function categoryRow(r: Row, keys: UniqueKeys): CategoryRow[] {
+  if (r.isExample("Key")) return [];
+  return [
+    {
+      at: r.at,
+      key: r.key("Key", keys),
+      type: r.choice("Type", CHOICES.Categories.Type),
+      name: r.required("Name"),
+      icon: r.choice("Icon", CHOICES.Categories.Icon),
+      colour: r.choice("Colour", CHOICES.Categories.Colour),
+      status: r.choice("Status", CHOICES.Categories.Status),
+    },
+  ];
 }
 
 function rateRow(r: Row, keys: UniqueKeys): RateRow[] {
@@ -386,13 +402,15 @@ function operationRow(r: Row, keys: UniqueKeys): OperationRow[] {
       key: r.key("Key", keys),
       type,
       effectiveAt: r.instant("EffectiveAt"),
-      description: r.required("Description"),
+      // Blank for a movement its category titles; the payload is checked against it either way.
+      description: r.text("Description") ?? "",
       ...optional("externalRef", r.text("ExternalRef")),
       ...optional("evidenceRef", r.text("EvidenceRef")),
       ...optional("reverses", r.token("Reverses")),
       ...optional("supersedes", r.token("Supersedes")),
       ruleVersion: r.integer("RuleVersion", 1_000_000),
       payload: payloadOf(r),
+      ...optional("category", r.token("Category")),
       ...optional("originalRecordedAt", r.optionalInstant("OriginalRecordedAt")),
       ...optional("originalCreatedBy", r.text("OriginalCreatedBy")),
       ...optional("lotOrder", lotOrderOf(r)),

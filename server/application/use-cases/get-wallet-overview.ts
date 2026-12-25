@@ -1,0 +1,194 @@
+import { z } from "zod";
+import type { CategoryColourKey, CategoryIconKey } from "@/server/application/categories/consts";
+import type { Actor } from "@/server/application/ports";
+import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
+import { categoryOf, entriesAsOf, readReport, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
+import { isCategory, isMoney } from "@/server/application/wallet/accounts";
+import { liveEntries } from "@/server/application/wallet/live-entries";
+import { compareText, computeBalances, d, dateOf, roundHalfEven, type AccountKind, type Decimal } from "@/server/domain";
+
+const schema = z.object({ ledgerId: reportBase.ledgerId, actor: reportBase.actor });
+
+/** How many months, the current one included, the spending and income trend covers. */
+const TREND_MONTHS = 6;
+
+export interface Figure {
+  currency: string;
+  amount: string;
+}
+
+export interface WalletAccount {
+  accountId: string;
+  name: string;
+  subtype: string;
+  currency: string;
+  balance: string;
+  hasMovements: boolean;
+}
+
+export interface MonthFlow {
+  /** `YYYY-MM`. */
+  month: string;
+  spent: string;
+  earned: string;
+}
+
+export interface CurrencyFlow {
+  currency: string;
+  spent: string;
+  earned: string;
+  trend: MonthFlow[];
+}
+
+export interface CategorySpending {
+  /** The category's id, or the account's for what has none: only what was recorded before the category was required. */
+  categoryId: string;
+  name: string;
+  icon: CategoryIconKey;
+  colour: CategoryColourKey;
+  amount: string;
+  percent: number;
+}
+
+export interface CurrencySpending {
+  currency: string;
+  total: string;
+  categories: CategorySpending[];
+}
+
+export interface WalletOverview {
+  /** The functional currency. */
+  currency: string;
+  /** `YYYY-MM` of the caller's wall clock. */
+  month: string;
+  /** The functional currency first, always, then the others by code. */
+  available: Figure[];
+  accounts: WalletAccount[];
+  /** The functional currency first, always, then the others that moved in the trend's months. */
+  flows: CurrencyFlow[];
+  /** This month's, largest category first; the functional currency first, always. */
+  spending: CurrencySpending[];
+}
+
+/** What spending is gathered under. */
+type Group = Pick<CategorySpending, "categoryId" | "name" | "icon" | "colour">;
+
+/** How what is filed under no category looks. */
+const UNCATEGORIZED_LOOK = { icon: "other", colour: "neutral" } as const;
+
+/** One posting to a category: what it adds to the spending or to the income of its month. */
+interface CategoryPosting {
+  month: string;
+  currency: string;
+  kind: AccountKind;
+  group: Group;
+  amount: Decimal;
+}
+
+/**
+ * The home's figures, never converted between currencies. Balances count every entry dated up to now; spending, income
+ * and `hasMovements` count only live operations.
+ */
+export async function getWalletOverview(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor }): Promise<WalletOverview> {
+  return readReport(deps, parseInput(schema, input), overviewOf);
+}
+
+function overviewOf(ctx: ReportContext): WalletOverview {
+  const functional = ctx.functional.code;
+  const month = dateOf(ctx.now).slice(0, 7);
+  const live = liveEntries(ctx.entries);
+  const accounts = walletAccounts(ctx, live);
+  const postings = categoryPostings(ctx, entriesAsOf(live, ctx.now));
+  const months = monthsUpTo(ctx.now);
+  const inTrend = postings.filter((p) => months.includes(p.month));
+
+  return {
+    currency: functional,
+    month,
+    available: currencyOrder(functional, accounts).map((currency) => ({
+      currency,
+      amount: total(accounts.filter((a) => a.currency === currency).map((a) => d(a.balance))).toFixed(),
+    })),
+    accounts,
+    flows: currencyOrder(functional, inTrend).map((currency) => flowOf(currency, months, inTrend)),
+    spending: spendingOf(
+      functional,
+      inTrend.filter((p) => p.month === month && p.kind === "EXPENSE"),
+    ),
+  };
+}
+
+/** The money accounts still in use: open, or closed but with something left in them. */
+function walletAccounts(ctx: ReportContext, live: ReportContext["entries"]): WalletAccount[] {
+  const balances = computeBalances(entriesAsOf(ctx.entries, ctx.now));
+  const moved = new Set(live.flatMap((e) => e.postings.map((p) => p.accountId)));
+  return ctx.accounts.filter(isMoney).flatMap((account) => {
+    const balance = balances.get(account.id)?.native ?? d("0");
+    if (account.status === "CLOSED" && balance.isZero()) return [];
+    const { id: accountId, name, subtype } = account;
+    return [{ accountId, name, subtype, currency: account.currency!, balance: balance.toFixed(), hasMovements: moved.has(accountId) }];
+  });
+}
+
+/** What was posted to the categories, both sides counted as positive: expenses as posted, income negated. */
+function categoryPostings(ctx: ReportContext, entries: ReportContext["entries"]): CategoryPosting[] {
+  const accounts = new Map(ctx.accounts.filter(isCategory).map((a) => [a.id, a]));
+  return entries.flatMap((entry) => {
+    const label = categoryOf(ctx, entry.operationId);
+    return entry.postings.flatMap((posting) => {
+      const account = accounts.get(posting.accountId);
+      if (!account) return [];
+      // As in the income and expense report: a category holds one kind only, and what has none of its own kind counts
+      // under its account.
+      const group: Group =
+        label?.type === account.kind
+          ? { categoryId: label.id, name: label.name, icon: label.icon, colour: label.colour }
+          : { categoryId: account.id, name: account.name, ...UNCATEGORIZED_LOOK };
+      const amount = account.kind === "EXPENSE" ? posting.amount : posting.amount.negated();
+      return [{ month: dateOf(entry.effectiveAt).slice(0, 7), currency: posting.currency.code, kind: account.kind, group, amount }];
+    });
+  });
+}
+
+/** The `YYYY-MM` of the trend's months, oldest first, ending in the month of `now`. */
+function monthsUpTo(now: Date): string[] {
+  return Array.from({ length: TREND_MONTHS }, (_, i) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (TREND_MONTHS - 1 - i), 1)).toISOString().slice(0, 7),
+  );
+}
+
+/** The functional currency, then every other currency among `items`, by code. */
+function currencyOrder(functional: string, items: readonly { currency: string }[]): string[] {
+  const others = new Set(items.map((i) => i.currency));
+  others.delete(functional);
+  return [functional, ...[...others].sort(compareText)];
+}
+
+const total = (amounts: readonly Decimal[]): Decimal => amounts.reduce((sum, amount) => sum.plus(amount), d("0"));
+
+function flowOf(currency: string, months: readonly string[], postings: readonly CategoryPosting[]): CurrencyFlow {
+  const trend = months.map((month) => {
+    const of = (kind: "EXPENSE" | "INCOME") =>
+      total(postings.filter((p) => p.currency === currency && p.month === month && p.kind === kind).map((p) => p.amount)).toFixed();
+    return { month, spent: of("EXPENSE"), earned: of("INCOME") };
+  });
+  const { spent, earned } = trend.at(-1)!;
+  return { currency, spent, earned, trend };
+}
+
+function spendingOf(functional: string, postings: readonly CategoryPosting[]): CurrencySpending[] {
+  return currencyOrder(functional, postings).map((currency) => {
+    const mine = postings.filter((p) => p.currency === currency);
+    const spent = total(mine.map((p) => p.amount));
+    const groups = new Map(mine.map((p) => [p.group.categoryId, p.group]));
+    const categories = [...groups.values()]
+      .map((group) => ({ group, amount: total(mine.filter((p) => p.group.categoryId === group.categoryId).map((p) => p.amount)) }))
+      .sort((a, b) => b.amount.comparedTo(a.amount) || compareText(a.group.name, b.group.name))
+      .map(({ group, amount }) => ({
+        ...group,
+        amount: amount.toFixed(),
+        percent: roundHalfEven(amount.times(d("100")).dividedBy(spent), 0).toNumber(),
+      }));
+    return { currency, total: spent.toFixed(), categories };
+  });
+}

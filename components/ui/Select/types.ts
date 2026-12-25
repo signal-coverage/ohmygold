@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export interface SelectOption {
   value: string;
   label: string;
@@ -11,7 +13,7 @@ export interface SelectProps {
   /** `null` while nothing is chosen. */
   value: string | null;
   onChange: (value: string) => void;
-  description?: string;
+  description?: ReactNode;
   /** Setting it marks the field invalid. */
   errorMessage?: string;
   placeholder?: string;

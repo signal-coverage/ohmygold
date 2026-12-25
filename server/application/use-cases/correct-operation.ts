@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { commandPayload, parsePostCommand, requireUuidAccountIds, type PostCommand } from "@/server/application/commands";
 import { IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, StoreInvariantError } from "@/server/application/errors";
-import type { Actor } from "@/server/application/ports";
+import type { Actor, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { findReplay, postInTx } from "@/server/application/use-cases/post-in-tx";
 import { reverseInTx } from "@/server/application/use-cases/reverse-in-tx";
@@ -19,6 +19,11 @@ export interface CorrectOperationInput {
   reason: string;
   /** The `PostCommand` that takes the original's place. Its idempotency key makes the whole call replay-safe. */
   replacement: unknown;
+  /**
+   * The replacement's category; without one it keeps the original's, if it is of the same type, and is refused if there is
+   * none to keep. The original keeps its own, and so does its reversal.
+   */
+  categoryId?: string;
   /** Date of the reversal; defaults to now. The replacement keeps the date its own command carries. */
   reverseAt?: Date;
   /**
@@ -47,47 +52,82 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
   return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
-    // Redating is deterministic for a given lock date, so the stored payload (which carries the date) replays identically.
-    const replacement = input.redateIfLocked ? redatedAfterLock(requested, ledger) : requested;
-    const payload = commandPayload(replacement);
-
-    const prior = await findReplay(tx, replacement.idempotencyKey, payload);
-    if (prior) {
-      // The key must belong to *this* correction, not to an unrelated post that happens to carry the same payload.
-      if (prior.supersedesOperationId !== operationId) throw new IdempotencyConflictError(replacement.idempotencyKey);
-      const reversal = await tx.operations.reversalOf(operationId);
-      if (!reversal) throw new StoreInvariantError(`la corrección ${prior.id} reemplaza a ${operationId}, que no está anulada`);
-      return { reversalOperationId: reversal.id, operationId: prior.id, replayed: true };
-    }
-
-    const original = await tx.operations.get(operationId);
-    if (!original) throw new OperationNotFoundError(operationId);
-
-    const reversed = await reverseInTx(tx, deps, {
+    return correctInTx(tx, deps, {
       ledger,
+      actor: input.actor,
       operationId,
-      idempotencyKey: `reversal:${replacement.idempotencyKey}`,
       reason,
-      ...(input.reverseAt !== undefined && { requestedEffectiveAt: input.reverseAt }),
+      idempotencyKey: requested.idempotencyKey,
+      ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
+      ...(input.reverseAt !== undefined && { reverseAt: input.reverseAt }),
+      // Redating is deterministic for a given lock date, so the stored payload (which carries the date) replays identically.
+      build: async () => (input.redateIfLocked ? redatedAfterLock(requested, ledger) : requested),
     });
-    const posted = await postInTx(tx, deps, {
-      ledger,
-      command: replacement,
-      supersedes: { operationId },
-      // A correction of a correction still points at the very first record.
-      original: { recordedAt: original.originalRecordedAt ?? original.recordedAt, createdBy: original.originalCreatedBy ?? original.createdBy },
-    });
-
-    await tx.audit.append({
-      actorId: input.actor.userId,
-      action: "OPERATION_CORRECTED",
-      entityType: "operation",
-      entityId: posted.operationId,
-      before: { operationId, payload: original.payload },
-      after: { reversalOperationId: reversed.reversalOperationId, reason, payload },
-    });
-    return { reversalOperationId: reversed.reversalOperationId, operationId: posted.operationId, replayed: false };
   });
+}
+
+export interface CorrectInTxInput {
+  ledger: LedgerRecord;
+  actor: Actor;
+  operationId: string;
+  reason: string;
+  reverseAt?: Date;
+  /** Of the replacement, and so of the whole correction. */
+  idempotencyKey: string;
+  /**
+   * The replacement, which must carry `idempotencyKey`. Called once: after the reversal, so it can read the books without
+   * the original, or with the operation already stored under the key when this is a replay.
+   */
+  build: (prior: OperationRecord | null) => Promise<PostCommand>;
+  /** The replacement's category; see `CorrectOperationInput`. */
+  categoryId?: string;
+}
+
+/** The body of `correctOperation`, for a caller that owns the write unit of work. It handles the replay and the audit row. */
+export async function correctInTx(tx: LedgerTx, deps: UseCaseDeps, input: CorrectInTxInput): Promise<CorrectOperationResult> {
+  const { ledger, operationId, reason, idempotencyKey, categoryId } = input;
+
+  const prior = await tx.operations.byIdempotencyKey(idempotencyKey);
+  if (prior) {
+    await findReplay(tx, idempotencyKey, commandPayload(await input.build(prior)), categoryId);
+    // The key must belong to *this* correction, not to an unrelated post that happens to carry the same payload.
+    if (prior.supersedesOperationId !== operationId) throw new IdempotencyConflictError(idempotencyKey);
+    const reversal = await tx.operations.reversalOf(operationId);
+    if (!reversal) throw new StoreInvariantError(`la corrección ${prior.id} reemplaza a ${operationId}, que no está anulada`);
+    return { reversalOperationId: reversal.id, operationId: prior.id, replayed: true };
+  }
+
+  const original = await tx.operations.get(operationId);
+  if (!original) throw new OperationNotFoundError(operationId);
+
+  const reversed = await reverseInTx(tx, deps, {
+    ledger,
+    operationId,
+    idempotencyKey: `reversal:${idempotencyKey}`,
+    reason,
+    ...(input.reverseAt !== undefined && { requestedEffectiveAt: input.reverseAt }),
+  });
+  const replacement = await input.build(null);
+  // A correction that names no category leaves it as it was.
+  const kept = categoryId === undefined && replacement.type === original.type ? await tx.categories.labelOf(operationId) : null;
+  const posted = await postInTx(tx, deps, {
+    ledger,
+    command: replacement,
+    ...(categoryId !== undefined && { categoryId }),
+    ...(kept !== null && { keptCategoryId: kept }),
+    supersedes: { operationId },
+    // A correction of a correction still points at the very first record.
+    original: { recordedAt: original.originalRecordedAt ?? original.recordedAt, createdBy: original.originalCreatedBy ?? original.createdBy },
+  });
+  await tx.audit.append({
+    actorId: input.actor.userId,
+    action: "OPERATION_CORRECTED",
+    entityType: "operation",
+    entityId: posted.operationId,
+    before: { operationId, payload: original.payload },
+    after: { reversalOperationId: reversed.reversalOperationId, reason, payload: commandPayload(replacement) },
+  });
+  return { reversalOperationId: reversed.reversalOperationId, operationId: posted.operationId, replayed: false };
 }
 
 /** The command dated at the first local day after the lock when its own date is locked; otherwise the command unchanged. */

@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { CATEGORY_TYPES } from "@/server/application/categories/consts";
 import { commandPayload, parsePostCommand, type PostCommand } from "@/server/application/commands";
 import { LedgerNotFoundError, StoreInvariantError } from "@/server/application/errors";
-import type { AccountInfo, Actor, OperationRecord, StoredConsumption } from "@/server/application/ports";
+import type { AccountInfo, Actor, CategoryRecord, OperationRecord, StoredConsumption } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { reversalPayload } from "@/server/application/use-cases/reverse-in-tx";
 import { assignKeys, mapAccountRefs } from "@/server/application/workbook/keys";
@@ -15,9 +16,10 @@ const schema = z.object({ ledgerId: z.uuid(), actor: z.object({ userId: z.string
 const SUMMARY_LENGTH = 500;
 
 /**
- * Copies a whole ledger into the workbook model: every account, rate and operation (reversals and corrections as the
- * pairs they are) plus the totals an import must reproduce. Database ids become local keys. Any member may export, an
- * archived ledger included. The result is a copy, not a backup: importing it creates a new ledger with new ids.
+ * Copies a whole ledger into the workbook model: every account, category, rate and operation (reversals and corrections
+ * as the pairs they are), each movement's current category, and the totals an import must reproduce. Database ids
+ * become local keys. Any member may export, an archived ledger included. The result is a copy, not a backup: importing
+ * it creates a new ledger with new ids.
  */
 export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor }): Promise<{ data: WorkbookData; filename: string }> {
   const { ledgerId, actor } = parseInput(schema, input);
@@ -27,9 +29,11 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
     async (tx) => {
       const ledger = await tx.ledgers.get();
       if (!ledger) throw new LedgerNotFoundError(ledgerId);
-      const [currencies, info, rates, operationList, entries, lots, consumptions, head] = await Promise.all([
+      const [currencies, info, stored, labels, rates, operationList, entries, lots, consumptions, head] = await Promise.all([
         tx.currencies.all(),
         tx.accounts.info(),
+        tx.categories.all(),
+        tx.categories.labels(),
         tx.rates.all(),
         tx.operations.all(),
         tx.entries.all(),
@@ -38,10 +42,10 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
         tx.audit.head(),
       ]);
 
-      const ordered = parentsFirst(info);
-      const accounts = ordered.filter((a) => !isCategory(a));
-      const categories = ordered.filter(isCategory);
-      const accountKeys = new Map([...assignKeys("ACC", accounts.map((a) => a.id)), ...assignKeys("CAT", categories.map((a) => a.id))]);
+      const accounts = parentsFirst(info);
+      const accountKeys = assignKeys("ACC", accounts.map((a) => a.id));
+      const categories = byListAndName(stored);
+      const categoryKeys = assignKeys("CAT", categories.map((c) => c.id));
       const rateKeys = assignKeys("RATE", rates.map((r) => r.id));
       // `seq` is the order the ledger was written in, so replaying the rows in file order repeats its history.
       const operationKeys = assignKeys("OP", entries.map((e) => e.operationId));
@@ -49,8 +53,8 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
       const names = new Map(info.map((a) => [a.id, a.name]));
       const lotOrder = lotOrderOf(lots, consumptions);
 
-      const toAccountRow = (sheet: SheetName) => (a: AccountInfo, i: number): AccountRow => ({
-        at: place(sheet, i),
+      const toAccountRow = (a: AccountInfo, i: number): AccountRow => ({
+        at: place("Accounts", i),
         key: keyOf(accountKeys, a.id),
         ...(a.parentId !== undefined && { parent: keyOf(accountKeys, a.parentId) }),
         name: a.name,
@@ -73,8 +77,8 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
           ...(head && { auditHead: { seq: head.seq, hash: head.hash } }),
         },
         currencies: currencies.map(({ code, kind, scale }, i) => ({ at: place("Currencies", i), code, kind, scale })),
-        accounts: accounts.map(toAccountRow("Accounts")),
-        categories: categories.map(toAccountRow("Categories")),
+        accounts: accounts.map(toAccountRow),
+        categories: categories.map(({ id, type, name, icon, colour, status }, i) => ({ at: place("Categories", i), key: keyOf(categoryKeys, id), type, name, icon, colour, status })),
         rates: rates.map((r, i) => ({
           at: place("Rates", i),
           key: keyOf(rateKeys, r.id),
@@ -91,6 +95,8 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
           if (!operation) throw new StoreInvariantError(`entry ${entry.id} has no operation ${entry.operationId}`);
           const { type, payload } = exportedPayload(operation, entry, ledger.functional.code, accountKeys, operationKeys);
           const places = lotOrder(entry);
+          // The label as it is now: it can change without a new operation. The one on a reversal is a copy of its original's.
+          const categoryId = type === "REVERSAL" ? undefined : labels.get(operation.id);
           return {
             at: place("Operations", i),
             key: keyOf(operationKeys, operation.id),
@@ -103,6 +109,7 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
             ...(operation.supersedesOperationId !== undefined && { supersedes: keyOf(operationKeys, operation.supersedesOperationId) }),
             ruleVersion: operation.ruleVersion,
             payload,
+            ...(categoryId !== undefined && { category: keyOf(categoryKeys, categoryId) }),
             // A correction or an imported operation already points at the very first record.
             originalRecordedAt: (operation.originalRecordedAt ?? operation.recordedAt).toISOString(),
             originalCreatedBy: operation.originalCreatedBy ?? operation.createdBy,
@@ -110,7 +117,7 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
             summary: summaryOf(entry, names),
           };
         }),
-        journal: journalRows(entries, [...accounts, ...categories], accountKeys),
+        journal: journalRows(entries, accounts, accountKeys),
       };
       return { data, filename: `ohmygold-${slug(ledger.name)}-${dateOf(deps.clock.wallNow())}${WORKBOOK_EXTENSION}` };
     },
@@ -118,7 +125,13 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
   );
 }
 
-const isCategory = (a: AccountInfo): boolean => a.kind === "INCOME" || a.kind === "EXPENSE";
+/**
+ * One list after another, each by name. The store orders them by when they were created, which is one instant for all of
+ * an imported ledger's: the copy of a copy would list them in any order.
+ */
+function byListAndName(categories: readonly CategoryRecord[]): CategoryRecord[] {
+  return [...categories].sort((a, b) => CATEGORY_TYPES.indexOf(a.type) - CATEGORY_TYPES.indexOf(b.type) || a.name.localeCompare(b.name, "es") || a.status.localeCompare(b.status));
+}
 
 /** Data rows start under the header, which is row 1. */
 const place = (sheet: SheetName, index: number): RowPlace => ({ sheet, row: index + 2 });

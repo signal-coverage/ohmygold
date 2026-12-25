@@ -13,7 +13,7 @@ export function FirstSteps() {
   if (!canWrite) {
     return (
       <Alert tone="info" title="Todavía no se registró nada">
-        Los saldos y el patrimonio neto aparecen aquí con la primera operación.
+        Los saldos y los movimientos aparecen aquí con la primera operación.
       </Alert>
     );
   }
@@ -24,7 +24,7 @@ export function FirstSteps() {
           <li key={step.label}>
             <span className={STEP}>
               <TextLink href={step.href}>{step.label}</TextLink>
-              {step.isDone && <Badge tone="success">Hecho</Badge>}
+              {step.isDone && <Badge>Hecho</Badge>}
             </span>
             <span className={HINT}>{step.hint}</span>
           </li>

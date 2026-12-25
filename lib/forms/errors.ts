@@ -3,11 +3,12 @@ const UNKNOWN = "Algo salió mal. Inténtelo de nuevo.";
 
 /** Rejections whose own message names ids or machine dates, in words a reader can act on. */
 const EXPLANATIONS: Readonly<Record<string, string>> = {
+  ACCOUNT_HAS_MOVEMENTS: "La cuenta ya tiene movimientos, así que no se puede cargar un saldo inicial. Para corregir el saldo, registre un ajuste desde «Movimientos».",
   ACCOUNT_CLOSED: "Una de estas cuentas está cerrada. Primero reábrala desde Cuentas.",
   ALREADY_REVERSED: "Esta operación ya fue anulada.",
   BEFORE_ACCOUNT_OPEN: "Esa fecha es anterior a la apertura de una de las cuentas. Elija una fecha posterior u otra cuenta.",
   IDEMPOTENCY_CONFLICT: "Ya se guardó un intento anterior, con datos distintos. Revise lo guardado antes de reintentar.",
-  LOT_ACTIVITY_OUT_OF_ORDER: "La cuenta ya tiene operaciones posteriores en esa moneda. Elija una fecha y hora posteriores o anule primero esas operaciones.",
+  LOT_ACTIVITY_OUT_OF_ORDER: "La cuenta ya tiene operaciones posteriores en esa moneda. Elija una fecha y hora posteriores.",
   LOT_IN_USE: "Una operación posterior ya usó el dinero que ingresó con esta. Anule primero esa operación posterior.",
   LOTS_INSUFFICIENT: "La cuenta no tiene tanto en esa fecha. Revise el importe, la cuenta y la fecha.",
   RATE_NOT_FOUND: "No hay un tipo de cambio para esa moneda en esa fecha o antes.",

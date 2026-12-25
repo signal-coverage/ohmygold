@@ -2,28 +2,33 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNTS, BANK_ARS, BANK_USD, SYSTEM_ACCOUNTS } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, SYSTEM_ACCOUNTS } from "@/lib/testing/accounts";
 import { entry } from "@/lib/testing/journal";
 import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import type { ApiHandlers } from "@/lib/testing/renderWithApi";
-import { NOW, balance, netWorth, partialNetWorth } from "@/lib/testing/reports";
+import { NOW, netWorth, partialNetWorth } from "@/lib/testing/reports";
+import { CATEGORIES, movement, overview } from "@/lib/testing/wallet";
 import { AccountsScreen } from "./accounts/components/AccountsScreen";
 import { AssertionsScreen } from "./assertions/components/AssertionsScreen";
 import { AuditScreen } from "./audit/components/AuditScreen";
-import { DashboardScreen } from "./components/DashboardScreen";
+import { CategoriesScreen } from "./categories/components/CategoriesScreen";
+import { HomeScreen } from "./components/HomeScreen";
 import { ImportExportScreen } from "./import-export/components/ImportExportScreen";
 import { JournalScreen } from "./journal/components/JournalScreen";
 import { NewOperationScreen } from "./operations/new/components/NewOperationScreen";
+import { PreferencesScreen } from "./preferences/components/PreferencesScreen";
 import { RatesScreen } from "./rates/components/RatesScreen";
 import { BridgeScreen } from "./reports/bridge/components/BridgeScreen";
 import { CashFlowScreen } from "./reports/cash-flow/components/CashFlowScreen";
 import { IncomeExpenseScreen } from "./reports/income-expense/components/IncomeExpenseScreen";
+import { ReportsScreen } from "./reports/components/ReportsScreen";
 import { NetWorthScreen } from "./reports/net-worth/components/NetWorthScreen";
 import { StatementScreen } from "./reports/statement/components/StatementScreen";
 import { SettingsScreen } from "./settings/components/SettingsScreen";
 
 vi.mock("next/navigation", async () => (await import("@/lib/testing/navigation")).navigationMock("/l/x/page"));
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ userId: "user_1" }) }));
 
 let fetched: ReturnType<typeof vi.fn<typeof fetch>>;
 
@@ -48,13 +53,15 @@ const BASIS = { rateSource: "manual", maxAgeMs: 0 };
 const MONTH = { month: "2026-12", income: "0.00", expense: "0.00", net: "0.00", inflow: "0.00", outflow: "0.00" };
 const DATA: ApiHandlers = {
   "account.list": () => ACCOUNTS,
+  "category.list": () => CATEGORIES,
+  "wallet.overview": () => overview(),
+  "wallet.movements": () => ({ items: [movement()], hasMore: false }),
   "operation.journal": () => ({ items: [entry(1)] }),
   "rate.list": () => [
     { id: "r", base: "USD", quote: "ARS", rate: "1250", effectiveAt: NOW, source: "manual", sourceType: "MANUAL", createdAt: NOW },
   ],
   "audit.integrityCheck": () => ({ findings: [], checkedEntries: 1 }),
   "workbook.imports.list": () => [],
-  "report.balances": () => ({ asOf: NOW, lines: [balance(BANK_ARS, "1000"), balance(BANK_USD, "10")] }),
   "report.netWorth": () => partialNetWorth(),
   "report.incomeExpense": () => ({
     displayCurrency: "ARS",
@@ -83,10 +90,11 @@ const DATA: ApiHandlers = {
 };
 
 const LOADED: [string, ReactNode][] = [
-  ["Panel", <DashboardScreen key="" />],
+  ["Inicio", <HomeScreen key="" />],
   ["Cuentas", <AccountsScreen key="" />],
+  ["Categorías", <CategoriesScreen key="" />],
   ["Nueva operación", <NewOperationScreen key="" />],
-  ["Diario", <JournalScreen key="" />],
+  ["Movimientos", <JournalScreen key="" />],
   ["Tipos de cambio", <RatesScreen key="" />],
   ["Saldos declarados", <AssertionsScreen key="" />],
   ["Patrimonio neto", <NetWorthScreen key="" />],
@@ -100,6 +108,8 @@ const LOADED: [string, ReactNode][] = [
 const STILL: [string, ReactNode][] = [
   ["Configuración", <SettingsScreen key="" />],
   ["Auditoría", <AuditScreen key="" />],
+  ["Reportes", <ReportsScreen key="" />],
+  ["Ajustes", <PreferencesScreen key="" />],
 ];
 const PAGES = [...LOADED, ...STILL];
 
@@ -166,17 +176,18 @@ describe("a ledger with nothing in it", () => {
   const EMPTY: ApiHandlers = {
     ...DATA,
     "account.list": () => SYSTEM_ACCOUNTS,
+    "wallet.overview": () => overview({ accounts: [] }),
+    "wallet.movements": () => ({ items: [], hasMore: false }),
     "operation.journal": () => ({ items: [] }),
     "rate.list": () => [],
-    "report.balances": () => ({ asOf: NOW, lines: [] }),
     "report.netWorth": () => netWorth({ lines: [], total: "0.00" }),
   };
 
   it.each([
-    ["Panel", <DashboardScreen key="" />, "Todavía no se registró nada. Así se empieza."],
+    ["Inicio", <HomeScreen key="" />, "Todavía no se registró nada. Así se empieza."],
     ["Cuentas", <AccountsScreen key="" />, "Todavía no tiene cuentas"],
     ["Nueva operación", <NewOperationScreen key="" />, "Todavía no hay una cuenta en la que registrar"],
-    ["Diario", <JournalScreen key="" />, "Todavía no se registró nada."],
+    ["Movimientos", <JournalScreen key="" />, "Todavía no se registró nada."],
     ["Saldos declarados", <AssertionsScreen key="" />, "Todavía no hay una cuenta para la cual declarar un saldo"],
     ["Patrimonio neto", <NetWorthScreen key="" />, "Ninguna cuenta tenía saldo entonces."],
     ["Ingresos y gastos", <IncomeExpenseScreen key="" />, "No hubo ingresos ni gastos en este período"],

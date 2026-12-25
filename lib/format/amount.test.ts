@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { amountErrorMessage, parseAmountInput } from "@/lib/format/amount";
+import { amountErrorMessage, figureOf, parseAmountInput } from "@/lib/format/amount";
 import { toInputText } from "@/lib/format/decimal";
+
+describe("figureOf", () => {
+  it("reads two ways of writing one figure alike", () => {
+    for (const text of ["1234,5", "1.234,50", " 01234,500 "]) expect(figureOf(text)).toBe("1234.5");
+    expect(figureOf("10,00")).toBe("10");
+    expect(figureOf("100")).toBe("100");
+  });
+
+  it("leaves what says no figure as it is", () => {
+    expect(figureOf("")).toBe("");
+    expect(figureOf("1.5")).toBe("1.5");
+  });
+});
 
 describe("parseAmountInput", () => {
   it.each([

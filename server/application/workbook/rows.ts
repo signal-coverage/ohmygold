@@ -34,7 +34,10 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
     Meta: table("Meta", fields.map(([field, Value]) => ({ Field: META_LABELS[field], Value }))),
     Currencies: table("Currencies", data.currencies.map((c) => ({ Code: c.code, Kind: valueLabel(c.kind), Scale: String(c.scale) }))),
     Accounts: table("Accounts", data.accounts.map(account)),
-    Categories: table("Categories", data.categories.map(account)),
+    Categories: table(
+      "Categories",
+      data.categories.map((c) => ({ Key: c.key, Type: valueLabel(c.type), Name: c.name, Icon: valueLabel(c.icon), Colour: valueLabel(c.colour), Status: valueLabel(c.status) })),
+    ),
     Rates: table(
       "Rates",
       data.rates.map((r) => ({
@@ -61,6 +64,7 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
         Supersedes: o.supersedes,
         RuleVersion: String(o.ruleVersion),
         Payload: JSON.stringify(o.payload),
+        Category: o.category,
         OriginalRecordedAt: o.originalRecordedAt,
         OriginalCreatedBy: o.originalCreatedBy,
         LotOrder: o.lotOrder?.join(" "),

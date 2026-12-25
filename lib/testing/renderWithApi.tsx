@@ -3,6 +3,7 @@ import { render, type RenderResult } from "@testing-library/react";
 import { TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import type { ReactNode } from "react";
+import { LocaleProvider } from "@/components/ui/LocaleProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 import { trpc } from "@/lib/trpc/client";
 import type { AppRouter } from "@/server/api/root";
@@ -47,7 +48,9 @@ export function renderWithApi(ui: ReactNode, handlers: ApiHandlers): RenderResul
     wrapper: ({ children }) => (
       <trpc.Provider client={client} queryClient={queryClient}>
         <QueryClientProvider client={queryClient}>
-          <ToastProvider>{children}</ToastProvider>
+          <LocaleProvider>
+            <ToastProvider>{children}</ToastProvider>
+          </LocaleProvider>
         </QueryClientProvider>
       </trpc.Provider>
     ),

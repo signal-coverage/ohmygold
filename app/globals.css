@@ -9,6 +9,15 @@
 
 /* Colours come from HeroUI's theme variables. Keep every rule in a layer: unlayered CSS beats all utilities. */
 @layer base {
+  /* The app's look, over HeroUI's: what it derives from these (hover, soft and focus colours) is worked out on the root. */
+  :root {
+    --background: oklch(0.96 0.004 286);
+    --surface: var(--white);
+    --accent: var(--eclipse);
+    --accent-foreground: var(--snow);
+    --radius: 0.75rem;
+  }
+
   html {
     height: 100%;
   }

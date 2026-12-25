@@ -2,6 +2,7 @@ import type { LedgerTx } from "@/server/application/ports";
 import { createAccounts } from "@/server/infrastructure/prisma/store/accounts";
 import { createAssertions } from "@/server/infrastructure/prisma/store/assertions";
 import { createAudit } from "@/server/infrastructure/prisma/store/audit";
+import { createCategories } from "@/server/infrastructure/prisma/store/categories";
 import { createCurrencies } from "@/server/infrastructure/prisma/store/currencies";
 import { createEntries } from "@/server/infrastructure/prisma/store/entries";
 import { createImports } from "@/server/infrastructure/prisma/store/imports";
@@ -27,5 +28,6 @@ export function createLedgerTx(tx: DbTx, env: StoreEnv): LedgerTx {
     audit: createAudit(tx, env),
     assertions: createAssertions(tx, env),
     imports: createImports(tx, env),
+    categories: createCategories(tx, env),
   };
 }

@@ -1,26 +1,25 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
-import { MenuIcon } from "@/components/icons";
+import { Suspense } from "react";
 import { LedgerSwitcher } from "@/components/LedgerSwitcher";
-import { Button } from "@/components/ui/Button";
-import { BAR, BRAND, MENU, MENU_ICON, SPACER } from "./styles";
-import type { TopBarProps } from "./types";
+import { NavBar } from "../NavBar";
+import { BAR, BRAND, END, START } from "./styles";
 
-export function TopBar({ navigation }: TopBarProps) {
+export function TopBar() {
   return (
     <header className={BAR}>
-      {navigation !== undefined && (
-        <div className={MENU}>
-          <Button variant="ghost" isIconOnly ariaLabel="Navegación" ariaExpanded={navigation.isOpen} ariaControls={navigation.id} onPress={navigation.toggle}>
-            <MenuIcon aria-hidden="true" className={MENU_ICON} />
-          </Button>
-        </div>
-      )}
-      <span className={BRAND}>OhMyGold</span>
-      <LedgerSwitcher />
-      <div className={SPACER} />
-      <UserButton />
+      <div className={START}>
+        <span className={BRAND}>OhMyGold</span>
+        <LedgerSwitcher />
+      </div>
+      {/* The navigation reads the URL, which Cache Components only allows under Suspense. */}
+      <Suspense>
+        <NavBar />
+      </Suspense>
+      <div className={END}>
+        <UserButton />
+      </div>
     </header>
   );
 }
