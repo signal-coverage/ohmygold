@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ForbiddenError, NotAMemberError, ValidationError } from "@/server/application/errors";
+import { NotAMemberError, ValidationError } from "@/server/application/errors";
 import { SYSTEM_KEYS } from "@/server/application/system-keys";
 import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
@@ -14,7 +14,6 @@ import { listAccounts } from "@/server/application/use-cases/list-accounts";
 import { listLedgers } from "@/server/application/use-cases/list-ledgers";
 import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
-import { setDisplayCurrency } from "@/server/application/use-cases/set-display-currency";
 
 const VIEWER = { userId: "viewer" };
 const RANGE = { from: "2026-03-01", to: "2026-03-31" };
@@ -130,35 +129,6 @@ describe("period reports", () => {
   });
 });
 
-describe("display currency setting", () => {
-  it("a VIEWER can set it, and still cannot post", async () => {
-    const { world, ledgerId, post, commands } = await setup();
-    await setDisplayCurrency(world.deps, { ledgerId, actor: VIEWER, currency: "USDC" });
-    await expect(post(commands.expenseArs("1"), VIEWER)).rejects.toBeInstanceOf(ForbiddenError);
-    expect(await getLedgerOverview(world.deps, { ledgerId, actor: VIEWER })).toMatchObject({ displayCurrency: "USDC" });
-  });
-
-  it("clears with null and rejects an unknown code", async () => {
-    const { world, ledgerId } = await setup();
-    await setDisplayCurrency(world.deps, { ledgerId, actor: OWNER, currency: "USDC" });
-    await setDisplayCurrency(world.deps, { ledgerId, actor: OWNER, currency: null });
-    expect(await getLedgerOverview(world.deps, { ledgerId, actor: OWNER })).toMatchObject({ displayCurrency: "ARS" });
-    await expect(setDisplayCurrency(world.deps, { ledgerId, actor: OWNER, currency: "XXX" })).rejects.toBeInstanceOf(ValidationError);
-  });
-
-  it("writes no audit row and no journal entry (R8)", async () => {
-    const { world, ledgerId, stats } = await setup();
-    const before = await stats();
-    await setDisplayCurrency(world.deps, { ledgerId, actor: VIEWER, currency: "USDC" });
-    expect(await stats()).toEqual(before);
-  });
-
-  it("a stranger cannot set it", async () => {
-    const { world, ledgerId } = await setup();
-    await expect(setDisplayCurrency(world.deps, { ledgerId, actor: { userId: "stranger" }, currency: "USDC" })).rejects.toBeInstanceOf(NotAMemberError);
-  });
-});
-
 describe("discovery", () => {
   it("listLedgers shows the ledgers of the actor with the role", async () => {
     const { world, ledgerId } = await setup();
@@ -174,8 +144,8 @@ describe("discovery", () => {
     expect(overview).toMatchObject({
       ledger: { id: ledgerId, name: "Test ledger", functionalCurrency: "ARS", status: "ACTIVE", defaultRateSource: "MANUAL" },
       role: "VIEWER",
-      displayCurrency: "ARS",
     });
+    expect(overview).not.toHaveProperty("displayCurrency");
     expect(overview.currencies).toEqual(expect.arrayContaining([{ code: "ARS", kind: "FIAT", scale: 2 }, { code: "USDC", kind: "CRYPTO", scale: 6 }]));
     expect(overview.members).toEqual([{ userId: "u1", role: "OWNER" }, { userId: "viewer", role: "VIEWER" }]);
     await expect(getLedgerOverview(world.deps, { ledgerId, actor: { userId: "stranger" } })).rejects.toBeInstanceOf(NotAMemberError);

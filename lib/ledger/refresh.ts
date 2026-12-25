@@ -11,8 +11,8 @@ export function useRefreshBooks(): () => void {
 }
 
 /**
- * Reads the ledger itself again, after a write to its settings, along with the reports, which open in its display
- * currency. Resolves once the page on screen has the new settings.
+ * Reads the ledger itself again, after a write to its settings, along with the reports. Resolves once the page on screen
+ * has the new settings.
  */
 export function useRefreshLedger(): () => Promise<void> {
   const utils = trpc.useUtils();

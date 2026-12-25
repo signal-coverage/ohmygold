@@ -13,7 +13,6 @@ export function summary(over: Partial<Summary> = {}): Summary {
 export function overview(over: Partial<Omit<Overview, "ledger">> & { ledger?: Partial<Overview["ledger"]> } = {}): Overview {
   return {
     role: "OWNER",
-    displayCurrency: "ARS",
     currencies: [
       { code: "ARS", kind: "FIAT", scale: 2 },
       { code: "USD", kind: "FIAT", scale: 2 },

@@ -67,7 +67,7 @@ describe("ledger router", () => {
     const { api, ledgerId, userId } = await bootstrap();
     expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "API ledger", functionalCurrency: "ARS", status: "ACTIVE", role: "OWNER" }]);
     const overview = await api.ledger.overview({ ledgerId });
-    expect(overview).toMatchObject({ role: "OWNER", displayCurrency: "ARS", members: [{ userId, role: "OWNER" }] });
+    expect(overview).toMatchObject({ role: "OWNER", members: [{ userId, role: "OWNER" }] });
     expect((await api.ledger.systemCurrencies()).map((c) => c.code)).toEqual(expect.arrayContaining(["ARS", "USDC", "BTC"]));
     await api.ledger.archive({ ledgerId });
     expect((await api.ledger.overview({ ledgerId })).ledger.status).toBe("ARCHIVED");
@@ -164,14 +164,6 @@ describe("operation, report, settings and audit routers", () => {
     expect(report.currencies.find((c) => c.currency === "USDC")).toMatchObject({ total: "10" });
   });
 
-  it("lets a member set their display currency, per user", async () => {
-    const { api, ledgerId, as } = await bootstrap();
-    const viewer = `viewer-${randomUUID()}`;
-    await addMember(ledgerId, viewer, "VIEWER");
-    await as(viewer).settings.setDisplayCurrency({ ledgerId, currency: "USDC" });
-    expect((await as(viewer).ledger.overview({ ledgerId })).displayCurrency).toBe("USDC");
-    expect((await api.ledger.overview({ ledgerId })).displayCurrency).toBe("ARS");
-  });
 });
 
 describe("access control", () => {
@@ -198,7 +190,6 @@ describe("access control", () => {
       ["report.incomeExpense", () => stranger.report.incomeExpense(range)],
       ["report.cashFlow", () => stranger.report.cashFlow(range)],
       ["report.statement", () => stranger.report.statement({ ledgerId, accountId: ids.bank })],
-      ["settings.setDisplayCurrency", () => stranger.settings.setDisplayCurrency({ ledgerId, currency: "USDC" })],
       ["audit.integrityCheck", () => stranger.audit.integrityCheck({ ledgerId })],
       ["category.assign", () => stranger.category.assign({ ledgerId, operationId: randomUUID(), categoryId: randomUUID() })],
       ["category.update", () => stranger.category.update({ ledgerId, categoryId: randomUUID(), name: "X", icon: "food", colour: "orange" })],
@@ -212,14 +203,13 @@ describe("access control", () => {
     expect(await stranger.ledger.list()).toEqual([]);
   });
 
-  it("lets a VIEWER read and set their display currency but not write", async () => {
+  it("lets a VIEWER read but not write", async () => {
     const { ledgerId, ids, commands, as } = await bootstrap();
     const viewerId = `viewer-${randomUUID()}`;
     await addMember(ledgerId, viewerId, "VIEWER");
     const viewer = as(viewerId);
     expect((await viewer.report.netWorth({ ledgerId })).currencies).toEqual([]);
     expect((await viewer.account.list({ ledgerId })).length).toBeGreaterThan(0);
-    await viewer.settings.setDisplayCurrency({ ledgerId, currency: null });
     await expect(viewer.operation.post({ ledgerId, command: commands.income("1") })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(viewer.account.close({ ledgerId, accountId: ids.food })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(viewer.ledger.archive({ ledgerId })).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -388,6 +378,6 @@ describe("category router", () => {
 
 describe("the router", () => {
   it("exposes the expected top-level namespaces", () => {
-    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "category", "ledger", "operation", "report", "settings", "wallet", "workbook"]);
+    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "category", "ledger", "operation", "report", "wallet", "workbook"]);
   });
 });

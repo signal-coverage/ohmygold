@@ -6,7 +6,6 @@ export const accountId = z.uuid();
 export const instant = z.iso.datetime().transform((text) => new Date(text));
 /** A local calendar date `YYYY-MM-DD`; the use case checks it is a real day. */
 export const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-export const currencyCode = z.string().min(1).max(16);
 
 /** The same request sent again after the user accepted that it leaves money below zero. */
 export const confirmed = z.boolean().optional();

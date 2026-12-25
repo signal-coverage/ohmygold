@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => void vi.useRealTimers());
 
-const setup = (over: Partial<TestCashFlow> = {}) => renderInLedger(<CashFlowScreen />, { "report.cashFlow": () => cashFlow(over) }, { displayCurrency: "USD" });
+const setup = (over: Partial<TestCashFlow> = {}) => renderInLedger(<CashFlowScreen />, { "report.cashFlow": () => cashFlow(over) });
 const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((cell) => cell.textContent);
 
 describe("cash flow report", () => {

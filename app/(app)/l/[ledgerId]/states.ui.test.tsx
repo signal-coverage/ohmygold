@@ -125,7 +125,7 @@ describe.each([
   ["a viewer", { role: "VIEWER" as const }],
   ["an archived ledger", { ledger: { status: "ARCHIVED" as const, lockedThrough: "2026-01-31" } }],
 ])("%s", (_who, ledger) => {
-  const READS = new Set([...Object.keys(DATA), "ledger.overview", "settings.setDisplayCurrency"]);
+  const READS = new Set([...Object.keys(DATA), "ledger.overview"]);
 
   it.each(PAGES)("reads %s and writes nothing by pressing or submitting anything in it", async (_name, page) => {
     const { calls } = await renderInLedger(page, DATA, ledger);
