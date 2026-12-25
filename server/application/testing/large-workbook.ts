@@ -6,6 +6,7 @@ import { exportLedger } from "@/server/application/use-cases/export-ledger";
 import { previewImport } from "@/server/application/use-cases/preview-import";
 import type { AccountRow, CategoryRow, OperationRow, WorkbookData } from "@/server/application/workbook/model";
 import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec } from "@/server/application/system-keys";
+import { RULE_VERSION } from "@/server/domain";
 
 /**
  * A valid workbook with `count` operations, one a minute: USDC salaries, ARS purchases of USDC, USDC expenses,
@@ -32,7 +33,7 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
       key: `OP-${i + 1}`,
       type: payload.type,
       ...head,
-      ruleVersion: 1,
+      ruleVersion: RULE_VERSION,
       ...(isCategoryType(payload.type) && { category: `CAT-${payload.type}` }),
       payload: { ...payload, ...head },
     });
@@ -50,7 +51,7 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
         return post({ type: "TRANSFER", fromAccountId: cash, toAccountId: savings, amount: ars("100.01") });
       case 7:
         // Undoes the expense two rows above.
-        return { at, key: `OP-${i + 1}`, type: "REVERSAL", ...head, reverses: `OP-${i - 1}`, ruleVersion: 1, payload: { type: "REVERSAL", reversesOperationId: `OP-${i - 1}`, reason: head.description, effectiveAt } };
+        return { at, key: `OP-${i + 1}`, type: "REVERSAL", ...head, reverses: `OP-${i - 1}`, ruleVersion: RULE_VERSION, payload: { type: "REVERSAL", reversesOperationId: `OP-${i - 1}`, reason: head.description, effectiveAt } };
       default:
         return post({ type: "EXPENSE", assetAccountId: cash, lines: [{ accountId: food, amount: ars("55.5") }] });
     }

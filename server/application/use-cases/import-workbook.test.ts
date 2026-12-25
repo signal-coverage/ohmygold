@@ -194,7 +194,8 @@ type Case = [title: string, change: (data: WorkbookData) => WorkbookIssue["sheet
 
 /** Each case damages the exported file and returns where the import must point at. */
 const REJECTED: Case[] = [
-  ["a newer rule version", (f) => { f.meta.ruleVersion = 2; return "Meta"; }, /versión 2 de las reglas/i],
+  ["a newer rule version", (f) => { f.meta.ruleVersion = 3; return "Meta"; }, /versión 3 de las reglas/i],
+  ["a rule version from before the current one", (f) => { f.meta.ruleVersion = 1; return "Meta"; }, /versión 1 de las reglas/i],
   ["an operation of another rule version", (f) => { f.operations[1]!.ruleVersion = 9; return { ...f.operations[1]!.at, column: "RuleVersion" }; }, /versión 9/],
   ["a functional currency outside the catalog", (f) => { f.meta.functionalCurrency = "XXX"; return "Meta"; }, /XXX/],
   ["a currency outside the catalog", (f) => { f.currencies.push({ at: { sheet: "Currencies", row: 90 }, code: "GOLD", kind: "CRYPTO", scale: 4 }); return { sheet: "Currencies", row: 90 }; }, /GOLD/],
@@ -307,8 +308,8 @@ describe("importWorkbook refuses", () => {
   it("another rule version is reported alone: it explains every other difference", async () => {
     const { data, doImport } = await setup();
     const file = structuredClone(data);
-    file.meta.ruleVersion = 2;
-    for (const o of file.operations) o.ruleVersion = 2;
+    file.meta.ruleVersion = 1;
+    for (const o of file.operations) o.ruleVersion = 1;
     const { issues } = (await doImport({ data: file }).catch((e: unknown) => e)) as WorkbookError;
     expect(issues).toHaveLength(1);
   });

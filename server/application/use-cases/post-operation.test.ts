@@ -49,7 +49,7 @@ describe("postOperation", () => {
     const command = commands.opening({ effectiveAt: "2026-03-09T22:00:00.000Z", externalRef: "bank-123", evidenceRef: "statement.pdf" });
     const { operationId } = await post(command);
     const stored = await run("read", (tx) => tx.operations.get(operationId));
-    expect(stored).toMatchObject({ type: "OPENING_BALANCE", ruleVersion: 1, effectiveDate: "2026-03-09", externalRef: "bank-123", evidenceRef: "statement.pdf", createdBy: OWNER.userId });
+    expect(stored).toMatchObject({ type: "OPENING_BALANCE", ruleVersion: 2, effectiveDate: "2026-03-09", externalRef: "bank-123", evidenceRef: "statement.pdf", createdBy: OWNER.userId });
     expect(stored?.payload).toMatchObject({ type: "OPENING_BALANCE", effectiveAt: "2026-03-09T22:00:00.000Z", amount: { currency: "ARS", amount: "1000" } });
     expect(stored?.payload).not.toHaveProperty("idempotencyKey");
   });

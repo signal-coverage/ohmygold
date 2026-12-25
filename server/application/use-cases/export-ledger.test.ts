@@ -144,7 +144,7 @@ describe("exportLedger", () => {
     ]);
     expect(operations.map((o) => o.at.row)).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
     expect(operations[4]!.payload).toEqual({ type: "REVERSAL", reversesOperationId: "OP-4", reason: "never happened", effectiveAt: operations[4]!.effectiveAt });
-    expect(operations[1]).toMatchObject({ externalRef: "PAY-1", evidenceRef: "0xabc", ruleVersion: 1, effectiveAt: "2026-03-10T10:00:00.000Z" });
+    expect(operations[1]).toMatchObject({ externalRef: "PAY-1", evidenceRef: "0xabc", ruleVersion: RULE_VERSION, effectiveAt: "2026-03-10T10:00:00.000Z" });
   });
 
   it("keeps who first recorded each operation and when, also behind a correction", async () => {

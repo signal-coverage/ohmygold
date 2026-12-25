@@ -3,7 +3,7 @@ import type { Account, PlannedPosting } from "@/server/domain/ledger/types";
 import type { Currency } from "@/server/domain/money/money";
 
 /** Version of the posting rules. Persisted with each operation so imports can pin or reject it. */
-export const RULE_VERSION = 1;
+export const RULE_VERSION = 2;
 
 export interface SystemAccounts {
   openingBalances: string;

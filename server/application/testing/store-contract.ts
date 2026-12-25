@@ -5,7 +5,7 @@ import { ForbiddenError, IdempotencyConflictError, NotAMemberError, StoreInvaria
 import type { Actor, LedgerTx, UnitOfWork } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS } from "@/server/application/system-keys";
 import { OWNER, SEEDED, newEntry, newOperation } from "@/server/application/testing/fixtures";
-import { GENESIS_HASH, d, verifyChain } from "@/server/domain";
+import { GENESIS_HASH, RULE_VERSION, d, verifyChain } from "@/server/domain";
 import { ARS, USDC } from "@/server/domain/testing/fixtures";
 
 export interface StoreHarness {
@@ -504,7 +504,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           const byId = await read((tx) => tx.operations.get(operation.id));
           const byKey = await read((tx) => tx.operations.byIdempotencyKey(operation.idempotencyKey));
           expect(byId).toEqual(byKey);
-          expect(byId).toMatchObject({ id: operation.id, type: "EXPENSE", description: operation.description, externalRef: "ext-1", evidenceRef: "receipt.pdf", ruleVersion: 1, effectiveDate: "2026-03-10", createdBy: actor.userId });
+          expect(byId).toMatchObject({ id: operation.id, type: "EXPENSE", description: operation.description, externalRef: "ext-1", evidenceRef: "receipt.pdf", ruleVersion: RULE_VERSION, effectiveDate: "2026-03-10", createdBy: actor.userId });
           expect(byId?.effectiveAt.toISOString()).toBe(operation.effectiveAt.toISOString());
           expect(byId?.recordedAt).toBeInstanceOf(Date);
           expect(byId?.payload).toEqual(operation.payload);

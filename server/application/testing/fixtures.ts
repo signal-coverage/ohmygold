@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
 import type { Actor, LedgerScope, NewEntry, NewOperation, UnitOfWork } from "@/server/application/ports";
-import { d, identityRate, type Currency, type DecimalInput } from "@/server/domain";
+import { RULE_VERSION, d, identityRate, type Currency, type DecimalInput } from "@/server/domain";
 import { ARS } from "@/server/domain/testing/fixtures";
 
 export const OWNER: Actor = { userId: "u1" };
@@ -47,7 +47,7 @@ export function newOperation(over: Partial<NewOperation> = {}): NewOperation {
     effectiveDate: "2026-03-10",
     description: "test operation",
     payload: { type: "EXPENSE" },
-    ruleVersion: 1,
+    ruleVersion: RULE_VERSION,
     idempotencyKey: randomUUID(),
     ...over,
   };

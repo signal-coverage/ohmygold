@@ -1,6 +1,7 @@
 import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import type { WorkbookData } from "@/server/application/workbook/model";
 import { SHEETS, SHEET_NAMES, columnLabel, sheetLabel } from "@/server/application/workbook/schema";
+import { RULE_VERSION } from "@/server/domain";
 
 /**
  * An issue with the names the file shows turned back into the code's ids, so a test can say where it is in the same
@@ -20,7 +21,7 @@ export function sampleWorkbook(): WorkbookData {
       schemaVersion: 3,
       exportCode: "7d3a7a0e-6a55-4a0b-9f0b-0d8f4a4f6a10",
       functionalCurrency: "ARS",
-      ruleVersion: 1,
+      ruleVersion: RULE_VERSION,
       exportedAt: "2026-03-11T15:00:00.000Z",
       auditHead: { seq: 12, hash: "ab".repeat(32) },
     },
@@ -51,7 +52,7 @@ export function sampleWorkbook(): WorkbookData {
         description: '=HYPERLINK("http://evil.example","click")',
         externalRef: "-7",
         evidenceRef: "line one\r\nline two\ttab \u0007 _x0041_ _x0042\u0001",
-        ruleVersion: 1,
+        ruleVersion: RULE_VERSION,
         payload: { type: "EXPENSE", assetAccountId: "ACC-2", lines: [{ accountId: "ACC-4", amount: { currency: "ETH", amount: "0.000000000000000001" } }] },
         originalRecordedAt: "2026-03-10T15:00:00.000Z",
         originalCreatedBy: "u1",
@@ -66,7 +67,7 @@ export function sampleWorkbook(): WorkbookData {
         effectiveAt: "2026-03-11T12:00:00.000Z",
         description: "'=already escaped",
         reverses: "OP-1",
-        ruleVersion: 1,
+        ruleVersion: RULE_VERSION,
         payload: { type: "REVERSAL", reversesOperationId: "OP-1", reason: "'=already escaped", effectiveAt: "2026-03-11T12:00:00.000Z" },
       },
     ],

@@ -23,7 +23,7 @@ describe("reverseOperation", () => {
     expect(reversed).toMatchObject({ replayed: false, seq: original.seq + 1 });
 
     const { entries, operation } = await run("read", async (tx) => ({ entries: await tx.entries.all(), operation: await tx.operations.get(reversed.reversalOperationId) }));
-    expect(operation).toMatchObject({ type: "REVERSAL", reversesOperationId: original.operationId, description: "entered by mistake", ruleVersion: 1 });
+    expect(operation).toMatchObject({ type: "REVERSAL", reversesOperationId: original.operationId, description: "entered by mistake", ruleVersion: 2 });
     const mirror = entries.find((e) => e.id === reversed.entryId);
     expect(mirror).toMatchObject({ kind: "REVERSAL", reversesEntryId: original.entryId, operationId: reversed.reversalOperationId });
     const pair = entries.filter((e) => e.operationId === original.operationId || e.operationId === reversed.reversalOperationId);
