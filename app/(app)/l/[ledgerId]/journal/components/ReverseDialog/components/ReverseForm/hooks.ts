@@ -6,7 +6,7 @@ import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { useRefreshBooks } from "@/lib/ledger/refresh";
 import { trpc } from "@/lib/trpc/client";
 import { titleOf } from "../../../JournalScreen/utils";
-import { earlierDates, reversalSchema } from "../../utils";
+import { earlierDates, isDateLocked, reversalSchema } from "../../utils";
 import type { ReverseFormProps } from "./types";
 
 export function useReverseForm({ item, onDone }: ReverseFormProps) {
@@ -24,5 +24,5 @@ export function useReverseForm({ item, onDone }: ReverseFormProps) {
       onDone();
     },
   });
-  return { form, canBeEarlier: earliest !== undefined, isFuture: item.effectiveAt > now, readOnlyReason };
+  return { form, canBeEarlier: earliest !== undefined, isLocked: isDateLocked(item, ledger), readOnlyReason };
 }

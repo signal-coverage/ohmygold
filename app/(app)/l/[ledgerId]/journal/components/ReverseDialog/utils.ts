@@ -6,14 +6,17 @@ interface Calendar {
   lockedThrough?: string | undefined;
 }
 
+export function isDateLocked({ effectiveAt }: { effectiveAt: string }, { lockedThrough }: Calendar): boolean {
+  return lockedThrough !== undefined && toLocalDateTime(effectiveAt).date <= lockedThrough;
+}
+
 /**
  * R12: the first moment an explicit earlier date may take: the operation's own, or the first open day when that one is
  * locked. Undefined when no day before today is left.
  */
-export function earlierDates(item: { effectiveAt: string }, { lockedThrough }: Calendar, now: string): LocalDateTime | undefined {
-  const own = toLocalDateTime(item.effectiveAt);
-  const isLocked = lockedThrough !== undefined && own.date <= lockedThrough;
-  const start = isLocked ? { date: addDays(lockedThrough, 1), time: "00:00" } : own;
+export function earlierDates(item: { effectiveAt: string }, calendar: Calendar, now: string): LocalDateTime | undefined {
+  const { lockedThrough } = calendar;
+  const start = lockedThrough !== undefined && isDateLocked(item, calendar) ? { date: addDays(lockedThrough, 1), time: "00:00" } : toLocalDateTime(item.effectiveAt);
   return start.date < toLocalDateTime(now).date ? start : undefined;
 }
 

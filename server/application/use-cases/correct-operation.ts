@@ -24,11 +24,12 @@ export interface CorrectOperationInput {
    * none to keep. The original keeps its own, and so does its reversal.
    */
   categoryId?: string;
-  /** Date of the reversal; defaults to now. The replacement keeps the date its own command carries. */
+  /** Date of the reversal; defaults to the original's, or to now if that one is locked. The replacement keeps its command's. */
   reverseAt?: Date;
   /**
    * When the replacement's own date falls in a locked period, date it at the first open local day instead of refusing it
-   * (the reversal already lands today). Off by default: a locked period stays locked unless the caller says otherwise.
+   * (the reversal of a locked original already lands today). Off by default: a locked period stays locked unless the
+   * caller says otherwise.
    */
   redateIfLocked?: boolean;
 }

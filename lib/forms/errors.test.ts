@@ -9,7 +9,6 @@ describe("submitErrorMessage", () => {
   it.each([
     ["LOT_IN_USE", `Lot ${ID} was already consumed by a later operation`, /operación posterior.*Anule primero/],
     ["LOTS_INSUFFICIENT", `Cannot dispose of 5 USD from account ${ID}: its lots hold only 3`, /no tiene tanto/],
-    ["LOT_ACTIVITY_OUT_OF_ORDER", `account ${ID} already has USD lot activity at 2026-12-01T00:00:00.000Z`, /fecha y hora posteriores/],
     ["ACCOUNT_CLOSED", `Account ${ID} is closed`, /cerrada/],
     ["BEFORE_ACCOUNT_OPEN", `2026-01-01 is before account ${ID} opened on 2026-02-01`, /anterior a la apertura/],
     ["IDEMPOTENCY_CONFLICT", `idempotency key "${ID}" was already used with a different command`, /Ya se guardó un intento anterior/],
@@ -27,12 +26,6 @@ describe("submitErrorMessage", () => {
   it("keeps the dates of a locked period", () => {
     expect(submitErrorMessage(rejected("PERIOD_LOCKED", "2026-11-05 is on or before the lock date 2026-11-30"))).toBe(
       "Esa fecha está en un período bloqueado: 2026-11-05 is on or before the lock date 2026-11-30. Elija una fecha posterior.",
-    );
-  });
-
-  it("does not suggest annulling to free a date: the annulled operations still count", () => {
-    expect(submitErrorMessage(rejected("LOT_ACTIVITY_OUT_OF_ORDER", "x"))).toBe(
-      "La cuenta ya tiene operaciones posteriores en esa moneda. Elija una fecha y hora posteriores.",
     );
   });
 

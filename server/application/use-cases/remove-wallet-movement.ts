@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError } from "@/server/application/errors";
+import { IdempotencyConflictError, LedgerNotFoundError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { reverseAuditedInTx } from "@/server/application/use-cases/reverse-operation";
 import { WALLET_REASONS } from "@/server/application/wallet/consts";
-import { reversalDateFor } from "@/server/application/wallet/reversal-date";
 
 const schema = z.object({
   operationId: z.uuid(),
@@ -18,10 +17,7 @@ export interface RemoveWalletMovementInput {
   idempotencyKey: string;
 }
 
-/**
- * Annuls a movement: its reversal carries the movement's own date when it can, so the movement can be entered again.
- * That date depends on what happened since, so a replay is told by what the key reversed and not by the date.
- */
+/** Annuls a movement. The key names one request, so a replay is told by what it reversed. */
 export async function removeWalletMovement(deps: UseCaseDeps, input: RemoveWalletMovementInput): Promise<{ reversalOperationId: string; replayed: boolean }> {
   const { operationId, idempotencyKey } = parseInput(schema, input);
   const { ledgerId, actor } = input;
@@ -35,17 +31,12 @@ export async function removeWalletMovement(deps: UseCaseDeps, input: RemoveWalle
 
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(ledgerId);
-    const entry = await tx.entries.forOperation(operationId);
-    if (!entry) throw new OperationNotFoundError(operationId);
-
-    const requestedEffectiveAt = await reversalDateFor(tx, ledger, entry);
     const { reversalOperationId } = await reverseAuditedInTx(tx, deps, {
       ledger,
       actor,
       operationId,
       idempotencyKey,
       reason: WALLET_REASONS.annul,
-      ...(requestedEffectiveAt !== undefined && { requestedEffectiveAt }),
     });
     return { reversalOperationId, replayed: false };
   });

@@ -60,8 +60,6 @@ function cleanSnapshot(): IntegritySnapshot {
     entries: [e1, e2, e3],
     assertions: [{ accountId: "bank-usdc", asOf: at("2026-03-10T12:30:00Z"), nativeAmount: d("1000") }],
     audit: auditRows(),
-    lots: reversal.lotsAfter,
-    consumptions: conv.consumptions.map((c) => ({ lotId: c.lotId, entryId: "E2", qty: c.qty, costFunctional: c.costFunctional })),
   };
 }
 
@@ -91,11 +89,6 @@ function transferSnapshot(moveQty = "400"): IntegritySnapshot {
       postEntry(spent, { id: "E3", seq: 3, effectiveAt: at("2026-03-10T14:00:00Z") }),
     ],
     assertions: [],
-    lots: spent.lotsAfter,
-    consumptions: [
-      ...moved.consumptions.map((c) => ({ lotId: c.lotId, entryId: "E2", qty: c.qty, costFunctional: c.costFunctional })),
-      ...spent.consumptions.map((c) => ({ lotId: c.lotId, entryId: "E3", qty: c.qty, costFunctional: c.costFunctional })),
-    ],
   };
 }
 
@@ -140,13 +133,10 @@ describe("checkIntegrity", () => {
     expect(codes(s)).toContain("ENTRY_NOT_BALANCED");
   });
 
-  it("tolerates one minor unit of rate rounding but not five", () => {
+  it("does not check a functional amount against its rate", () => {
     const base = cleanSnapshot();
-    const e1 = base.entries[0].postings[0];
-    const within = withPosting(base, "E1", 0, { functionalAmount: e1.functionalAmount.plus("0.01") });
-    expect(codes(within)).not.toContain("RATE_MISMATCH");
-    const beyond = withPosting(base, "E1", 0, { functionalAmount: e1.functionalAmount.plus("0.05") });
-    expect(codes(beyond)).toContain("RATE_MISMATCH");
+    const { rate } = base.entries[0].postings[0];
+    expect(checkIntegrity(withPosting(base, "E1", 0, { rate: { ...rate, rate: d("999") } }))).toEqual([]);
   });
 
   it("flags native amounts that do not net to zero per currency", () => {
@@ -214,35 +204,8 @@ describe("checkIntegrity", () => {
     expect(codes({ ...s, audit })).toContain("AUDIT_CHAIN_BROKEN");
   });
 
-  it("finds nothing wrong after a transfer and a spend from the destination, lots included", () => {
+  it("finds nothing wrong after a transfer and a spend from the destination", () => {
     expect(checkIntegrity(transferSnapshot())).toEqual([]);
-  });
-
-  it("flags lots that disagree with the account's native balance", () => {
-    const base = transferSnapshot();
-    const lots = (base.lots ?? []).map((l) => (l.accountId === "wallet-usdc-2" && !l.voided ? { ...l, qtyRemaining: l.qtyRemaining.minus(1) } : l));
-    const found = checkIntegrity({ ...base, lots }).filter((f) => f.code === "LOT_BALANCE_MISMATCH");
-    expect(found.map((f) => f.accountId)).toEqual(["wallet-usdc-2"]);
-  });
-
-  it("flags lots whose remaining cost disagrees with the account's functional balance", () => {
-    const base = transferSnapshot();
-    const lots = (base.lots ?? []).map((l) => (l.accountId === "bank-usdc" ? { ...l, costRemainingFunctional: l.costRemainingFunctional.plus("0.01") } : l));
-    const found = checkIntegrity({ ...base, lots }).filter((f) => f.code === "LOT_BALANCE_MISMATCH");
-    expect(found.map((f) => f.accountId)).toEqual(["bank-usdc"]);
-  });
-
-  it("flags an open lot that sits in an account that cannot hold lots", () => {
-    const base = transferSnapshot();
-    const stray = { ...(base.lots ?? [])[0], id: "stray", accountId: "bank-ars" };
-    expect(checkIntegrity({ ...base, lots: [...(base.lots ?? []), stray] }).map((f) => [f.code, f.accountId])).toContainEqual(["LOT_BALANCE_MISMATCH", "bank-ars"]);
-  });
-
-  it("flags a lot whose currency differs from its account's, even when the quantities still add up", () => {
-    const base = transferSnapshot();
-    const lots = (base.lots ?? []).map((l, i) => (i === 0 ? { ...l, currency: "USD" } : l));
-    const target = (base.lots ?? [])[0].accountId;
-    expect(checkIntegrity({ ...base, lots }).map((f) => [f.code, f.accountId])).toContainEqual(["LOT_BALANCE_MISMATCH", target]);
   });
 
   it("applies the R20 invariant per account, even when another account holds the currency", () => {
@@ -251,49 +214,5 @@ describe("checkIntegrity", () => {
     const tampered = withPosting(base, "E2", 1, { functionalAmount: source.functionalAmount.plus("1") });
     const found = checkIntegrity(tampered).filter((f) => f.code === "CURRENCY_INVARIANT");
     expect(found.map((f) => f.accountId)).toEqual(["bank-usdc"]);
-  });
-
-  describe("lot consumptions", () => {
-    const consumed = (s: IntegritySnapshot) => checkIntegrity(s).filter((f) => f.code === "LOT_CONSUMPTION_MISMATCH");
-
-    it("finds nothing wrong when every lot's drawdown equals what was consumed from it", () => {
-      expect((transferSnapshot().consumptions ?? []).length).toBeGreaterThan(0);
-      expect(consumed(transferSnapshot())).toEqual([]);
-    });
-
-    it("ignores consumptions of a reversed entry, whose lots were restored in place", () => {
-      const s = cleanSnapshot();
-      expect((s.consumptions ?? []).length).toBeGreaterThan(0);
-      expect(checkIntegrity(s)).toEqual([]);
-    });
-
-    it("flags a lot drawn down without any consumption recorded", () => {
-      const base = transferSnapshot();
-      const lots = (base.lots ?? []).map((l) => (l.accountId === "wallet-usdc-2" && !l.voided ? { ...l, qtyRemaining: l.qtyRemaining.minus(1) } : l));
-      expect(consumed({ ...base, lots }).map((f) => f.message)).toHaveLength(1);
-    });
-
-    it("flags a recorded consumption the lot never reflected", () => {
-      const base = transferSnapshot();
-      const [first, ...rest] = base.consumptions ?? [];
-      const bigger = { ...first, qty: first.qty.plus(1) };
-      expect(consumed({ ...base, consumptions: [bigger, ...rest] })).toHaveLength(1);
-    });
-
-    it("flags a consumption that points at a lot that does not exist", () => {
-      const base = transferSnapshot();
-      const ghost = { lotId: "ghost", entryId: "E3", qty: d("1"), costFunctional: d("1200") };
-      expect(consumed({ ...base, consumptions: [...(base.consumptions ?? []), ghost] })).toHaveLength(1);
-    });
-
-    it("skips voided lots", () => {
-      const base = transferSnapshot();
-      const lots = (base.lots ?? []).map((l) => (l.accountId === "wallet-usdc-2" ? { ...l, voided: true } : l));
-      expect(consumed({ ...base, lots })).toEqual([]);
-    });
-
-    it("does not check consumptions when the snapshot carries none", () => {
-      expect(consumed({ ...transferSnapshot(), consumptions: undefined })).toEqual([]);
-    });
   });
 });

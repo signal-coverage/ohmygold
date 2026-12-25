@@ -1,8 +1,8 @@
-import { OperationNotFoundError, OutOfOrderLotActivityError, StoreInvariantError } from "@/server/application/errors";
+import { OperationNotFoundError, StoreInvariantError } from "@/server/application/errors";
 import type { LedgerRecord, LedgerTx } from "@/server/application/ports";
-import { lotKey } from "@/server/application/context";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { provenanceFields, type Provenance } from "@/server/application/use-cases/post-in-tx";
+import { reversalDateFor } from "@/server/application/wallet/reversal-date";
 import { RULE_VERSION, planReversal, type PostedPosting } from "@/server/domain";
 
 /** The request a reversal operation stores as its payload; two reversals with one key are the same request iff these match. */
@@ -23,8 +23,9 @@ export interface ReversedOperation {
 
 /**
  * Stores the mirror of `operationId` inside the caller's write unit of work: a REVERSAL operation and entry, lots
- * restored or voided, under the original's category. It does not look at idempotency and does not write the audit row,
- * so a correction can reverse and post a replacement in one transaction with one audit row.
+ * restored or voided, under the original's category. Without a requested date it takes `reversalDateFor`'s. It does not
+ * look at idempotency and does not write the audit row, so a correction can reverse and post a replacement in one
+ * transaction with one audit row.
  */
 export async function reverseInTx(
   tx: LedgerTx,
@@ -40,6 +41,8 @@ export async function reverseInTx(
   if (!entry) throw new StoreInvariantError(`operation ${operationId} has no entry`);
 
   const consumed = await tx.lots.consumptionsFor(entry.id);
+  // Not part of the stored payload: a resent request has to match whatever the default has become since.
+  const effectiveAt = input.requestedEffectiveAt ?? reversalDateFor(ledger, entry);
   const plan = planReversal({
     original: entry,
     originalIsReversal: original.type === "REVERSAL" || entry.kind === "REVERSAL",
@@ -49,18 +52,10 @@ export async function reverseInTx(
     lots: await tx.lots.all(),
     now: deps.clock.wallNow(),
     ledgerStatus: ledger.status,
-    ...(input.requestedEffectiveAt !== undefined && { requestedEffectiveAt: input.requestedEffectiveAt }),
+    ...(effectiveAt !== undefined && { requestedEffectiveAt: effectiveAt }),
     ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
     accounts: new Map((await tx.accounts.all()).map((a) => [a.id, a])),
   });
-
-  // Restoring or voiding lots changes what later FIFO draws should have found: refuse it behind later lot activity.
-  const touchedLots = new Set([...consumed.map((c) => c.lotId), ...plan.lotsVoided]);
-  const pairs = new Map(plan.lotsAfter.filter((l) => touchedLots.has(l.id)).map((l) => [lotKey(l.accountId, l.currency), l] as const));
-  for (const lot of pairs.values()) {
-    const latest = await tx.lots.lastActivity(lot.accountId, lot.currency);
-    if (latest && plan.effectiveAt.getTime() < latest.getTime()) throw new OutOfOrderLotActivityError(lot.accountId, lot.currency, latest);
-  }
 
   const seq = await tx.ledgers.bumpSeq();
   const reversalOperationId = ids.newId();
@@ -85,6 +80,7 @@ export async function reverseInTx(
   await tx.entries.insert({ id: entryId, operationId: reversalOperationId, seq, effectiveAt: plan.effectiveAt, kind: "REVERSAL", reversesEntryId: entry.id, postings });
 
   // Only the lots the original touched change: consumed ones get their quantity back, created ones are voided.
+  const touchedLots = new Set([...consumed.map((c) => c.lotId), ...plan.lotsVoided]);
   const changed = plan.lotsAfter.filter((lot) => touchedLots.has(lot.id));
   if (changed.length > 0) await tx.lots.apply(changed);
 

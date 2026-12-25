@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AccountHasMovementsError, ForbiddenError, IdempotencyConflictError, OperationNotFoundError, OutOfOrderLotActivityError, ValidationError } from "@/server/application/errors";
+import { AccountHasMovementsError, ForbiddenError, IdempotencyConflictError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { createAccount } from "@/server/application/use-cases/create-account";
@@ -388,13 +388,12 @@ describe("recordWalletMovement", () => {
   });
 
   describe("refusals leave the books untouched", () => {
-    it("spending more dollars than there are, or before later dollar movements", async () => {
+    it("spending more dollars than there are", async () => {
       const { record, movement, openUsd, books } = await setup();
       await openUsd();
       await record(movement.expense("Dólares", "10", "2026-03-05"));
       const before = await books();
       await expect(record(movement.expense("Dólares", "101", "2026-03-06"))).rejects.toThrow(InsufficientLotsError);
-      await expect(record(movement.expense("Dólares", "1", "2026-03-01"))).rejects.toThrow(OutOfOrderLotActivityError);
       expect(await books()).toEqual(before);
     });
 
@@ -473,15 +472,14 @@ describe("recordWalletMovement", () => {
       expect(lot?.qtyRemaining.toFixed()).toBe("70");
     });
 
-    it("refuses an earlier dollar expense its date, and takes it dated after the later one", async () => {
-      const { record, movement, openUsd, books } = await setup();
+    it("edits an earlier dollar expense with its own date, behind the later one", async () => {
+      const { record, movement, openUsd, operationOf, reversalOf } = await setup();
       await openUsd();
       const early = await record(movement.expense("Dólares", "10", "2026-03-05"));
       await record(movement.expense("Dólares", "5", "2026-03-07"));
-      const before = await books();
-      await expect(record(movement.expense("Dólares", "12", "2026-03-05", { replaces: early.operationId }))).rejects.toThrow(OutOfOrderLotActivityError);
-      expect(await books()).toEqual(before);
-      await expect(record(movement.expense("Dólares", "12", "2026-03-08", { replaces: early.operationId }))).resolves.toMatchObject({ replayed: false });
+      const edited = await record(movement.expense("Dólares", "12", "2026-03-05", { replaces: early.operationId }));
+      expect((await operationOf(edited.operationId)).effectiveAt.toISOString()).toBe(at("2026-03-05"));
+      expect((await reversalOf(early.operationId))?.effectiveAt.toISOString()).toBe(at("2026-03-05"));
     });
 
     it("keeps the rate of an income without asking for it again", async () => {

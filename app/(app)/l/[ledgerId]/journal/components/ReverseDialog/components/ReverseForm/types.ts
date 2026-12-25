@@ -15,6 +15,6 @@ export interface ReversalValues {
 
 export interface ReversalRequest {
   reason: string;
-  /** Left out, the server dates it at the moment it is recorded. */
+  /** Left out, the server dates it like the operation, or today when that day is locked. */
   effectiveAt?: string;
 }

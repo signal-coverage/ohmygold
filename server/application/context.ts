@@ -1,8 +1,7 @@
 import type { PostCommand } from "@/server/application/commands";
-import { OutOfOrderLotActivityError } from "@/server/application/errors";
 import type { Ids, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec, systemAccountsFor } from "@/server/application/system-keys";
-import { lookupRate, type Account, type ExchangeRate, type PlannedEntry, type PostingContext } from "@/server/domain";
+import { lookupRate, type Account, type ExchangeRate, type PostingContext } from "@/server/domain";
 
 export const DAY_MS = 86_400_000;
 
@@ -98,30 +97,6 @@ export async function loadPostingContext(
       lookupRate(candidatesByPair.get(pairKey(base, quote)) ?? [], { base, quote, at: effectiveAt, source: ledger.defaultRateSource, maxAgeMs }),
   };
   return { ctx, accounts };
-}
-
-export const lotKey = (accountId: string, currency: string): string => `${accountId}|${currency}`;
-
-/** The (account, currency) pairs whose lots an entry creates or consumes, in a stable order. */
-export function touchedLotKeys(planned: PlannedEntry, ctx: PostingContext): Array<{ accountId: string; currency: string }> {
-  const touched = new Map<string, { accountId: string; currency: string }>();
-  for (const lot of planned.lotsCreated) touched.set(lotKey(lot.accountId, lot.currency), { accountId: lot.accountId, currency: lot.currency });
-  for (const consumption of planned.consumptions) {
-    const lot = ctx.lots.find((l) => l.id === consumption.lotId);
-    if (lot) touched.set(lotKey(lot.accountId, lot.currency), { accountId: lot.accountId, currency: lot.currency });
-  }
-  return [...touched.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, value]) => value);
-}
-
-/**
- * Lots are costed in the order activity is entered, so an entry may not touch an account's lots earlier than that
- * account and currency's latest lot activity. `activity` is keyed `${accountId}|${currency}`.
- */
-export function assertLotChronology(planned: PlannedEntry, ctx: PostingContext, activity: ReadonlyMap<string, Date>): void {
-  for (const { accountId, currency } of touchedLotKeys(planned, ctx)) {
-    const latest = activity.get(lotKey(accountId, currency));
-    if (latest && ctx.effectiveAt.getTime() < latest.getTime()) throw new OutOfOrderLotActivityError(accountId, currency, latest);
-  }
 }
 
 export interface DuplicateWarning {

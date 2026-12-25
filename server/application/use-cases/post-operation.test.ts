@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { toChainRows } from "@/server/application/audit";
-import { ForbiddenError, IdempotencyConflictError, NotAMemberError, OutOfOrderLotActivityError, ValidationError } from "@/server/application/errors";
+import { ForbiddenError, IdempotencyConflictError, NotAMemberError, ValidationError } from "@/server/application/errors";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
+import { runIntegrityCheck } from "@/server/application/use-cases/run-integrity-check";
 import {
   AccountClosedError,
   BeforeAccountOpenError,
@@ -215,14 +216,14 @@ describe("postOperation", () => {
     });
   });
 
-  describe("lot chronology", () => {
-    it("rejects lot activity earlier than the account's latest, instead of re-costing history", async () => {
-      const { post, commands, run, stats } = await setup();
-      await run("write", (tx) => tx.rates.add({ id: randomUUID(), base: "USDC", quote: "ARS", rate: d("1100"), effectiveAt: new Date("2026-02-20T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" }));
-      await post(commands.income({ effectiveAt: "2026-03-10T12:00:00.000Z" }));
-      const before = await stats();
-      await expect(post(commands.income({ effectiveAt: "2026-02-25T12:00:00.000Z" }))).rejects.toBeInstanceOf(OutOfOrderLotActivityError);
-      expect(await stats()).toEqual(before);
+  describe("dates", () => {
+    it("takes a movement dated before a later one of the same account", async () => {
+      const { post, commands, run, world, ledgerId, ids } = await setup();
+      await run("write", (tx) => tx.rates.add({ id: randomUUID(), base: "USDC", quote: "ARS", rate: d("1100"), effectiveAt: new Date("2026-03-01T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" }));
+      await post(commands.income({ effectiveAt: "2026-03-02T12:00:00.000Z", incomeLines: [{ accountId: ids.salary, amount: { currency: "USDC", amount: "100" } }] }));
+      await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-10T12:00:00.000Z" }));
+      await expect(post(commands.expenseUsdc("10", { effectiveAt: "2026-03-05T12:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
+      expect((await runIntegrityCheck(world.deps, { ledgerId, actor: OWNER })).findings).toEqual([]);
     });
 
     it("accepts later activity and equal instants", async () => {

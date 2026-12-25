@@ -44,10 +44,18 @@ describe("removeWalletMovement", () => {
     await expect(spend("Dólares", "10", "2026-03-05")).resolves.toMatchObject({ replayed: false });
   });
 
-  it("dates the reversal now behind later dollar activity, and answers a repeated request once", async () => {
-    const { spend, remove, operationOf, seqCount, world } = await setup();
+  it("keeps the movement's date behind later dollar activity", async () => {
+    const { spend, remove, operationOf } = await setup();
     const lunch = await spend("Dólares", "10", "2026-03-05");
     await spend("Dólares", "5", "2026-03-07");
+    const { reversalOperationId } = await remove(lunch.operationId);
+    expect((await operationOf(reversalOperationId)).effectiveAt.toISOString()).toBe(at("2026-03-05"));
+  });
+
+  it("dates the reversal now when the movement's date is locked, and answers a repeated request once", async () => {
+    const { spend, remove, operationOf, seqCount, world, run } = await setup();
+    const lunch = await spend("Dólares", "10", "2026-03-05");
+    await run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-05" }));
     const first = await remove(lunch.operationId, "undo");
     expect((await operationOf(first.reversalOperationId)).effectiveAt.toISOString()).toBe(NOW);
     const before = await seqCount();

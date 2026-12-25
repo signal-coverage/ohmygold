@@ -2,13 +2,13 @@ import { z } from "zod";
 import { UNCATEGORIZED, type CategoryColourKey, type CategoryIconKey } from "@/server/application/categories/consts";
 import { parsePostCommand, type OperationType, type PostCommand } from "@/server/application/commands";
 import { LedgerNotFoundError, StoreInvariantError } from "@/server/application/errors";
-import type { AccountInfo, Actor, LedgerTx, OperationRecord } from "@/server/application/ports";
+import type { AccountInfo, Actor, OperationRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import type { Figure } from "@/server/application/use-cases/get-wallet-overview";
 import { categoryOf, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
 import { isBooksAccount, isMoney } from "@/server/application/wallet/accounts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
-import { reversalDateFor, type LotActivity } from "@/server/application/wallet/reversal-date";
+import { reversalDateFor } from "@/server/application/wallet/reversal-date";
 import { d, type PostedEntry } from "@/server/domain";
 
 const schema = z.object({
@@ -99,35 +99,11 @@ export async function getWalletMovements(deps: UseCaseDeps, input: GetWalletMove
         })
         .sort(newestFirst);
 
-      const activity = lotActivityOnce(tx, books);
-      const items: WalletMovement[] = [];
-      for (const found of live.slice(0, limit)) {
-        const keepsDate = (await reversalDateFor(activity, ledger, found.entry)) !== undefined;
-        items.push(movementOf(books, found, keepsDate));
-      }
+      const items = live.slice(0, limit).map((found) => movementOf(books, found, reversalDateFor(ledger, found.entry) !== undefined));
       return { items, hasMore: live.length > limit };
     },
     { isolation: "REPEATABLE_READ_READ_ONLY" },
   );
-}
-
-/**
- * When lots last moved, read once per account and currency: many movements share them, and each read is a round trip to the
- * database. Only an asset holds lots, so no other account is asked about.
- */
-function lotActivityOnce(tx: LedgerTx, books: Books): LotActivity {
-  const read = new Map<string, Promise<Date | null>>();
-  return {
-    lots: {
-      lastActivity(accountId, currency) {
-        if (accountOf(books, accountId).kind !== "ASSET") return Promise.resolve(null);
-        const key = `${accountId} ${currency}`;
-        const latest = read.get(key) ?? tx.lots.lastActivity(accountId, currency);
-        read.set(key, latest);
-        return latest;
-      },
-    },
-  };
 }
 
 const firstRecorded = (operation: OperationRecord): number => (operation.originalRecordedAt ?? operation.recordedAt).getTime();

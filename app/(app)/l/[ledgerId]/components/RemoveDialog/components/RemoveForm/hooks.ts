@@ -9,7 +9,7 @@ import type { RemoveFormProps } from "./types";
 import { dateWarning } from "./utils";
 
 export function useRemoveForm({ movement, onDone }: RemoveFormProps) {
-  const { ledgerId, ledger, readOnlyReason } = useCurrentLedger();
+  const { ledgerId, readOnlyReason } = useCurrentLedger();
   const { forgetRemoved } = useQuickEntry();
   const toast = useToast();
   const remove = trpc.wallet.remove.useMutation({ onSettled: useRefreshBooks() });
@@ -24,5 +24,5 @@ export function useRemoveForm({ movement, onDone }: RemoveFormProps) {
       onDone();
     },
   });
-  return { form, warning: dateWarning(movement, ledger.functionalCurrency), readOnlyReason };
+  return { form, warning: dateWarning(movement), readOnlyReason };
 }

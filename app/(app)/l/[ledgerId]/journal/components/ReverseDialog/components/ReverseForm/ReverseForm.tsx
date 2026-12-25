@@ -9,7 +9,7 @@ import { useReverseForm } from "./hooks";
 import type { ReverseFormProps } from "./types";
 
 export function ReverseForm({ item, onDone }: ReverseFormProps) {
-  const { form, canBeEarlier, isFuture, readOnlyReason } = useReverseForm({ item, onDone });
+  const { form, canBeEarlier, isLocked, readOnlyReason } = useReverseForm({ item, onDone });
   const { values, errors, setField } = form;
   return (
     <Form
@@ -27,14 +27,14 @@ export function ReverseForm({ item, onDone }: ReverseFormProps) {
       }
     >
       <p>
-        {isFuture
-          ? "Registra exactamente lo contrario de la operación, con la misma fecha que ella. Las dos quedan en Movimientos."
-          : "Registra exactamente lo contrario de la operación, con fecha de hoy. Las dos quedan en Movimientos."}
+        {isLocked
+          ? "Registra exactamente lo contrario de la operación, con fecha de hoy porque la suya está bloqueada. Las dos quedan en Movimientos."
+          : "Registra exactamente lo contrario de la operación, con la misma fecha que ella. Las dos quedan en Movimientos."}
       </p>
       <TextField label="Motivo" value={values.reason} onChange={(reason) => setField("reason", reason)} errorMessage={errors.reason} isRequired />
       {canBeEarlier && (
         <Checkbox
-          label="Fecharla antes de hoy"
+          label="Elegir otra fecha"
           description="Cambia los informes de días que ya pasaron."
           isSelected={values.isEarlier}
           onChange={(isEarlier) => setField("isEarlier", isEarlier)}

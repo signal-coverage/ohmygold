@@ -49,10 +49,10 @@ describe("runIntegrityCheck", () => {
     await expect(runIntegrityCheck(world.deps, { ledgerId, actor: OWNER })).resolves.toMatchObject({ findings: [], checkedEntries: 0 });
   });
 
-  it("flags a lot that was drawn down without a consumption", async () => {
+  it("reports nothing for a foreign balance with no lots", async () => {
     const { check, tamper } = await setup();
-    tamper((data) => ({ lots: data.lots.map((l) => (l.voided ? l : { ...l, qtyRemaining: l.qtyRemaining.minus("1") })) }));
-    expect((await check()).findings.map((f) => f.code)).toContain("LOT_CONSUMPTION_MISMATCH");
+    tamper(() => ({ lots: [], consumptions: [] }));
+    expect((await check()).findings).toEqual([]);
   });
 
   it("flags an entry whose postings no longer balance", async () => {

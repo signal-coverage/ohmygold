@@ -17,7 +17,7 @@ export interface ReverseOperationInput {
   operationId: string;
   idempotencyKey: string;
   reason: string;
-  /** Explicit backdating; it must fall in an open period. Defaults to now on the caller's wall clock. */
+  /** Another date, in an open period. Defaults to the original's, or to now on the caller's wall clock if that one is locked. */
   effectiveAt?: Date;
 }
 

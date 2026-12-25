@@ -1,21 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { parsePostCommand } from "@/server/application/commands";
 import {
-  assertLotChronology,
   currencyCodesOf,
   duplicateWarnings,
   ensureFxClearing,
   fxClearingCodes,
   loadPostingContext,
-  touchedLotKeys,
 } from "@/server/application/context";
-import { OutOfOrderLotActivityError } from "@/server/application/errors";
 import type { Ids, LedgerTx, NewRate } from "@/server/application/ports";
 import { SYSTEM_KEYS } from "@/server/application/system-keys";
 import { OWNER, SEEDED, newOperation, seedLedgerVia } from "@/server/application/testing/fixtures";
 import { createMemoryStore } from "@/server/application/testing/memory-store";
-import { RateNotFoundError, StaleRateError, d, type PlannedEntry } from "@/server/domain";
-import { makeContext, makeLot } from "@/server/domain/testing/fixtures";
+import { RateNotFoundError, StaleRateError, d } from "@/server/domain";
+import { makeLot } from "@/server/domain/testing/fixtures";
 
 const NOW = new Date("2026-03-10T12:00:00.000Z");
 const DAY = 86_400_000;
@@ -198,62 +195,6 @@ describe("what a command needs", () => {
     expect(fxClearingCodes(conversion, "ARS").sort()).toEqual(["ARS", "USD", "USDC"]);
     const expense = parsePostCommand({ ...META, type: "EXPENSE", assetAccountId: "a", lines: [{ accountId: "f", amount: money("USDC") }] });
     expect(fxClearingCodes(expense, "ARS")).toEqual([]);
-  });
-});
-
-describe("assertLotChronology", () => {
-  const lot = makeLot({ id: "l1", accountId: "bank-usdc", qty: "500", cost: "600000", when: "2026-03-01T00:00:00Z" });
-  const { ctx } = makeContext({ lots: [lot], effectiveAt: NOW });
-  const created = makeLot({ id: "l2", accountId: "wallet-usdc-2", qty: "10", cost: "12000", when: "2026-03-10T12:00:00Z" });
-  const entry = (over: Partial<PlannedEntry>): PlannedEntry => ({ postings: [], lotsCreated: [], consumptions: [], lotsAfter: [], ...over });
-  const activity = (key: string, when: string) => new Map([[key, new Date(when)]]);
-
-  it("rejects creating a lot before the account and currency's latest lot activity", () => {
-    const planned = entry({ lotsCreated: [created] });
-    expect(() => assertLotChronology(planned, ctx, activity("wallet-usdc-2|USDC", "2026-03-12T00:00:00Z"))).toThrow(OutOfOrderLotActivityError);
-  });
-
-  it("rejects consuming a lot before the latest activity of its account", () => {
-    const planned = entry({ consumptions: [{ lotId: "l1", qty: d("1"), costFunctional: d("1200"), postingRef: "posting#0" }] });
-    expect(() => assertLotChronology(planned, ctx, activity("bank-usdc|USDC", "2026-03-11T00:00:00Z"))).toThrow(OutOfOrderLotActivityError);
-  });
-
-  it("passes when the activity is equal or earlier", () => {
-    const planned = entry({ lotsCreated: [created] });
-    expect(() => assertLotChronology(planned, ctx, activity("wallet-usdc-2|USDC", NOW.toISOString()))).not.toThrow();
-    expect(() => assertLotChronology(planned, ctx, activity("wallet-usdc-2|USDC", "2026-03-01T00:00:00Z"))).not.toThrow();
-    expect(() => assertLotChronology(planned, ctx, new Map())).not.toThrow();
-  });
-
-  it("ignores accounts the entry does not touch", () => {
-    const planned = entry({ lotsCreated: [created] });
-    expect(() => assertLotChronology(planned, ctx, activity("bank-usdc|USDC", "2026-04-01T00:00:00Z"))).not.toThrow();
-  });
-
-  it("names the account, currency and the activity it would precede", () => {
-    const planned = entry({ lotsCreated: [created] });
-    try {
-      assertLotChronology(planned, ctx, activity("wallet-usdc-2|USDC", "2026-03-12T00:00:00Z"));
-      throw new Error("expected a rejection");
-    } catch (error) {
-      expect(error).toBeInstanceOf(OutOfOrderLotActivityError);
-      expect((error as Error).message).toContain("wallet-usdc-2");
-      expect((error as Error).message).toContain("USDC");
-    }
-  });
-
-  it("lists each touched account and currency once", () => {
-    const planned = entry({
-      lotsCreated: [created],
-      consumptions: [
-        { lotId: "l1", qty: d("1"), costFunctional: d("1200"), postingRef: "posting#0" },
-        { lotId: "l1", qty: d("2"), costFunctional: d("2400"), postingRef: "posting#0" },
-      ],
-    });
-    expect(touchedLotKeys(planned, ctx)).toEqual([
-      { accountId: "bank-usdc", currency: "USDC" },
-      { accountId: "wallet-usdc-2", currency: "USDC" },
-    ]);
   });
 });
 

@@ -11,7 +11,6 @@ import { SYSTEM_KEYS } from "@/server/application/system-keys";
 import { isMoney } from "@/server/application/wallet/accounts";
 import { OPENING_DESCRIPTION, WALLET_REASONS } from "@/server/application/wallet/consts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
-import { reversalDateFor } from "@/server/application/wallet/reversal-date";
 import { RateNotFoundError, d, peekFifoCost, roundHalfEven, type Decimal, type Lot } from "@/server/domain";
 
 const RATE_SCALE = 18;
@@ -70,9 +69,7 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
 
     if (replaces !== undefined) {
       const replaced = await tx.operations.get(replaces);
-      const entry = await tx.entries.forOperation(replaces);
-      if (!replaced || !entry) throw new OperationNotFoundError(replaces);
-      const reverseAt = await reversalDateFor(tx, ledger, entry);
+      if (!replaced) throw new OperationNotFoundError(replaces);
       const { operationId, replayed } = await correctInTx(tx, deps, {
         ledger,
         actor,
@@ -80,7 +77,6 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
         reason: WALLET_REASONS.edit,
         idempotencyKey,
         ...(categoryId !== undefined && { categoryId }),
-        ...(reverseAt !== undefined && { reverseAt }),
         build: (prior) => commandOf({ tx, ledger, prior, replaced }, movement),
       });
       return { operationId, replayed, warnings: [] };

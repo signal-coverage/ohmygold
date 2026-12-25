@@ -159,6 +159,41 @@ describe("correctOperation", () => {
     });
   });
 
+  describe("the date of the reversal", () => {
+    /** An expense of 100000 ARS dated in January and corrected to 90000 in February. */
+    async function january(over: { lockedThrough?: string } = {}) {
+      const base = await setup();
+      base.world.clock.set(new Date("2026-02-10T15:00:00.000Z"));
+      const original = await base.post(base.commands.expenseArs("100000", { effectiveAt: "2026-01-15T12:00:00.000Z" }));
+      if (over.lockedThrough !== undefined) await base.run("write", (tx) => tx.ledgers.update({ lockedThrough: over.lockedThrough }));
+      const replacement = base.commands.expenseArs("90000", { effectiveAt: "2026-01-15T12:00:00.000Z" });
+      const result = await base.correct(original.operationId, replacement, { redateIfLocked: true });
+      const dates = await base.run("read", async (tx) =>
+        [await tx.operations.get(result.reversalOperationId), await tx.operations.get(result.operationId)].map((o) => o?.effectiveAt.toISOString()),
+      );
+      const spent = new Map<string, string>();
+      for (const entry of await base.run("read", (tx) => tx.entries.all())) {
+        const month = entry.effectiveAt.toISOString().slice(0, 7);
+        for (const posting of entry.postings.filter((p) => p.accountId === base.ids.food)) spent.set(month, d(spent.get(month) ?? "0").plus(posting.amount).toFixed());
+      }
+      return { dates, spent: Object.fromEntries(spent) };
+    }
+
+    it("is the original's own, so a January expense corrected in February stays in January", async () => {
+      expect(await january()).toEqual({
+        dates: ["2026-01-15T12:00:00.000Z", "2026-01-15T12:00:00.000Z"],
+        spent: { "2026-01": "90000" },
+      });
+    });
+
+    it("is today when the original's date is locked", async () => {
+      expect(await january({ lockedThrough: "2026-01-31" })).toEqual({
+        dates: ["2026-02-10T15:00:00.000Z", "2026-02-01T00:00:00.000Z"],
+        spent: { "2026-01": "100000", "2026-02": "-10000" },
+      });
+    });
+  });
+
   describe("dating around a locked period", () => {
     it("puts the reversal and the replacement in the open period", async () => {
       const { post, commands, correct, run, world } = await setup();

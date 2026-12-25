@@ -253,7 +253,6 @@ const REJECTED: Case[] = [
   ["a missing rate", (f) => { const o = row(f.operations, "INCOME"); delete o.payload.rateOverrides; return { ...o.at, column: "Payload" }; }, /USDC\/ARS.*rateOverrides/],
   ["an amount with too many decimals", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "1.005" }; return { ...f.operations[0]!.at }; }, /decimales/],
   ["units the account never had", (f) => { const o = f.operations.find((x) => x.type === "EXPENSE")!; o.payload.lines = [{ accountId: named(f.accounts, "Food").key, amount: { currency: "USDC", amount: "9999" } }]; return { ...o.at }; }, /solo tienen/],
-  ["operations out of order", (f) => { const o = f.operations.find((x) => x.type === "CONVERSION")!; o.effectiveAt = "2026-03-10T09:45:00.000Z"; o.payload.effectiveAt = o.effectiveAt; return { ...o.at }; }, /ya tiene movimientos de lotes en USDC/],
   ["lot places used twice", (f) => { const o = row(f.operations, "INCOME", 1); o.lotOrder = row(f.operations, "INCOME").lotOrder!; return { ...o.at, column: "LotOrder" }; }, /ya se usó/],
   ["lot places that do not match the lots", (f) => { const o = row(f.operations, "INCOME", 1); o.lotOrder = [...o.lotOrder!, 500]; return { ...o.at, column: "LotOrder" }; }, /1 lote/],
 

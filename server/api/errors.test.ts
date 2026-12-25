@@ -7,7 +7,6 @@ import {
   LedgerNotFoundError,
   NotAMemberError,
   OperationNotFoundError,
-  OutOfOrderLotActivityError,
   StoreInvariantError,
   ApplicationError,
   CategoryInUseError,
@@ -36,7 +35,6 @@ describe("toTrpcError", () => {
     ["a locked period", new PeriodLockedError("2026-03-01", "2026-03-31"), "UNPROCESSABLE_CONTENT"],
     ["an archived ledger", new LedgerArchivedError(), "UNPROCESSABLE_CONTENT"],
     ["a missing rate", new RateNotFoundError({ base: "USDC", quote: "ARS", at: new Date(), source: "MANUAL", maxAgeMs: 1 }), "UNPROCESSABLE_CONTENT"],
-    ["out-of-order lot activity", new OutOfOrderLotActivityError("a1", "USDC", new Date()), "UNPROCESSABLE_CONTENT"],
   ])("maps %s", (_label, error, code) => {
     const mapped = toTrpcError(error, silent);
     expect(mapped).toBeInstanceOf(TRPCError);

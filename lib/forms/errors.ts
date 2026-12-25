@@ -8,7 +8,6 @@ const EXPLANATIONS: Readonly<Record<string, string>> = {
   ALREADY_REVERSED: "Esta operación ya fue anulada.",
   BEFORE_ACCOUNT_OPEN: "Esa fecha es anterior a la apertura de una de las cuentas. Elija una fecha posterior u otra cuenta.",
   IDEMPOTENCY_CONFLICT: "Ya se guardó un intento anterior, con datos distintos. Revise lo guardado antes de reintentar.",
-  LOT_ACTIVITY_OUT_OF_ORDER: "La cuenta ya tiene operaciones posteriores en esa moneda. Elija una fecha y hora posteriores.",
   LOT_IN_USE: "Una operación posterior ya usó el dinero que ingresó con esta. Anule primero esa operación posterior.",
   LOTS_INSUFFICIENT: "La cuenta no tiene tanto en esa fecha. Revise el importe, la cuenta y la fecha.",
   RATE_NOT_FOUND: "No hay un tipo de cambio para esa moneda en esa fecha o antes.",

@@ -275,7 +275,7 @@ describe("wallet router", () => {
       hasMore: false,
       items: [
         { description: "Ocio", direction: "OUT", amount: "-10", currency: "USD", keepsDate: true },
-        { description: "Saldo inicial", direction: "IN", amount: "100", keepsDate: false },
+        { description: "Saldo inicial", direction: "IN", amount: "100", keepsDate: true },
       ],
     });
     expect((await api.wallet.movements({ ledgerId, limit: 1 })).items).toHaveLength(1);

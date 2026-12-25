@@ -526,7 +526,6 @@ describe("starting an edit", () => {
 
 describe("annulling a movement", () => {
   const REMOVED = { reversalOperationId: "reversal", replayed: false };
-  const DOLLAR_WARNING = "Hay movimientos posteriores en dólares: si lo anula, solo podrá volver a cargarlo con fecha de hoy o posterior.";
   const LOCKED_WARNING = "Esa fecha está en un período bloqueado: la anulación quedará con la fecha de hoy.";
   const food = (over: Partial<TestWalletMovement> = {}) => movement({ description: "Comida", ...over });
   const listing = (...items: TestWalletMovement[]): ApiHandlers => ({ "wallet.movements": () => ({ items, hasMore: false }), "wallet.remove": () => REMOVED });
@@ -549,20 +548,19 @@ describe("annulling a movement", () => {
     await setup(listing(food()));
     await loaded();
     await press("Anular Comida");
-    expect(within(dialog()).queryByText(DOLLAR_WARNING)).not.toBeInTheDocument();
     expect(within(dialog()).queryByText(LOCKED_WARNING)).not.toBeInTheDocument();
   });
 
   it.each([
-    ["a dollar movement", { currency: "USD" }, DOLLAR_WARNING, LOCKED_WARNING],
-    ["pesos changed into dollars", { direction: "MOVE" as const, received: { currency: "USD", amount: "10" } }, DOLLAR_WARNING, LOCKED_WARNING],
-    ["a peso movement in a locked period", {}, LOCKED_WARNING, DOLLAR_WARNING],
-  ])("says what annulling %s loses when its date cannot be kept", async (_what, over, said, unsaid) => {
+    ["a peso movement", {}],
+    ["a dollar movement", { currency: "USD" }],
+    ["pesos changed into dollars", { direction: "MOVE" as const, received: { currency: "USD", amount: "10" } }],
+  ])("says that %s loses its date only because it is locked", async (_what, over) => {
     await setup(listing(food({ keepsDate: false, ...over })));
     await loaded();
     await press("Anular Comida");
-    expect(within(dialog()).getByText(said)).toBeInTheDocument();
-    expect(within(dialog()).queryByText(unsaid)).not.toBeInTheDocument();
+    expect(within(dialog()).getByText(LOCKED_WARNING)).toBeInTheDocument();
+    expect(within(dialog()).queryByText(/en dólares/)).not.toBeInTheDocument();
   });
 
   it("stays open when it fails, and a retry is the same request", async () => {

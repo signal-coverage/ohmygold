@@ -3,14 +3,11 @@ import { isCategoryType } from "@/server/application/categories/consts";
 import type { PostCommand } from "@/server/application/commands";
 import { commandPayload } from "@/server/application/commands";
 import {
-  assertLotChronology,
   currencyCodesOf,
   duplicateWarnings,
   ensureFxClearing,
   fxClearingCodes,
   loadPostingContext,
-  lotKey,
-  touchedLotKeys,
   type DuplicateWarning,
 } from "@/server/application/context";
 import { IdempotencyConflictError, StoreInvariantError, ValidationError } from "@/server/application/errors";
@@ -118,15 +115,6 @@ export async function postInTx(
     return { id: account.id, status: account.status, openedAt: account.openedAt };
   });
   const { effectiveDate } = postable(touched);
-
-  // A correction posts over the reversal it has just written: that reversal is not later activity for its replacement.
-  const superseded = input.supersedes ? await tx.entries.forOperation(input.supersedes.operationId) : null;
-  const activity = new Map<string, Date>();
-  for (const { accountId, currency } of touchedLotKeys(planned, ctx)) {
-    const latest = await tx.lots.lastActivity(accountId, currency, superseded ? { ignoreReversalOf: superseded.id } : undefined);
-    if (latest) activity.set(lotKey(accountId, currency), latest);
-  }
-  assertLotChronology(planned, ctx, activity);
 
   // Possible duplicates are looked up before the new operation exists, so it cannot match itself.
   const duplicates = new Map<string, OperationRecord>();

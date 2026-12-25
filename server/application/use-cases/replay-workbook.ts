@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { normalizeCategoryName } from "@/server/application/categories/consts";
 import { currencyCodesOf } from "@/server/application/context";
-import { OutOfOrderLotActivityError, StoreInvariantError, ValidationError } from "@/server/application/errors";
+import { StoreInvariantError, ValidationError } from "@/server/application/errors";
 import type { Actor, Ids, LedgerRecord, LedgerTx } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
 import { liveMovementsByCategory } from "@/server/application/use-cases/categories-shared";
@@ -233,7 +233,7 @@ async function postAll(
 }
 
 /** Errors that blame the operation, as opposed to a failure of the application or its store. */
-const isRefusal = (error: unknown): error is Error => error instanceof DomainError || error instanceof ValidationError || error instanceof OutOfOrderLotActivityError;
+const isRefusal = (error: unknown): error is Error => error instanceof DomainError || error instanceof ValidationError;
 
 const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 

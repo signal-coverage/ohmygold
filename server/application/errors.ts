@@ -74,16 +74,6 @@ export class AccountHasMovementsError extends ApplicationError {
   }
 }
 
-/** Lot activity must be chronological per account and currency (decision 9 of the plan). */
-export class OutOfOrderLotActivityError extends ApplicationError {
-  constructor(accountId: string, currency: string, latest: Date) {
-    super(
-      "LOT_ACTIVITY_OUT_OF_ORDER",
-      `la cuenta ${accountId} ya tiene movimientos de lotes en ${currency} al ${latest.toISOString()}; anule las operaciones posteriores antes de registrar una anterior`,
-    );
-  }
-}
-
 /** A deadlock or serialization failure persisted after every retry. */
 export class ConcurrencyError extends ApplicationError {
   constructor(message: string) {
