@@ -122,7 +122,8 @@ describe("a good file", () => {
     const template = buildTemplate();
     const issues = await issuesOf(await writeWorkbook(template, { template: true }));
     expect(issues.filter((i) => /fila de ejemplo/.test(i.message))).toHaveLength(8);
-    expect(issues.filter((i) => i.sheet === "Información")).toEqual([]);
+    // Nothing to fill in on the information sheet; `issuesOf` names sheets by the code's ids.
+    expect(issues.filter((i) => i.sheet === "Meta")).toEqual([]);
 
     const real = <T extends { key?: string; accountKey?: string }>(rows: T[]) => rows.filter((r) => !(r.key ?? r.accountKey)!.startsWith("EJEMPLO"));
     const filled = {
