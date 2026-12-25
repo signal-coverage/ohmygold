@@ -6,11 +6,18 @@ import { cashFlow, type CashFlowReport } from "@/server/domain";
 
 const schema = z.object({ ...reportBase, ...dateRange });
 
-/** Monthly inflow, outflow and net of the non-system asset accounts, in the functional currency. */
+/** What the money accounts held, took in, spent, converted and had adjusted, by month and per currency. */
 export async function getCashFlow(deps: UseCaseDeps, input: PeriodReportInput): Promise<CashFlowReport> {
   const parsed = parseInput(schema, input);
   requireOrderedRange(parsed);
   return readReport(deps, parsed, (ctx) =>
-    cashFlow({ entries: ctx.entries, accounts: ctx.accounts, from: parsed.from, to: parsed.to, functional: ctx.functional }),
+    cashFlow({
+      entries: ctx.entries,
+      operations: ctx.operations,
+      accounts: ctx.accounts,
+      from: parsed.from,
+      to: parsed.to,
+      order: ctx.currencyOrder,
+    }),
   );
 }

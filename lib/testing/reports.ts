@@ -3,6 +3,7 @@ import { BANK_ARS, BANK_USD, FOOD, SALARY } from "./accounts";
 
 export type TestNetWorth = RouterOutputs["report"]["netWorth"];
 export type TestIncomeExpense = RouterOutputs["report"]["incomeExpense"];
+export type TestCashFlow = RouterOutputs["report"]["cashFlow"];
 
 export const NOW = "2026-12-23T15:00:00.000Z";
 
@@ -46,6 +47,34 @@ export function incomeExpense(over: Partial<TestIncomeExpense> = {}): TestIncome
         categories: [{ accountId: SALARY.id, name: "Salary", kind: "INCOME", byMonth: { "2026-11": "200" }, total: "200" }],
         totals: { income: "200", expense: "0", net: "200" },
         unreconciled: { byMonth: {}, total: "0" },
+      },
+    ],
+    ...over,
+  };
+}
+
+/** November and December in ARS, with 500 carried in, and 10 USD bought in December. */
+export function cashFlow(over: Partial<TestCashFlow> = {}): TestCashFlow {
+  const still = { inflow: "0", outflow: "0", net: "0", conversions: "0", adjustments: "0" };
+  return {
+    from: "2026-11-01",
+    to: "2026-12-31",
+    currencies: [
+      {
+        currency: "ARS",
+        months: [
+          { month: "2026-11", opening: "500", inflow: "2000", outflow: "0", net: "2000", conversions: "0", adjustments: "0", closing: "2500" },
+          { month: "2026-12", opening: "2500", inflow: "0", outflow: "150.25", net: "-150.25", conversions: "-1200", adjustments: "-100", closing: "1049.75" },
+        ],
+        total: { opening: "500", inflow: "2000", outflow: "150.25", net: "1849.75", conversions: "-1200", adjustments: "-100", closing: "1049.75" },
+      },
+      {
+        currency: "USD",
+        months: [
+          { month: "2026-11", opening: "0", ...still, closing: "0" },
+          { month: "2026-12", opening: "0", ...still, conversions: "10", closing: "10" },
+        ],
+        total: { opening: "0", ...still, conversions: "10", closing: "10" },
       },
     ],
     ...over,

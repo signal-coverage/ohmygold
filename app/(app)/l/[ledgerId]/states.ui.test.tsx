@@ -7,7 +7,7 @@ import { entry } from "@/lib/testing/journal";
 import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import type { ApiHandlers } from "@/lib/testing/renderWithApi";
-import { NOW, incomeExpense, netWorth } from "@/lib/testing/reports";
+import { NOW, cashFlow, incomeExpense, netWorth } from "@/lib/testing/reports";
 import { CATEGORIES, movement, overview } from "@/lib/testing/wallet";
 import { AccountsScreen } from "./accounts/components/AccountsScreen";
 import { AssertionsScreen } from "./assertions/components/AssertionsScreen";
@@ -48,7 +48,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const MONTH = { month: "2026-12", net: "0.00", inflow: "0.00", outflow: "0.00" };
 const DATA: ApiHandlers = {
   "account.list": () => ACCOUNTS,
   "category.list": () => CATEGORIES,
@@ -62,7 +61,7 @@ const DATA: ApiHandlers = {
   "workbook.imports.list": () => [],
   "report.netWorth": () => netWorth(),
   "report.incomeExpense": () => incomeExpense(),
-  "report.cashFlow": () => ({ currency: "ARS", months: [MONTH], total: MONTH }),
+  "report.cashFlow": () => cashFlow(),
   "report.statement": () => ({ accountId: BANK_ARS.id, currency: "ARS", opening: { native: "0", functional: "0" }, lines: [], closing: { native: "0", functional: "0" } }),
 };
 
@@ -158,6 +157,7 @@ describe("a ledger with nothing in it", () => {
     "rate.list": () => [],
     "report.netWorth": () => netWorth({ currencies: [] }),
     "report.incomeExpense": () => incomeExpense({ currencies: [] }),
+    "report.cashFlow": () => cashFlow({ currencies: [] }),
   };
 
   it.each([
@@ -168,6 +168,7 @@ describe("a ledger with nothing in it", () => {
     ["Saldos declarados", <AssertionsScreen key="" />, "Todavía no hay una cuenta para la cual declarar un saldo"],
     ["Patrimonio neto", <NetWorthScreen key="" />, "Ninguna cuenta tenía saldo entonces."],
     ["Ingresos y gastos", <IncomeExpenseScreen key="" />, "No hubo ingresos ni gastos en este período"],
+    ["Flujo de fondos", <CashFlowScreen key="" />, "No hubo saldo ni movimientos en este período"],
     ["Extracto", <StatementScreen key="" />, "Elija una cuenta para ver su extracto"],
   ])("%s: says so", async (_name, page, text) => {
     await renderInLedger(page, EMPTY);

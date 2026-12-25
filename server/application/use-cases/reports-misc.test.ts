@@ -34,7 +34,9 @@ describe("period reports", () => {
     const ie = await getIncomeExpense(world.deps, { ledgerId, actor: VIEWER, ...RANGE });
     expect(ie.currencies.map((c) => [c.currency, c.totals])).toEqual([["ARS", { income: "0", expense: "100", net: "-100" }]]);
     const cf = await getCashFlow(world.deps, { ledgerId, actor: VIEWER, ...RANGE });
-    expect(cf.total).toEqual({ inflow: "1000.00", outflow: "100.00", net: "900.00" });
+    expect(cf.currencies.map((c) => [c.currency, c.total])).toEqual([
+      ["ARS", { opening: "0", inflow: "0", outflow: "100", net: "-100", conversions: "0", adjustments: "1000", closing: "900" }],
+    ]);
   });
 
   it("shows one row per category, not per account", async () => {
@@ -82,6 +84,25 @@ describe("period reports", () => {
     ]);
   });
 
+  it("counts a corrected expense once, in the cash flow of the month it is dated", async () => {
+    const wallet = await setupWalletWorld();
+    const commands = walletCommands(wallet);
+    const base = { ledgerId: wallet.ledgerId, actor: OWNER };
+    const expense = await wallet.post(commands.expense("100000", "Comida", "2026-01-15"));
+    wallet.world.clock.set(new Date("2026-02-10T15:00:00.000Z"));
+    const { categoryId, ...replacement } = commands.expense("90000", "Comida", "2026-01-15");
+    await correctOperation(wallet.world.deps, { ...base, operationId: expense.operationId, reason: "was 90000", categoryId, confirmed: true, replacement: { idempotencyKey: "fix", ...replacement } });
+
+    const report = await getCashFlow(wallet.world.deps, { ...base, from: "2026-01-01", to: "2026-02-28" });
+
+    expect(report.currencies.map((c) => c.months.map((m) => [m.month, m.outflow, m.closing]))).toEqual([
+      [
+        ["2026-01", "90000", "-90000"],
+        ["2026-02", "0", "-90000"],
+      ],
+    ]);
+  });
+
   it("lists first the currency with more movements", async () => {
     const wallet = await setupWalletWorld();
     const commands = walletCommands(wallet);
@@ -95,6 +116,8 @@ describe("period reports", () => {
       ["USD", "1"],
       ["ARS", "250"],
     ]);
+    const flow = await getCashFlow(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER, ...RANGE });
+    expect(flow.currencies.map((c) => c.currency)).toEqual(["USD", "ARS"]);
   });
 
   it.each([

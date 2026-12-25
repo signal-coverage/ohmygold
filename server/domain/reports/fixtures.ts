@@ -4,7 +4,8 @@ import type { Currency } from "@/server/domain/money/money";
 import type { ReportAccount } from "@/server/domain/reports/types";
 import { ARS, BTC, USD, USDC } from "@/server/domain/testing/fixtures";
 
-const CURRENCIES: Record<string, Currency> = { ARS, BTC, USD, USDC };
+const ETH: Currency = { code: "ETH", kind: "CRYPTO", scale: 18 };
+const CURRENCIES: Record<string, Currency> = { ARS, BTC, ETH, USD, USDC };
 
 export function acct(
   id: string,

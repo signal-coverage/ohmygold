@@ -1,5 +1,4 @@
 import { type Decimal, d } from "@/server/domain/money/decimal";
-import type { Currency } from "@/server/domain/money/money";
 import type { AccountKind, PostedEntry } from "@/server/domain/ledger/types";
 import { dateOf } from "@/server/domain/time/local-date";
 import { KIND_ORDER, compareText, type ReportAccount } from "@/server/domain/reports/types";
@@ -177,46 +176,120 @@ export function incomeExpense(input: IncomeExpenseInput): IncomeExpenseReport {
   };
 }
 
-export interface CashFlowReport {
+/** One month, or the whole range, of a currency's money: `opening + net + conversions + adjustments = closing`. */
+export interface CashFlowFigures {
+  opening: string;
+  /** What reached the accounts, net of withholdings. */
+  inflow: string;
+  /** What left them in expenses, positive. */
+  outflow: string;
+  net: string;
+  /** Signed, as `adjustments` is. */
+  conversions: string;
+  /** Balance adjustments and opening balances. */
+  adjustments: string;
+  closing: string;
+}
+
+export interface CurrencyCashFlow {
   currency: string;
-  months: { month: string; inflow: string; outflow: string; net: string }[];
-  total: { inflow: string; outflow: string; net: string };
+  months: ({ month: string } & CashFlowFigures)[];
+  total: CashFlowFigures;
+}
+
+export interface CashFlowReport {
+  from: string;
+  to: string;
+  /** One block per currency with money carried into the range or moved in it. */
+  currencies: CurrencyCashFlow[];
+}
+
+export interface CashFlowInput extends Range {
+  operations: ReadonlyMap<string, { type: string }>;
+  /** Every currency code of the ledger, in the order to list them. */
+  order: readonly string[];
+}
+
+type CashColumn = "inflow" | "outflow" | "conversions" | "adjustments";
+
+/**
+ * The column of each operation type; the others (`OPENING_BALANCE`, `ADJUSTMENT`) are adjustments. A `TRANSFER` adds what
+ * it takes, so it leaves nothing there; counting it rather than skipping it keeps the closing at what the accounts hold.
+ */
+const COLUMN_OF: Readonly<Record<string, CashColumn | undefined>> = { INCOME: "inflow", EXPENSE: "outflow", CONVERSION: "conversions" };
+
+/** One currency's money, before it is written out. */
+interface CashBook {
+  /** What the accounts held when the range starts. */
+  carried: Decimal;
+  /** By column and `YYYY-MM`, debit positive; the outflow negated. */
+  moved: Record<CashColumn, Map<string, Decimal>>;
+}
+
+const newCashBook = (): CashBook => ({ carried: d("0"), moved: { inflow: new Map(), outflow: new Map(), conversions: new Map(), adjustments: new Map() } });
+
+function figuresOf(opening: Decimal, moved: (column: CashColumn) => Decimal): { figures: CashFlowFigures; closing: Decimal } {
+  const inflow = moved("inflow");
+  const outflow = moved("outflow");
+  const conversions = moved("conversions");
+  const adjustments = moved("adjustments");
+  const net = inflow.minus(outflow);
+  const closing = opening.plus(net).plus(conversions).plus(adjustments);
+  return {
+    figures: {
+      opening: opening.toFixed(),
+      inflow: inflow.toFixed(),
+      outflow: outflow.toFixed(),
+      net: net.toFixed(),
+      conversions: conversions.toFixed(),
+      adjustments: adjustments.toFixed(),
+      closing: closing.toFixed(),
+    },
+    closing,
+  };
+}
+
+function cashBlockOf(currency: string, { carried, moved }: CashBook, months: readonly string[]): CurrencyCashFlow {
+  let balance = carried;
+  const rows = months.map((month) => {
+    const { figures, closing } = figuresOf(balance, (column) => moved[column].get(month) ?? d("0"));
+    balance = closing;
+    return { month, ...figures };
+  });
+  return { currency, months: rows, total: figuresOf(carried, (column) => sum(moved[column].values())).figures };
 }
 
 /**
- * Cash flow in the functional currency. Per entry, the net change of the non-system ASSET accounts is an inflow when
- * positive and an outflow when negative, so a transfer between own accounts shows nothing (decision 7). A reversal subtracts
- * from the side of the entry it reverses, so a correction leaves both gross columns as if the original never happened.
+ * What the user's money accounts held, took in, spent, converted and had adjusted, per currency and local month. Only the
+ * non-system ASSET accounts count, and nothing is converted or added across currencies.
  */
-export function cashFlow(input: Range & { functional: Currency }): CashFlowReport {
-  const scale = input.functional.scale;
+export function cashFlow(input: CashFlowInput): CashFlowReport {
   const cash = new Set(input.accounts.filter((a) => a.kind === "ASSET" && !a.isSystem).map((a) => a.id));
-  const inflow = new Map<string, Decimal>();
-  const outflow = new Map<string, Decimal>();
-
-  const cashNet = (entry: PostedEntry) => sum(entry.postings.filter((p) => cash.has(p.accountId)).map((p) => p.functionalAmount));
   const byId = new Map(input.entries.map((e) => [e.id, e]));
+  const books = new Map<string, CashBook>();
 
-  for (const { entry, month } of inRange(input.entries, input)) {
-    const net = cashNet(entry);
-    // A reversal takes the original back out of the side it was on (a negative amount there); it is not money moving the other way.
-    const original = entry.kind === "REVERSAL" && entry.reversesEntryId !== undefined ? byId.get(entry.reversesEntryId) : undefined;
-    const side = original === undefined ? net : cashNet(original);
-    if (side.greaterThan(0)) add(inflow, month, net.toFixed());
-    else if (side.lessThan(0)) add(outflow, month, net.negated().toFixed());
+  for (const entry of input.entries) {
+    const date = dateOf(entry.effectiveAt);
+    if (date > input.to) continue;
+    // A reversal undoes its original in the column that counted it.
+    const counted = (entry.reversesEntryId === undefined ? undefined : byId.get(entry.reversesEntryId)) ?? entry;
+    const column = COLUMN_OF[input.operations.get(counted.operationId)?.type ?? ""] ?? "adjustments";
+    for (const p of entry.postings) {
+      if (!cash.has(p.accountId)) continue;
+      const book = books.get(p.currency.code) ?? newCashBook();
+      books.set(p.currency.code, book);
+      if (date < input.from) book.carried = book.carried.plus(p.amount);
+      else add(book.moved[column], date.slice(0, 7), (column === "outflow" ? p.amount.negated() : p.amount).toFixed());
+    }
   }
 
-  const zero = d("0");
-  const months = monthsBetween(input.from, input.to).map((month) => {
-    const i = inflow.get(month) ?? zero;
-    const o = outflow.get(month) ?? zero;
-    return { month, inflow: i.toFixed(scale), outflow: o.toFixed(scale), net: i.minus(o).toFixed(scale) };
-  });
-  const totalIn = sum(inflow.values());
-  const totalOut = sum(outflow.values());
+  const months = monthsBetween(input.from, input.to);
   return {
-    currency: input.functional.code,
-    months,
-    total: { inflow: totalIn.toFixed(scale), outflow: totalOut.toFixed(scale), net: totalIn.minus(totalOut).toFixed(scale) },
+    from: input.from,
+    to: input.to,
+    currencies: [...books]
+      .filter(([, book]) => !book.carried.isZero() || Object.values(book.moved).some((byMonth) => byMonth.size > 0))
+      .sort(([a], [b]) => input.order.indexOf(a) - input.order.indexOf(b))
+      .map(([currency, book]) => cashBlockOf(currency, book, months)),
   };
 }

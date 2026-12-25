@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cashFlow, incomeExpense } from "@/server/domain/reports/flows";
-import { ARS, acct, entry } from "@/server/domain/reports/fixtures";
+import { acct, entry } from "@/server/domain/reports/fixtures";
 
 const accounts = [
   acct("bank", "ASSET", { currency: "ARS" }),
@@ -159,31 +159,134 @@ describe("incomeExpense by category", () => {
 });
 
 describe("cashFlow", () => {
-  it("reports inflow, outflow and net of cash accounts per month in the functional currency", () => {
-    const report = cashFlow({ accounts, entries: [salary, lunch], from: "2026-02-01", to: "2026-03-31", functional: ARS });
-    expect(report.currency).toBe("ARS");
-    expect(report.months).toEqual([
-      { month: "2026-02", inflow: "1000.00", outflow: "0.00", net: "1000.00" },
-      { month: "2026-03", inflow: "0.00", outflow: "300.00", net: "-300.00" },
+  type Lines = Parameters<typeof entry>[0]["lines"];
+  /** An entry and the type of its operation. */
+  const movement = (type: string, id: string, date: string, lines: Lines, reverses?: string) => ({
+    type,
+    entry: entry({ id, seq: 1, at: `${date}T12:00:00Z`, lines, ...(reverses !== undefined && { kind: "REVERSAL", reverses }) }),
+  });
+  type Movement = ReturnType<typeof movement>;
+  const annulment = (of: Movement, id: string, date: string) =>
+    movement("REVERSAL", id, date, of.entry.postings.map((p) => line(p.accountId, p.currency.code, p.amount.negated().toFixed())), of.entry.id);
+  const cashFlowOf = (movements: readonly Movement[], from: string, to: string, order = ["ARS", "USD", "ETH"]) =>
+    cashFlow({
+      entries: movements.map((m) => m.entry),
+      operations: new Map(movements.map((m) => [m.entry.operationId, { type: m.type }])),
+      accounts: [...accounts, acct("ether", "ASSET", { currency: "ETH" }), acct("card", "LIABILITY", { currency: "ARS" })],
+      from,
+      to,
+      order,
+    });
+  const figures = (opening: string, inflow: string, outflow: string, net: string, conversions: string, adjustments: string, closing: string) => ({
+    opening,
+    inflow,
+    outflow,
+    net,
+    conversions,
+    adjustments,
+    closing,
+  });
+  const nothing = figures("0", "0", "0", "0", "0", "0", "0");
+
+  const opened = movement("OPENING_BALANCE", "o1", "2026-01-02", [line("bank", "ARS", "100000"), line("opening", "ARS", "-100000")]);
+  const earned = movement("INCOME", "i1", "2026-01-05", [line("bank", "ARS", "50000"), line("earnings", "ARS", "-50000")]);
+  const spent = movement("EXPENSE", "x1", "2026-01-10", [line("spending", "ARS", "20000"), line("bank", "ARS", "-20000")]);
+  const bought = movement("CONVERSION", "c1", "2026-01-12", [line("bank", "ARS", "-25000"), line("clearing-ars", "ARS", "25000"), line("clearing-usd", "USD", "-20"), line("usd", "USD", "20")]);
+  const short = movement("ADJUSTMENT", "a1", "2026-01-15", [line("unreconciled", "ARS", "1000"), line("bank", "ARS", "-1000")]);
+  const moved = movement("TRANSFER", "t1", "2026-01-18", [line("bank2", "ARS", "10000"), line("bank", "ARS", "-10000")]);
+  const mistake = movement("EXPENSE", "x2", "2026-01-20", [line("spending", "ARS", "5000"), line("bank", "ARS", "-5000")]);
+  // Dated in February by hand; by default it would take the date of the expense.
+  const annulled = annulment(mistake, "r1", "2026-02-03");
+  const books = [opened, earned, spent, bought, short, moved, mistake, annulled];
+
+  it("opens, moves and closes each currency month by month", () => {
+    expect(cashFlowOf(books, "2026-01-01", "2026-02-28")).toStrictEqual({
+      from: "2026-01-01",
+      to: "2026-02-28",
+      currencies: [
+        {
+          currency: "ARS",
+          months: [
+            { month: "2026-01", ...figures("0", "50000", "25000", "25000", "-25000", "99000", "99000") },
+            { month: "2026-02", ...figures("99000", "0", "-5000", "5000", "0", "0", "104000") },
+          ],
+          total: figures("0", "50000", "20000", "30000", "-25000", "99000", "104000"),
+        },
+        {
+          currency: "USD",
+          months: [
+            { month: "2026-01", ...figures("0", "0", "0", "0", "20", "0", "20") },
+            { month: "2026-02", ...figures("20", "0", "0", "0", "0", "0", "20") },
+          ],
+          total: figures("0", "0", "0", "0", "20", "0", "20"),
+        },
+      ],
+    });
+  });
+
+  it("carries every earlier movement into the opening balance, whatever its type", () => {
+    const { currencies } = cashFlowOf(books, "2026-02-01", "2026-02-28");
+    expect(currencies.map((c) => [c.currency, c.total])).toStrictEqual([
+      ["ARS", figures("99000", "0", "-5000", "5000", "0", "0", "104000")],
+      ["USD", figures("20", "0", "0", "0", "0", "0", "20")],
     ]);
-    expect(report.total).toEqual({ inflow: "1000.00", outflow: "300.00", net: "700.00" });
   });
 
-  it("takes a reversed expense back out of the outflow instead of adding an inflow", () => {
-    const reversal = entry({ id: "e3", seq: 3, at: "2026-03-06T15:00:00Z", kind: "REVERSAL", reverses: "e2", lines: [["food", "ARS", "-300", "-300"], ["bank", "ARS", "300", "300"]] });
-    const report = cashFlow({ accounts, entries: [lunch, reversal], from: "2026-03-01", to: "2026-03-31", functional: ARS });
-    expect(report.total).toEqual({ inflow: "0.00", outflow: "0.00", net: "0.00" });
+  it("cancels an annulled movement in the column it was counted in", () => {
+    const up = movement("ADJUSTMENT", "a2", "2026-03-02", [line("bank", "ARS", "300"), line("unreconciled", "ARS", "-300")]);
+    const dollars = movement("OPENING_BALANCE", "o2", "2026-03-03", [line("usd", "USD", "100"), line("opening", "USD", "-100")]);
+    const swap = movement("CONVERSION", "c2", "2026-03-04", [line("bank", "ARS", "-1000"), line("clearing-ars", "ARS", "1000"), line("clearing-usd", "USD", "-1"), line("usd", "USD", "1")]);
+    const all = [up, dollars, swap, annulment(up, "r2", "2026-04-02"), annulment(dollars, "r3", "2026-04-03"), annulment(swap, "r4", "2026-04-04")];
+
+    const [ars, usd] = cashFlowOf(all, "2026-03-01", "2026-04-30").currencies;
+
+    expect(ars?.months).toStrictEqual([
+      { month: "2026-03", ...figures("0", "0", "0", "0", "-1000", "300", "-700") },
+      { month: "2026-04", ...figures("-700", "0", "0", "0", "1000", "-300", "0") },
+    ]);
+    expect(ars?.total).toStrictEqual(nothing);
+    expect(usd?.months).toStrictEqual([
+      { month: "2026-03", ...figures("0", "0", "0", "0", "1", "100", "101") },
+      { month: "2026-04", ...figures("101", "0", "0", "0", "-1", "-100", "0") },
+    ]);
+    expect(usd?.total).toStrictEqual(nothing);
   });
 
-  it("takes a reversed income back out of the inflow", () => {
-    const reversal = entry({ id: "e3", seq: 3, at: "2026-02-11T15:00:00Z", kind: "REVERSAL", reverses: "e1", lines: [["salary", "ARS", "1000", "1000"], ["bank", "ARS", "-1000", "-1000"]] });
-    const report = cashFlow({ accounts, entries: [salary, reversal], from: "2026-02-01", to: "2026-02-28", functional: ARS });
-    expect(report.total).toEqual({ inflow: "0.00", outflow: "0.00", net: "0.00" });
+  it("keeps every digit of the smallest amount of a currency", () => {
+    const dust = movement("INCOME", "i2", "2026-03-05", [line("ether", "ETH", "0.000000000000000001"), line("earnings", "ETH", "-0.000000000000000001")]);
+    expect(cashFlowOf([dust], "2026-03-01", "2026-03-31").currencies[0]?.total).toStrictEqual(
+      figures("0", "0.000000000000000001", "0", "0.000000000000000001", "0", "0", "0.000000000000000001"),
+    );
   });
 
-  it("does not count a transfer between own accounts", () => {
-    const transfer = entry({ id: "e6", seq: 6, at: "2026-03-09T15:00:00Z", lines: [["bank2", "ARS", "50", "50"], ["bank", "ARS", "-50", "-50"]] });
-    const report = cashFlow({ accounts, entries: [transfer], from: "2026-03-01", to: "2026-03-31", functional: ARS });
-    expect(report.total).toEqual({ inflow: "0.00", outflow: "0.00", net: "0.00" });
+  it("counts as inflow what reached the accounts, net of withholdings", () => {
+    const paid = movement("INCOME", "i3", "2026-03-05", [line("bank", "ARS", "800"), line("earnings", "ARS", "-1000"), line("food", "ARS", "200")]);
+    expect(cashFlowOf([paid], "2026-03-01", "2026-03-31").currencies[0]?.total).toStrictEqual(figures("0", "800", "0", "800", "0", "0", "800"));
+  });
+
+  it("has a block for a carried balance without movements, and none for a currency with neither", () => {
+    const sold = movement("EXPENSE", "x3", "2026-01-25", [line("spending", "USD", "20"), line("usd", "USD", "-20")]);
+    const [ars, ...others] = cashFlowOf([...books, sold], "2026-03-01", "2026-03-31").currencies;
+    expect(others).toEqual([]);
+    expect(ars?.months).toStrictEqual([{ month: "2026-03", ...figures("104000", "0", "0", "0", "0", "0", "104000") }]);
+  });
+
+  it("looks only at the user's money accounts", () => {
+    const owed = movement("OPENING_BALANCE", "o3", "2026-03-05", [line("card", "ARS", "-500"), line("opening", "ARS", "500")]);
+    expect(cashFlowOf([owed], "2026-03-01", "2026-03-31").currencies).toEqual([]);
+  });
+
+  it("leaves out what is dated after the range", () => {
+    expect(cashFlowOf(books, "2026-01-01", "2026-01-31").currencies[0]?.total.closing).toBe("99000");
+  });
+
+  // The generic command accepts the books' own clearing account: such a transfer must not make money vanish from the closing.
+  it("closes at what the accounts hold even when a transfer's other side is not one of them", () => {
+    const away = movement("TRANSFER", "t2", "2026-03-05", [line("bank", "ARS", "-4000"), line("clearing-ars", "ARS", "4000")]);
+    expect(cashFlowOf([...books, away], "2026-03-01", "2026-03-31").currencies[0]?.total).toStrictEqual(figures("104000", "0", "0", "0", "0", "-4000", "100000"));
+  });
+
+  it("lists the currencies in the order given", () => {
+    expect(cashFlowOf(books, "2026-01-01", "2026-01-31", ["USD", "ARS"]).currencies.map((c) => c.currency)).toEqual(["USD", "ARS"]);
   });
 });

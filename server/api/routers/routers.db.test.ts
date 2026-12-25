@@ -138,7 +138,12 @@ describe("operation, report, settings and audit routers", () => {
     // The corrected lunch counts once; the annulled sale is neither income nor expense.
     const flows = await api.report.incomeExpense(range);
     expect(flows.currencies.map((c) => [c.currency, c.totals])).toEqual([["USDC", { income: "1000", expense: "12", net: "988" }]]);
-    expect((await api.report.cashFlow(range)).currency).toBe("ARS");
+    // The annulled sale leaves nothing in either currency's conversions.
+    const still = { opening: "0", inflow: "0", outflow: "0", net: "0", conversions: "0", adjustments: "0", closing: "0" };
+    expect((await api.report.cashFlow(range)).currencies.map((c) => [c.currency, c.total])).toEqual([
+      ["ARS", still],
+      ["USDC", { ...still, inflow: "1000", outflow: "12", net: "988", closing: "988" }],
+    ]);
     expect((await api.report.statement({ ledgerId, accountId: ids.bank })).lines.length).toBeGreaterThan(0);
 
     const check = await api.audit.integrityCheck({ ledgerId });
