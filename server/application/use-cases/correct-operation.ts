@@ -56,7 +56,7 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
   return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
-    return refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () =>
+    return refusingBelowZero(tx, { deps, confirmed: input.confirmed === true }, (deps) =>
       correctInTx(tx, deps, {
         ledger,
         actor: input.actor,

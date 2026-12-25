@@ -37,7 +37,7 @@ export async function postOperation(
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
 
-    const posted = await refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () =>
+    const posted = await refusingBelowZero(tx, { deps, confirmed: input.confirmed === true }, (deps) =>
       postAuditedInTx(tx, deps, { ledger, actor: input.actor, command, ...(categoryId !== undefined && { categoryId }) }),
     );
     return { ...posted, replayed: false };

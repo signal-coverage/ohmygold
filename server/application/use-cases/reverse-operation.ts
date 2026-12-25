@@ -46,7 +46,7 @@ export async function reverseOperation(deps: UseCaseDeps, input: ReverseOperatio
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
 
-    const reversed = await refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () =>
+    const reversed = await refusingBelowZero(tx, { deps, confirmed: input.confirmed === true }, (deps) =>
       reverseAuditedInTx(tx, deps, {
         ledger,
         actor: input.actor,

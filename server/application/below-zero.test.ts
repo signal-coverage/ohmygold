@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BalanceBelowZeroError } from "@/server/application/errors";
+import type { Clock } from "@/server/application/ports";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
@@ -13,12 +14,19 @@ import { reverseOperation } from "@/server/application/use-cases/reverse-operati
 const TODAY = "2026-03-10";
 const at = (date: string) => `${date}T12:00:00.000Z`;
 
+/** As the real wall clock, which is read off the system's: no two readings are the same instant. */
+function movingClock(clock: Clock): Clock {
+  let reading = 0;
+  return { now: () => clock.now(), wallNow: () => new Date(clock.wallNow().getTime() + reading++) };
+}
+
 /** Every call here goes unconfirmed unless it says `confirmed: true`, unlike the wallet world's own helpers. */
-async function setup() {
+async function setup({ moving = false }: { moving?: boolean } = {}) {
   const wallet = await setupWalletWorld();
   const { world, ledgerId, id, category, run } = wallet;
   const commands = walletCommands(wallet);
   const base = { ledgerId, actor: OWNER };
+  const deps = moving ? { ...world.deps, clock: movingClock(world.clock) } : world.deps;
 
   const movement = {
     expense: (account: string, amount: string, date: string, over: Record<string, unknown> = {}) => ({
@@ -55,23 +63,24 @@ async function setup() {
   };
 
   const record = (body: Record<string, unknown>, confirmed?: boolean) =>
-    recordWalletMovement(world.deps, { ...base, movement: body, ...(confirmed !== undefined && { confirmed }) });
+    recordWalletMovement(deps, { ...base, movement: body, ...(confirmed !== undefined && { confirmed }) });
   const remove = (operationId: string, over: { idempotencyKey?: string; confirmed?: boolean } = {}) =>
-    removeWalletMovement(world.deps, { ...base, operationId, idempotencyKey: crypto.randomUUID(), ...over });
+    removeWalletMovement(deps, { ...base, operationId, idempotencyKey: crypto.randomUUID(), ...over });
   /** `command` as the world's command builders give it: with its `categoryId` inside, which goes beside it. */
   const post = ({ categoryId, ...command }: Record<string, unknown>, confirmed?: boolean) =>
-    postOperation(world.deps, {
+    postOperation(deps, {
       ...base,
       command: { idempotencyKey: crypto.randomUUID(), ...command },
       ...(categoryId !== undefined && { categoryId: categoryId as string }),
       ...(confirmed !== undefined && { confirmed }),
     });
   const reverse = (operationId: string, over: { idempotencyKey?: string; confirmed?: boolean } = {}) =>
-    reverseOperation(world.deps, { ...base, operationId, idempotencyKey: crypto.randomUUID(), reason: "never happened", ...over });
-  const correct = (operationId: string, { categoryId, ...replacement }: Record<string, unknown>, confirmed?: boolean) =>
-    correctOperation(world.deps, {
+    reverseOperation(deps, { ...base, operationId, idempotencyKey: crypto.randomUUID(), reason: "never happened", ...over });
+  const correct = (operationId: string, { categoryId, ...replacement }: Record<string, unknown>, confirmed?: boolean, redateIfLocked?: boolean) =>
+    correctOperation(deps, {
       ...base,
       operationId,
+      ...(redateIfLocked !== undefined && { redateIfLocked }),
       reason: "wrong amount",
       replacement: { idempotencyKey: crypto.randomUUID(), ...replacement },
       ...(categoryId !== undefined && { categoryId: categoryId as string }),
@@ -274,6 +283,47 @@ describe("each way of writing", () => {
     expect(await refused(() => correct(spent.operationId, replacement))).toEqual([short("Banco", "100", "-100")]);
     await expect(correct(spent.operationId, replacement, true)).resolves.toMatchObject({ replayed: false });
     expect(await balanceOf("Banco")).toBe("-100");
+  });
+});
+
+describe("a clock that moves while the request runs", () => {
+  /** Banco holds 400: 1000 less 600 spent on 03-05, which is then locked, so undoing it is dated at "now". */
+  async function locked() {
+    const base = await setup({ moving: true });
+    await base.open("Banco", "1000");
+    const spent = await base.post(base.commands.expense("600", "Comida", "2026-03-05"));
+    await base.run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-07" }));
+    /** What Banco reads a while later, once the clock is past every instant the write was dated at. */
+    const balanceLater = () => {
+      base.world.clock.set(new Date("2026-03-10T15:01:00.000Z"));
+      return base.balanceOf("Banco");
+    };
+    return { ...base, spent, balanceLater };
+  }
+
+  it("does not ask when only the note of a locked expense is corrected", async () => {
+    const { spent, commands, correct, balanceLater } = await locked();
+    const replacement = commands.expense("600", "Comida", "2026-03-05", { description: "with a note" });
+    await expect(correct(spent.operationId, replacement, undefined, true)).resolves.toMatchObject({ replayed: false });
+    expect(await balanceLater()).toBe("400");
+  });
+
+  it("asks by the net effect of correcting a locked expense", async () => {
+    const { spent, commands, correct, refused, short } = await locked();
+    const replacement = commands.expense("1100", "Comida", "2026-03-05");
+    expect(await refused(() => correct(spent.operationId, replacement, undefined, true))).toEqual([short("Banco", "400", "-100")]);
+  });
+
+  it("does not ask when a locked movement is moved to an open date", async () => {
+    const { spent, record, movement, balanceLater } = await locked();
+    await expect(record(movement.expense("Banco", "600", "2026-03-09", { replaces: spent.operationId }))).resolves.toMatchObject({ replayed: false });
+    expect(await balanceLater()).toBe("400");
+  });
+
+  it("asks by the net effect of editing a locked movement", async () => {
+    const { spent, record, movement, refused, short } = await locked();
+    const edited = movement.expense("Banco", "1100", "2026-03-09", { replaces: spent.operationId });
+    expect(await refused(() => record(edited))).toEqual([short("Banco", "400", "-100")]);
   });
 });
 

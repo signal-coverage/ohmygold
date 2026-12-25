@@ -61,14 +61,14 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
   // Every other movement is filed under a category, which the write path checks against the type it turns out to be.
   const categoryId = movement.kind === "OPENING" ? undefined : movement.categoryId;
 
-  const write = async (tx: LedgerTx): Promise<RecordWalletMovementResult> => {
+  const write = async (tx: LedgerTx, frozen: UseCaseDeps): Promise<RecordWalletMovementResult> => {
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(ledgerId);
 
     if (replaces !== undefined) {
       const replaced = await tx.operations.get(replaces);
       if (!replaced) throw new OperationNotFoundError(replaces);
-      const { operationId, replayed } = await correctInTx(tx, deps, {
+      const { operationId, replayed } = await correctInTx(tx, frozen, {
         ledger,
         actor,
         operationId: replaces,
@@ -89,12 +89,12 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
     }
     // After the replay check: the request that set the balance is not refused for having done so.
     if (movement.kind === "OPENING") await requireNoMovements(tx, movement.accountId);
-    const { operationId, warnings } = await postAuditedInTx(tx, deps, { ledger, actor, command, ...(categoryId !== undefined && { categoryId }) });
+    const { operationId, warnings } = await postAuditedInTx(tx, frozen, { ledger, actor, command, ...(categoryId !== undefined && { categoryId }) });
     return { operationId, replayed: false, warnings };
   };
 
   return deps.uow.run({ ledgerId, actor, mode: "write" }, (tx) =>
-    refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () => write(tx)),
+    refusingBelowZero(tx, { deps, confirmed: input.confirmed === true }, (frozen) => write(tx, frozen)),
   );
 }
 

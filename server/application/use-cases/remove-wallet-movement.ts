@@ -34,7 +34,7 @@ export async function removeWalletMovement(deps: UseCaseDeps, input: RemoveWalle
 
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(ledgerId);
-    const { reversalOperationId } = await refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () =>
+    const { reversalOperationId } = await refusingBelowZero(tx, { deps, confirmed: input.confirmed === true }, (deps) =>
       reverseAuditedInTx(tx, deps, { ledger, actor, operationId, idempotencyKey, reason: WALLET_REASONS.annul }),
     );
     return { reversalOperationId, replayed: false };
