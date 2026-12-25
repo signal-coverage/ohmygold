@@ -51,38 +51,32 @@ interface PostingValues {
   accountId: string;
   currencyId: string;
   amount: string;
-  functionalAmount: string;
-  rate: string;
 }
 
 const insertPosting = (c: pg.Client, ledgerId: string, entryId: string, v: PostingValues) =>
   c.query(
-    `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'test', '2026-03-01T12:00:00Z', 'USER_OVERRIDE', 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
-    [newId(), ledgerId, entryId, v.accountId, v.currencyId, v.amount, v.functionalAmount, v.rate],
+    `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "createdBy", position)
+     VALUES ($1, $2, $3, $4, $5, $6, 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
+    [newId(), ledgerId, entryId, v.accountId, v.currencyId, v.amount],
   );
 
-/** The ARS leg: 1200.00 ARS at 0.001 USD per ARS is 1.20 USD. */
+/** The ARS leg: 1200.00 ARS. */
 const arsLeg = (w: FxWorld, overrides: Partial<PostingValues> = {}): PostingValues => ({
   accountId: w.arsAsset,
   currencyId: w.ars,
   amount: "1200.00",
-  functionalAmount: "1.20",
-  rate: "0.001",
   ...overrides,
 });
 
 /** The ARS counter leg of `arsLeg`, on the expense account, so the entry balances in ARS. */
 const arsCounter = (w: FxWorld, amount = "1200.00"): PostingValues =>
-  arsLeg(w, { accountId: w.expense, amount: `-${amount}`, functionalAmount: "-1.20" });
+  arsLeg(w, { accountId: w.expense, amount: `-${amount}` });
 
-/** A functional-currency counter leg of `functionalAmount` (negative = credit). */
+/** A functional-currency leg (negative = credit). */
 const usdLeg = (w: FxWorld, amount: string, overrides: Partial<PostingValues> = {}): PostingValues => ({
   accountId: w.usdAsset,
   currencyId: w.usd,
   amount,
-  functionalAmount: amount,
-  rate: "1",
   ...overrides,
 });
 
@@ -99,15 +93,14 @@ describe("entry balance", () => {
     await postEntry(w, [usdLeg(w, "1.00"), usdLeg(w, "0.50", { accountId: w.expense }), usdLeg(w, "-1.50")]);
   });
 
-  /** A leg as the planners record it: valued at its own amount and rate 1. */
-  const leg = (accountId: string, currencyId: string, amount: string): PostingValues => ({ accountId, currencyId, amount, functionalAmount: amount, rate: "1" });
+  const leg = (accountId: string, currencyId: string, amount: string): PostingValues => ({ accountId, currencyId, amount });
 
   it("commits a conversion whose four postings net to zero in each currency", async () => {
     const w = await fxWorld();
     await postEntry(w, [leg(w.arsAsset, w.ars, "-25000"), leg(w.expense, w.ars, "25000"), leg(w.usdAsset, w.usd, "20"), leg(w.expense, w.usd, "-20")]);
   });
 
-  it("rejects -100 ARS against +100 USD although the functional amounts sum to zero", async () => {
+  it("rejects -100 ARS against +100 USD although the two numbers sum to zero", async () => {
     const w = await fxWorld();
     const failure = postEntry(w, [leg(w.arsAsset, w.ars, "-100"), leg(w.usdAsset, w.usd, "100")]);
     await expect(failure).rejects.toMatchObject({ code: SQLSTATE.checkViolation, message: expect.stringContaining("is unbalanced") as string });
@@ -215,7 +208,7 @@ describe("posting currency and scale", () => {
     await postEntry(w, [arsLeg(w, { amount: "1200.0000" }), arsCounter(w)]);
   });
 
-  /** A USDC (6 decimals) asset leg and its counter leg, valued at their own amount and rate 1. */
+  /** A USDC (6 decimals) asset leg and its counter leg. */
   async function usdcPair(w: FxWorld, amount: string): Promise<PostingValues[]> {
     const usdc = await insertCurrency("USDC", 6);
     const usdcAsset = await insertAccount(w.ledgerId, "ASSET", usdc);
@@ -233,14 +226,6 @@ describe("posting currency and scale", () => {
   it("rejects 7 decimals for a 6-decimal currency", async () => {
     const w = await fxWorld();
     await expectSqlError(postEntry(w, await usdcPair(w, "0.1234567")), SQLSTATE.checkViolation);
-  });
-
-  it("does not check the valuation: any rate and any functional amount", async () => {
-    const w = await fxWorld();
-    await postEntry(w, [
-      usdLeg(w, "2.00", { functionalAmount: "0.001", rate: "0" }),
-      usdLeg(w, "-2.00", { accountId: w.expense, functionalAmount: "-0.001", rate: "0" }),
-    ]);
   });
 });
 

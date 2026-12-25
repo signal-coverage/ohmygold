@@ -13,7 +13,6 @@ const SCOPED: ReadonlyArray<readonly [table: string, column: string]> = [
   ["ledger", "id"],
   ["ledger_member", `"ledgerId"`],
   ["account", `"ledgerId"`],
-  ["exchange_rate", `"ledgerId"`],
   ["operation", `"ledgerId"`],
   ["journal_entry", `"ledgerId"`],
   ["posting", `"ledgerId"`],
@@ -49,12 +48,6 @@ async function seedTenant(): Promise<Tenant> {
     "0".repeat(64),
     "a".repeat(64),
   ]);
-  const otherCurrency = newId();
-  await db.query(`INSERT INTO currency (id, code, name, kind, scale, "createdBy") VALUES ($1, $2, 'o', 'FIAT', 2, 'test')`, [otherCurrency, `O${otherCurrency.slice(0, 7)}`]);
-  await db.query(
-    `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "createdBy") VALUES ($1, $2, $3, $4, 2, now(), 's', 'MANUAL', 'test')`,
-    [newId(), w.ledgerId, w.currencyId, otherCurrency],
-  );
   await db.query(`INSERT INTO import_record (id, "exportCode", "fileHash", "resultingLedgerId", "createdBy") VALUES ($1, 'EXP', $2, $3, 'test')`, [newId(), "f".repeat(64), w.ledgerId]);
   const categoryId = newId();
   await db.query(`INSERT INTO category (id, "ledgerId", type, name, icon, colour, "createdBy") VALUES ($1, $2, 'EXPENSE', 'Comida', 'food', 'orange', 'test')`, [categoryId, w.ledgerId]);
@@ -256,8 +249,8 @@ describe("the application role can run the real write path", () => {
     );
     for (const [index, amount] of amounts.entries()) {
       await c.query(
-        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
-         VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'app', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
+        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "createdBy", position)
+         VALUES ($1, $2, $3, $4, $5, $6, 'app', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
         [newId(), tenantA.ledgerId, entryId, index % 2 === 0 ? tenantA.accountA : tenantA.accountB, tenantA.currencyId, amount],
       );
     }

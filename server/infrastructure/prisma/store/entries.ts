@@ -5,18 +5,6 @@ import { fromDbDecimal, fromSeq, toDbDecimal, toSeq } from "@/server/infrastruct
 import type { CurrencyCatalog } from "@/server/infrastructure/prisma/store/currencies";
 import type { DbTx, StoreEnv } from "@/server/infrastructure/prisma/types";
 
-/**
- * The columns of the old valuation, which the table still requires until they are dropped: the value is the amount
- * itself, at rate 1. Nothing above the store knows them.
- */
-const unvalued = (amount: string, at: Date) => ({
-  functionalAmount: amount,
-  rate: "1",
-  rateSource: "identity",
-  rateEffectiveAt: at,
-  rateOrigin: "DERIVED" as const,
-});
-
 export function createEntries(tx: DbTx, env: StoreEnv, currencies: CurrencyCatalog): LedgerTx["entries"] {
   const { ledgerId, actor, clock } = env;
 
@@ -70,7 +58,6 @@ export function createEntries(tx: DbTx, env: StoreEnv, currencies: CurrencyCatal
           accountId: p.accountId,
           currencyId,
           amount: toDbDecimal(p.amount),
-          ...unvalued(toDbDecimal(p.amount), entry.effectiveAt),
           position,
           createdAt: now,
           createdBy: actor.userId,

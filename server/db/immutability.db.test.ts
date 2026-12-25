@@ -21,13 +21,6 @@ async function seedAppendOnlyRows(): Promise<Fixture> {
     `INSERT INTO audit_log (id, "ledgerId", "actorId", action, "entityType", "entityId", seq, "prevHash", hash) VALUES ($1, $2, 'u', 'CREATE', 'Operation', 'x', 1, $3, $4)`,
     [auditLog, w.ledgerId, "0".repeat(64), "a".repeat(64)],
   );
-  const otherCurrency = newId();
-  await db.query(`INSERT INTO currency (id, code, name, kind, scale, "createdBy") VALUES ($1, $2, 'o', 'FIAT', 2, 'test')`, [otherCurrency, `O${otherCurrency.slice(0, 7)}`]);
-  const exchangeRate = newId();
-  await db.query(
-    `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "createdBy") VALUES ($1, $2, $3, $4, 2, now(), 's', 'MANUAL', 'test')`,
-    [exchangeRate, w.ledgerId, w.currencyId, otherCurrency],
-  );
 
   return {
     ledgerId: w.ledgerId,
@@ -36,7 +29,6 @@ async function seedAppendOnlyRows(): Promise<Fixture> {
       journal_entry: entryId,
       posting: postingId,
       audit_log: auditLog,
-      exchange_rate: exchangeRate,
     },
   };
 }
@@ -47,7 +39,6 @@ const NOOP_UPDATE: Record<string, string> = {
   journal_entry: `"effectiveAt" = "effectiveAt"`,
   posting: "amount = amount",
   audit_log: "action = action",
-  exchange_rate: "source = source",
 };
 
 const TABLES = Object.keys(NOOP_UPDATE);

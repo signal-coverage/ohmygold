@@ -24,10 +24,6 @@
       "model": "Currency",
       "namespace": "public"
     },
-    "exchange_rate": {
-      "model": "ExchangeRate",
-      "namespace": "public"
-    },
     "import_record": {
       "model": "ImportRecord",
       "namespace": "public"
@@ -186,40 +182,6 @@
               {
                 "name": "VIEWER",
                 "value": "VIEWER"
-              }
-            ]
-          },
-          "RateOrigin": {
-            "codecId": "pg/text@1",
-            "members": [
-              {
-                "name": "TABLE",
-                "value": "TABLE"
-              },
-              {
-                "name": "USER_OVERRIDE",
-                "value": "USER_OVERRIDE"
-              },
-              {
-                "name": "DERIVED",
-                "value": "DERIVED"
-              }
-            ]
-          },
-          "RateSourceType": {
-            "codecId": "pg/text@1",
-            "members": [
-              {
-                "name": "MANUAL",
-                "value": "MANUAL"
-              },
-              {
-                "name": "IMPORTED",
-                "value": "IMPORTED"
-              },
-              {
-                "name": "API",
-                "value": "API"
               }
             ]
           }
@@ -1004,21 +966,6 @@
                   "namespace": "public"
                 }
               },
-              "baseOfRates": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "baseCurrencyId"
-                  ]
-                },
-                "to": {
-                  "model": "ExchangeRate",
-                  "namespace": "public"
-                }
-              },
               "displayedBy": {
                 "cardinality": "1:N",
                 "on": {
@@ -1079,21 +1026,6 @@
                   "model": "Posting",
                   "namespace": "public"
                 }
-              },
-              "quoteOfRates": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "quoteCurrencyId"
-                  ]
-                },
-                "to": {
-                  "model": "ExchangeRate",
-                  "namespace": "public"
-                }
               }
             },
             "storage": {
@@ -1125,244 +1057,6 @@
               },
               "namespaceId": "public",
               "table": "currency"
-            }
-          },
-          "ExchangeRate": {
-            "fields": {
-              "baseCurrencyId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/uuid@1",
-                  "kind": "scalar"
-                }
-              },
-              "createdAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "createdBy": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "effectiveAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "id": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/uuid@1",
-                  "kind": "scalar"
-                }
-              },
-              "ledgerId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/uuid@1",
-                  "kind": "scalar"
-                }
-              },
-              "quoteCurrencyId": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/uuid@1",
-                  "kind": "scalar"
-                }
-              },
-              "rate": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/numeric@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 38,
-                    "scale": 18
-                  }
-                }
-              },
-              "source": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "sourceType": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                },
-                "valueSet": {
-                  "entityKind": "enum",
-                  "entityName": "RateSourceType",
-                  "namespaceId": "public",
-                  "plane": "domain"
-                }
-              },
-              "supersedesId": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/uuid@1",
-                  "kind": "scalar"
-                }
-              }
-            },
-            "relations": {
-              "baseCurrency": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "baseCurrencyId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Currency",
-                  "namespace": "public"
-                }
-              },
-              "ledger": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "ledgerId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Ledger",
-                  "namespace": "public"
-                }
-              },
-              "postings": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "ledgerId",
-                    "id"
-                  ],
-                  "targetFields": [
-                    "ledgerId",
-                    "rateId"
-                  ]
-                },
-                "to": {
-                  "model": "Posting",
-                  "namespace": "public"
-                }
-              },
-              "quoteCurrency": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "quoteCurrencyId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "Currency",
-                  "namespace": "public"
-                }
-              },
-              "supersededBy": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "ledgerId",
-                    "id"
-                  ],
-                  "targetFields": [
-                    "ledgerId",
-                    "supersedesId"
-                  ]
-                },
-                "to": {
-                  "model": "ExchangeRate",
-                  "namespace": "public"
-                }
-              },
-              "supersedes": {
-                "cardinality": "N:1",
-                "nullable": true,
-                "on": {
-                  "localFields": [
-                    "ledgerId",
-                    "supersedesId"
-                  ],
-                  "targetFields": [
-                    "ledgerId",
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "ExchangeRate",
-                  "namespace": "public"
-                }
-              }
-            },
-            "storage": {
-              "fields": {
-                "baseCurrencyId": {
-                  "column": "baseCurrencyId"
-                },
-                "createdAt": {
-                  "column": "createdAt"
-                },
-                "createdBy": {
-                  "column": "createdBy"
-                },
-                "effectiveAt": {
-                  "column": "effectiveAt"
-                },
-                "id": {
-                  "column": "id"
-                },
-                "ledgerId": {
-                  "column": "ledgerId"
-                },
-                "quoteCurrencyId": {
-                  "column": "quoteCurrencyId"
-                },
-                "rate": {
-                  "column": "rate"
-                },
-                "source": {
-                  "column": "source"
-                },
-                "sourceType": {
-                  "column": "sourceType"
-                },
-                "supersedesId": {
-                  "column": "supersedesId"
-                }
-              },
-              "namespaceId": "public",
-              "table": "exchange_rate"
             }
           },
           "ImportRecord": {
@@ -1950,21 +1644,6 @@
                 },
                 "to": {
                   "model": "Posting",
-                  "namespace": "public"
-                }
-              },
-              "rates": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "ledgerId"
-                  ]
-                },
-                "to": {
-                  "model": "ExchangeRate",
                   "namespace": "public"
                 }
               }
@@ -2624,17 +2303,6 @@
                   "kind": "scalar"
                 }
               },
-              "functionalAmount": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/numeric@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 38,
-                    "scale": 18
-                  }
-                }
-              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -2653,54 +2321,6 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
-                  "kind": "scalar"
-                }
-              },
-              "rate": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/numeric@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 38,
-                    "scale": 18
-                  }
-                }
-              },
-              "rateEffectiveAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "rateId": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/uuid@1",
-                  "kind": "scalar"
-                }
-              },
-              "rateOrigin": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                },
-                "valueSet": {
-                  "entityKind": "enum",
-                  "entityName": "RateOrigin",
-                  "namespaceId": "public",
-                  "plane": "domain"
-                }
-              },
-              "rateSource": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               }
@@ -2758,24 +2378,6 @@
                   "namespace": "public"
                 }
               },
-              "exchangeRate": {
-                "cardinality": "N:1",
-                "nullable": true,
-                "on": {
-                  "localFields": [
-                    "ledgerId",
-                    "rateId"
-                  ],
-                  "targetFields": [
-                    "ledgerId",
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "ExchangeRate",
-                  "namespace": "public"
-                }
-              },
               "ledger": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -2813,9 +2415,6 @@
                 "entryId": {
                   "column": "entryId"
                 },
-                "functionalAmount": {
-                  "column": "functionalAmount"
-                },
                 "id": {
                   "column": "id"
                 },
@@ -2824,21 +2423,6 @@
                 },
                 "position": {
                   "column": "position"
-                },
-                "rate": {
-                  "column": "rate"
-                },
-                "rateEffectiveAt": {
-                  "column": "rateEffectiveAt"
-                },
-                "rateId": {
-                  "column": "rateId"
-                },
-                "rateOrigin": {
-                  "column": "rateOrigin"
-                },
-                "rateSource": {
-                  "column": "rateSource"
                 }
               },
               "namespaceId": "public",
@@ -2922,20 +2506,6 @@
               ],
               "tableName": "currency",
               "using": "\"ledgerId\" IS NULL OR \"ledgerId\"::text = current_setting('app.ledger_id', true)",
-              "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
-            },
-            "exchange_rate_isolation": {
-              "kind": "policy",
-              "name": "exchange_rate_isolation_e315beec",
-              "namespaceId": "public",
-              "operation": "all",
-              "permissive": true,
-              "prefix": "exchange_rate_isolation",
-              "roles": [
-                "ohmygold_app"
-              ],
-              "tableName": "exchange_rate",
-              "using": "\"ledgerId\"::text = current_setting('app.ledger_id', true)",
               "withCheck": "\"ledgerId\"::text = current_setting('app.ledger_id', true)"
             },
             "import_record_isolation": {
@@ -3101,11 +2671,6 @@
               "kind": "rls",
               "namespaceId": "public",
               "tableName": "currency"
-            },
-            "exchange_rate": {
-              "kind": "rls",
-              "namespaceId": "public",
-              "tableName": "exchange_rate"
             },
             "import_record": {
               "kind": "rls",
@@ -3894,234 +3459,6 @@
                   "columns": [
                     "ledgerId",
                     "code"
-                  ]
-                }
-              ]
-            },
-            "exchange_rate": {
-              "checks": [
-                {
-                  "expression": "\"baseCurrencyId\" <> \"quoteCurrencyId\"",
-                  "name": "exchange_rate_distinct_pair_37c0337f",
-                  "prefix": "exchange_rate_distinct_pair"
-                },
-                {
-                  "expression": "\"rate\" > 0",
-                  "name": "exchange_rate_positive_c2c4c0b8",
-                  "prefix": "exchange_rate_positive"
-                },
-                {
-                  "expression": "\"sourceType\" IN ('MANUAL', 'IMPORTED', 'API')",
-                  "name": "exchange_rate_sourceType_check_a5b1911b",
-                  "prefix": "exchange_rate_sourceType_check"
-                }
-              ],
-              "columns": {
-                "baseCurrencyId": {
-                  "codecId": "pg/uuid@1",
-                  "dataType": "pg/uuid",
-                  "nullable": false
-                },
-                "createdAt": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "default": {
-                    "expression": "now()",
-                    "kind": "function"
-                  },
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                },
-                "createdBy": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "effectiveAt": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                },
-                "id": {
-                  "codecId": "pg/uuid@1",
-                  "dataType": "pg/uuid",
-                  "nullable": false
-                },
-                "ledgerId": {
-                  "codecId": "pg/uuid@1",
-                  "dataType": "pg/uuid",
-                  "nullable": false
-                },
-                "quoteCurrencyId": {
-                  "codecId": "pg/uuid@1",
-                  "dataType": "pg/uuid",
-                  "nullable": false
-                },
-                "rate": {
-                  "codecId": "pg/numeric@1",
-                  "dataType": "pg/numeric",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 38,
-                    "scale": 18
-                  }
-                },
-                "source": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "sourceType": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false,
-                  "valueSet": {
-                    "entityKind": "valueSet",
-                    "entityName": "RateSourceType",
-                    "namespaceId": "public",
-                    "plane": "storage"
-                  }
-                },
-                "supersedesId": {
-                  "codecId": "pg/uuid@1",
-                  "dataType": "pg/uuid",
-                  "nullable": true
-                }
-              },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "exchange_rate_baseCurrencyId_idx_d8782e01"
-                  },
-                  "onDelete": "restrict",
-                  "source": {
-                    "columns": [
-                      "baseCurrencyId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "exchange_rate"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "currency"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "exchange_rate_ledgerId_idx_71c79e76"
-                  },
-                  "onDelete": "restrict",
-                  "source": {
-                    "columns": [
-                      "ledgerId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "exchange_rate"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ledger"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "exchange_rate_ledgerId_supersedesId_idx_9c92bba9"
-                  },
-                  "onDelete": "restrict",
-                  "source": {
-                    "columns": [
-                      "ledgerId",
-                      "supersedesId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "exchange_rate"
-                  },
-                  "target": {
-                    "columns": [
-                      "ledgerId",
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "exchange_rate"
-                  }
-                },
-                {
-                  "index": {
-                    "name": "exchange_rate_quoteCurrencyId_idx_a2755aa5"
-                  },
-                  "onDelete": "restrict",
-                  "source": {
-                    "columns": [
-                      "quoteCurrencyId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "exchange_rate"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "currency"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "baseCurrencyId"
-                  ],
-                  "name": "exchange_rate_baseCurrencyId_idx_d8782e01",
-                  "prefix": "exchange_rate_baseCurrencyId_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "ledgerId"
-                  ],
-                  "name": "exchange_rate_ledgerId_idx_71c79e76",
-                  "prefix": "exchange_rate_ledgerId_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "ledgerId",
-                    "supersedesId"
-                  ],
-                  "name": "exchange_rate_ledgerId_supersedesId_idx_9c92bba9",
-                  "prefix": "exchange_rate_ledgerId_supersedesId_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "quoteCurrencyId"
-                  ],
-                  "name": "exchange_rate_quoteCurrencyId_idx_a2755aa5",
-                  "prefix": "exchange_rate_quoteCurrencyId_idx",
-                  "unique": false
-                }
-              ],
-              "primaryKey": {
-                "columns": [
-                  "id"
-                ]
-              },
-              "uniques": [
-                {
-                  "columns": [
-                    "ledgerId",
-                    "id"
                   ]
                 }
               ]
@@ -5133,11 +4470,6 @@
                   "expression": "\"position\" >= 0",
                   "name": "posting_position_non_negative_f43e8efc",
                   "prefix": "posting_position_non_negative"
-                },
-                {
-                  "expression": "\"rateOrigin\" IN ('TABLE', 'USER_OVERRIDE', 'DERIVED')",
-                  "name": "posting_rateOrigin_check_61f1fd1a",
-                  "prefix": "posting_rateOrigin_check"
                 }
               ],
               "columns": {
@@ -5182,15 +4514,6 @@
                   "dataType": "pg/uuid",
                   "nullable": false
                 },
-                "functionalAmount": {
-                  "codecId": "pg/numeric@1",
-                  "dataType": "pg/numeric",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 38,
-                    "scale": 18
-                  }
-                },
                 "id": {
                   "codecId": "pg/uuid@1",
                   "dataType": "pg/uuid",
@@ -5204,44 +4527,6 @@
                 "position": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
-                  "nullable": false
-                },
-                "rate": {
-                  "codecId": "pg/numeric@1",
-                  "dataType": "pg/numeric",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 38,
-                    "scale": 18
-                  }
-                },
-                "rateEffectiveAt": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                },
-                "rateId": {
-                  "codecId": "pg/uuid@1",
-                  "dataType": "pg/uuid",
-                  "nullable": true
-                },
-                "rateOrigin": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false,
-                  "valueSet": {
-                    "entityKind": "valueSet",
-                    "entityName": "RateOrigin",
-                    "namespaceId": "public",
-                    "plane": "storage"
-                  }
-                },
-                "rateSource": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
                   "nullable": false
                 }
               },
@@ -5329,28 +4614,6 @@
                     "namespaceId": "public",
                     "tableName": "ledger"
                   }
-                },
-                {
-                  "index": {
-                    "name": "posting_ledgerId_rateId_idx_ad535992"
-                  },
-                  "onDelete": "restrict",
-                  "source": {
-                    "columns": [
-                      "ledgerId",
-                      "rateId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "posting"
-                  },
-                  "target": {
-                    "columns": [
-                      "ledgerId",
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "exchange_rate"
-                  }
                 }
               ],
               "indexes": [
@@ -5386,15 +4649,6 @@
                   ],
                   "name": "posting_ledgerId_idx_71c79e76",
                   "prefix": "posting_ledgerId_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "ledgerId",
-                    "rateId"
-                  ],
-                  "name": "posting_ledgerId_rateId_idx_ad535992",
-                  "prefix": "posting_ledgerId_rateId_idx",
                   "unique": false
                 }
               ],
@@ -5481,22 +4735,6 @@
                 "EDITOR",
                 "VIEWER"
               ]
-            },
-            "RateOrigin": {
-              "kind": "valueSet",
-              "values": [
-                "TABLE",
-                "USER_OVERRIDE",
-                "DERIVED"
-              ]
-            },
-            "RateSourceType": {
-              "kind": "valueSet",
-              "values": [
-                "MANUAL",
-                "IMPORTED",
-                "API"
-              ]
             }
           }
         },
@@ -5504,10 +4742,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "2d1c1e1f22d5ba544a5cd570e1acb3dcbcee679f30ea08587147874f50923783"
+    "storageHash": "adeddea0cc693e04a2e0b75687ba37ac36af043be9d80cee408c33c111265940"
   },
   "execution": {
-    "executionHash": "494db92eded82b76bca476bc37d4d554e5d490abbe0b8cfc4c61753d7e2a8c5b",
+    "executionHash": "5da44a3bed4f1b239f6eb2be0448a930f4db65753c3e1fcafcce05f8289b8573",
     "mutations": {
       "defaults": [
         {
@@ -5561,17 +4799,6 @@
           },
           "ref": {
             "entry": "currency",
-            "field": "id",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "uuidv7",
-            "kind": "generator"
-          },
-          "ref": {
-            "entry": "exchange_rate",
             "field": "id",
             "namespace": "public"
           }

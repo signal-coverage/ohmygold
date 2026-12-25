@@ -40,7 +40,7 @@ async function insertAccount(
 }
 
 describe("identity, catalog and chart of accounts", () => {
-  it("accepts a coherent ledger with members, currencies, rates and accounts", async () => {
+  it("accepts a coherent ledger with members, currencies and accounts", async () => {
     const usd = await systemCurrencyId("USD");
     const ars = await systemCurrencyId("ARS");
     const ledgerId = await insertLedger(usd);
@@ -50,13 +50,6 @@ describe("identity, catalog and chart of accounts", () => {
     await insertAccount(ledgerId, { kind: "INCOME" });
     const custom = await insertCurrency({ ledgerId, code: "GOLD1" });
     await insertAccount(ledgerId, { kind: "ASSET", currencyId: custom });
-    await db.query(
-      `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "createdBy")
-       VALUES ($1, $2, $3, $4, '1234.567890123456789012', now(), 'manual', 'MANUAL', 'test')`,
-      [newId(), ledgerId, usd, ars],
-    );
-    const stored = await db.query(`SELECT rate::text AS rate FROM exchange_rate WHERE "ledgerId" = $1`, [ledgerId]);
-    expect(stored.rows[0].rate).toBe("1234.567890123456789012");
   });
 
   it("rejects an account whose parent belongs to another ledger", async () => {
@@ -76,7 +69,7 @@ describe("identity, catalog and chart of accounts", () => {
     await expect(insertAccount(ledgerA, { kind: "ASSET", currencyId: usd })).resolves.toBeTypeOf("string");
   });
 
-  it("rejects foreign-ledger currencies on members, rates and the functional currency", async () => {
+  it("rejects foreign-ledger currencies on members and the functional currency", async () => {
     const usd = await insertCurrency();
     const ledgerA = await insertLedger(usd);
     const ledgerB = await insertLedger(usd);
@@ -85,46 +78,7 @@ describe("identity, catalog and chart of accounts", () => {
       db.query(`INSERT INTO ledger_member (id, "ledgerId", "userId", "displayCurrencyId", "createdBy") VALUES ($1, $2, 'u', $3, 'test')`, [newId(), ledgerA, customOfB]),
       SQLSTATE.foreignKeyViolation,
     );
-    await expectSqlError(
-      db.query(
-        `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "createdBy")
-         VALUES ($1, $2, $3, $4, 2, now(), 's', 'MANUAL', 'test')`,
-        [newId(), ledgerA, usd, customOfB],
-      ),
-      SQLSTATE.foreignKeyViolation,
-    );
     await expectSqlError(insertLedger(customOfB), SQLSTATE.foreignKeyViolation);
-  });
-
-  it("rejects a rate that supersedes a rate of another ledger", async () => {
-    const usd = await insertCurrency();
-    const ars = await insertCurrency();
-    const ledgerA = await insertLedger(usd);
-    const ledgerB = await insertLedger(usd);
-    const rateOfB = newId();
-    const insertRate = (id: string, ledger: string, supersedes: string | null) =>
-      db.query(
-        `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "supersedesId", "createdBy")
-         VALUES ($1, $2, $3, $4, 2, now(), 's', 'MANUAL', $5, 'test')`,
-        [id, ledger, usd, ars, supersedes],
-      );
-    await insertRate(rateOfB, ledgerB, null);
-    await expectSqlError(insertRate(newId(), ledgerA, rateOfB), SQLSTATE.foreignKeyViolation);
-  });
-
-  it("rejects non-positive rates and a pair of identical currencies", async () => {
-    const usd = await insertCurrency();
-    const ars = await insertCurrency();
-    const ledgerId = await insertLedger(usd);
-    const insertRate = (base: string, quote: string, rate: string) =>
-      db.query(
-        `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "createdBy")
-         VALUES ($1, $2, $3, $4, $5, now(), 's', 'MANUAL', 'test')`,
-        [newId(), ledgerId, base, quote, rate],
-      );
-    await expectSqlError(insertRate(usd, ars, "0"), SQLSTATE.checkViolation);
-    await expectSqlError(insertRate(usd, ars, "-1"), SQLSTATE.checkViolation);
-    await expectSqlError(insertRate(usd, usd, "1"), SQLSTATE.checkViolation);
   });
 
   it("restricts deleting a referenced currency, ledger or account", async () => {

@@ -17,12 +17,12 @@ export interface OperationOptions {
   effectiveDate?: string;
 }
 
-export const POSTING_SQL = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
-  VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`;
+export const POSTING_SQL = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "createdBy", position)
+  VALUES ($1, $2, $3, $4, $5, $6, 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`;
 
 /**
  * Row builders for schema tests. Worlds use a ledger whose functional currency has 18 decimals, in UTC, so that
- * every builder keeps producing rows that satisfy the entry-integrity triggers (rate 1, balanced pairs).
+ * every builder keeps producing rows that satisfy the entry-integrity triggers (balanced pairs).
  */
 export function worldBuilders(db: MigratedDatabase) {
   async function newWorld(): Promise<World> {
@@ -125,7 +125,7 @@ export function worldBuilders(db: MigratedDatabase) {
     });
   }
 
-  /** A committed, balanced entry: +amount on account A and -amount on account B (rate 1). */
+  /** A committed, balanced entry: +amount on account A and -amount on account B. */
   async function insertPostedEntry(
     w: World,
     amount = "1",

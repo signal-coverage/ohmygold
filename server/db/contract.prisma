@@ -24,13 +24,6 @@ enum CurrencyKind {
   CRYPTO = "CRYPTO"
 }
 
-enum RateSourceType {
-  @@type("pg/text@1")
-  MANUAL   = "MANUAL"
-  IMPORTED = "IMPORTED"
-  API      = "API"
-}
-
 enum AccountKind {
   @@type("pg/text@1")
   ASSET     = "ASSET"
@@ -50,13 +43,6 @@ enum EntryKind {
   @@type("pg/text@1")
   POSTING  = "POSTING"
   REVERSAL = "REVERSAL"
-}
-
-enum RateOrigin {
-  @@type("pg/text@1")
-  TABLE         = "TABLE"
-  USER_OVERRIDE = "USER_OVERRIDE"
-  DERIVED       = "DERIVED"
 }
 
 enum CategoryType {
@@ -89,7 +75,6 @@ model Ledger {
   functionalCurrency Currency        @relation("LedgerFunctionalCurrency", fields: [functionalCurrencyId], references: [id], onDelete: Restrict)
   members            LedgerMember[]
   ownCurrencies      Currency[]      @relation("CurrencyOwner")
-  rates              ExchangeRate[]
   accounts           Account[]
   operations         Operation[]
   entries            JournalEntry[]
@@ -137,8 +122,6 @@ model Currency {
   ledger          Ledger?        @relation("CurrencyOwner", fields: [ledgerId], references: [id], onDelete: Restrict)
   functionalOf    Ledger[]       @relation("LedgerFunctionalCurrency")
   displayedBy     LedgerMember[]
-  baseOfRates     ExchangeRate[] @relation("RateBase")
-  quoteOfRates    ExchangeRate[] @relation("RateQuote")
   accounts        Account[]
   postings        Posting[]
 
@@ -148,33 +131,6 @@ model Currency {
   @@check(expression: sql`btrim("code") <> ''`, name: "currency_code_present")
   @@rls
   @@map("currency")
-}
-
-model ExchangeRate {
-  id              Uuid           @id @onCreate(uuid(7))
-  ledgerId        Uuid
-  baseCurrencyId  Uuid
-  quoteCurrencyId Uuid
-  rate            NumericString(38, 18)
-  effectiveAt     DateTime
-  source          String
-  sourceType      RateSourceType
-  supersedesId    Uuid?
-  createdAt       DateTime       @default(now())
-  createdBy       String
-
-  ledger        Ledger         @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
-  baseCurrency  Currency       @relation("RateBase", fields: [baseCurrencyId], references: [id], onDelete: Restrict)
-  quoteCurrency Currency       @relation("RateQuote", fields: [quoteCurrencyId], references: [id], onDelete: Restrict)
-  supersedes    ExchangeRate?  @relation("RateSupersedes", fields: [ledgerId, supersedesId], references: [ledgerId, id], onDelete: Restrict)
-  supersededBy  ExchangeRate[] @relation("RateSupersedes")
-  postings      Posting[]
-
-  @@unique([ledgerId, id])
-  @@check(expression: sql`"rate" > 0`, name: "exchange_rate_positive")
-  @@check(expression: sql`"baseCurrencyId" <> "quoteCurrencyId"`, name: "exchange_rate_distinct_pair")
-  @@rls
-  @@map("exchange_rate")
 }
 
 model Account {
@@ -280,12 +236,6 @@ model Posting {
   accountId        Uuid
   currencyId       Uuid
   amount           NumericString(38, 18)
-  functionalAmount NumericString(38, 18)
-  rate             NumericString(38, 18)
-  rateSource       String
-  rateId           Uuid?
-  rateEffectiveAt  DateTime
-  rateOrigin       RateOrigin
   position         Int
   createdAt        DateTime              @default(now())
   createdBy        String
@@ -294,7 +244,6 @@ model Posting {
   entry        JournalEntry     @relation(fields: [ledgerId, entryId], references: [ledgerId, id], onDelete: Restrict)
   account      Account          @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
   currency     Currency         @relation(fields: [currencyId], references: [id], onDelete: Restrict)
-  exchangeRate ExchangeRate?    @relation(fields: [ledgerId, rateId], references: [ledgerId, id], onDelete: Restrict)
 
   @@unique([ledgerId, id])
   @@check(expression: sql`"position" >= 0`, name: "posting_position_non_negative")
@@ -417,13 +366,6 @@ policy_all ledger_member_isolation {
 
 policy_all account_isolation {
   target    = Account
-  roles     = [ohmygold_app]
-  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
-  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
-}
-
-policy_all exchange_rate_isolation {
-  target    = ExchangeRate
   roles     = [ohmygold_app]
   using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
   withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`

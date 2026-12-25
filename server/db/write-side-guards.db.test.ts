@@ -5,22 +5,6 @@ import { worldBuilders, type World } from "./testing/world";
 const db = migratedDatabase();
 const { newWorld, insertOperation, bumpSeq, insertEntry, inNewEntry, insertPostedEntry } = worldBuilders(db);
 
-async function insertSystemCurrency(): Promise<string> {
-  const id = newId();
-  await db.query(`INSERT INTO currency (id, code, name, kind, scale, "createdBy") VALUES ($1, $2, 'Sys', 'FIAT', 2, 'test')`, [id, `S${id.slice(0, 7)}`]);
-  return id;
-}
-
-async function insertRate(ledgerId: string, base: string, quote: string, supersedesId: string | null = null): Promise<string> {
-  const id = newId();
-  await db.query(
-    `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "supersedesId", "createdBy")
-     VALUES ($1, $2, $3, $4, 2, '2026-03-01T00:00:00Z', 'MANUAL', 'MANUAL', $5, 'test')`,
-    [id, ledgerId, base, quote, supersedesId],
-  );
-  return id;
-}
-
 async function insertAccountWithParent(w: World, parentId: string | null): Promise<string> {
   const id = newId();
   await db.query(
@@ -107,15 +91,6 @@ describe("references never cross ledgers", () => {
     const b = await newWorld();
     const original = await insertPostedEntry(a);
     await expectSqlError(insertPostedEntry(b, "1", { kind: "REVERSAL", reversesEntryId: original.entryId }), SQLSTATE.foreignKeyViolation);
-  });
-
-  it("exchange_rate.supersedesId", async () => {
-    const a = await newWorld();
-    const b = await newWorld();
-    const base = await insertSystemCurrency();
-    const quote = await insertSystemCurrency();
-    const rateOfA = await insertRate(a.ledgerId, base, quote);
-    await expectSqlError(insertRate(b.ledgerId, base, quote, rateOfA), SQLSTATE.foreignKeyViolation);
   });
 
   it("operation.supersedesOperationId", async () => {

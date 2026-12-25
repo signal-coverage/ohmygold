@@ -5,8 +5,8 @@ import { POSTING_SQL, worldBuilders } from "./testing/world";
 const db = migratedDatabase();
 const { newWorld, inNewEntry, insertPostedEntry } = worldBuilders(db);
 
-const POSTING_AT_POSITION = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
-  VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'test', $7)`;
+const POSTING_AT_POSITION = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "createdBy", position)
+  VALUES ($1, $2, $3, $4, $5, $6, 'test', $7)`;
 
 async function insertAccount(
   ledgerId: string,
