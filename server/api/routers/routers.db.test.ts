@@ -138,9 +138,6 @@ describe("operation, report, settings and audit routers", () => {
     const range = { ledgerId, from: "2026-03-01", to: "2026-03-31" };
     expect((await api.report.incomeExpense(range)).complete).toBe(true);
     expect((await api.report.cashFlow(range)).currency).toBe("ARS");
-    // March has not ended: the bridge closes at the ledger's now, with the rate known then (the staleness case is a unit test).
-    expect(await api.report.bridge({ ledgerId, from: "2026-03-01", to: "2026-03-10" })).toMatchObject({ reconciles: true, complete: true });
-    expect(await api.report.bridge(range)).toMatchObject({ reconciles: true, complete: true });
     expect((await api.report.statement({ ledgerId, accountId: ids.bank })).lines.length).toBeGreaterThan(0);
 
     const check = await api.audit.integrityCheck({ ledgerId });
@@ -201,7 +198,6 @@ describe("access control", () => {
       ["report.incomeExpense", () => stranger.report.incomeExpense(range)],
       ["report.cashFlow", () => stranger.report.cashFlow(range)],
       ["report.statement", () => stranger.report.statement({ ledgerId, accountId: ids.bank })],
-      ["report.bridge", () => stranger.report.bridge(range)],
       ["settings.setDisplayCurrency", () => stranger.settings.setDisplayCurrency({ ledgerId, currency: "USDC" })],
       ["audit.integrityCheck", () => stranger.audit.integrityCheck({ ledgerId })],
       ["category.assign", () => stranger.category.assign({ ledgerId, operationId: randomUUID(), categoryId: randomUUID() })],

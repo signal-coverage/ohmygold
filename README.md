@@ -4,7 +4,7 @@ Finanzas personales con el rigor de la contabilidad por partida doble. Usted reg
 
 - Los asientos nunca se editan ni se borran. Un error se anula o se corrige con otro asiento.
 - Varias monedas por libro, con lotes de costo por orden de llegada (PEPS) y diferencias de cambio realizadas.
-- Informes: saldos, patrimonio neto, ingresos y gastos, flujo de fondos, extracto de cuenta y variación del patrimonio.
+- Informes: saldos, patrimonio neto, ingresos y gastos, flujo de fondos y extracto de cuenta.
 - Excel: exportar un libro, descargar una plantilla vacía e importar un archivo en un libro nuevo, con revisión previa.
 - Bloqueo de períodos, saldos declarados, registro de auditoría encadenado por hash y una verificación de integridad que vuelve a leer todo el libro.
 

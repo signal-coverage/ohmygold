@@ -19,7 +19,6 @@ import { JournalScreen } from "./journal/components/JournalScreen";
 import { NewOperationScreen } from "./operations/new/components/NewOperationScreen";
 import { PreferencesScreen } from "./preferences/components/PreferencesScreen";
 import { RatesScreen } from "./rates/components/RatesScreen";
-import { BridgeScreen } from "./reports/bridge/components/BridgeScreen";
 import { CashFlowScreen } from "./reports/cash-flow/components/CashFlowScreen";
 import { IncomeExpenseScreen } from "./reports/income-expense/components/IncomeExpenseScreen";
 import { ReportsScreen } from "./reports/components/ReportsScreen";
@@ -75,18 +74,6 @@ const DATA: ApiHandlers = {
   }),
   "report.cashFlow": () => ({ currency: "ARS", months: [MONTH], total: MONTH }),
   "report.statement": () => ({ accountId: BANK_ARS.id, currency: "ARS", opening: { native: "0", functional: "0" }, lines: [], closing: { native: "0", functional: "0" } }),
-  "report.bridge": () => ({
-    from: "2026-01-01",
-    to: "2026-12-23",
-    currency: "ARS",
-    closingAt: NOW,
-    opening: "0.00",
-    closing: "0.00",
-    lines: { income: "0.00", expenses: "0.00", realizedFx: "0.00", equityAndOpening: "0.00", unrealizedFxChange: "0.00" },
-    reconciles: true,
-    complete: true,
-    unvalued: [],
-  }),
 };
 
 const LOADED: [string, ReactNode][] = [
@@ -101,7 +88,6 @@ const LOADED: [string, ReactNode][] = [
   ["Ingresos y gastos", <IncomeExpenseScreen key="" />],
   ["Flujo de fondos", <CashFlowScreen key="" />],
   ["Extracto", <StatementScreen key="" />],
-  ["Variación del patrimonio", <BridgeScreen key="" />],
   ["Importar y exportar", <ImportExportScreen key="" />],
 ];
 /** These read nothing until they are asked to. */

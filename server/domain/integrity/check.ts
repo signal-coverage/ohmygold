@@ -3,7 +3,6 @@ import { computeBalances } from "@/server/domain/integrity/balances";
 import type { Account, PostedEntry, PostedPosting } from "@/server/domain/ledger/types";
 import { Decimal, d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
-import { bookIdentity, bookIdentityHolds } from "@/server/domain/reports/book-identity";
 import { figureText } from "@/server/domain/money/number-format";
 
 export type IntegrityCode =
@@ -15,8 +14,7 @@ export type IntegrityCode =
   | "CLOSED_ACCOUNT_NONZERO"
   | "ASSERTION_MISMATCH"
   | "CURRENCY_INVARIANT"
-  | "AUDIT_CHAIN_BROKEN"
-  | "NET_WORTH_BRIDGE_MISMATCH";
+  | "AUDIT_CHAIN_BROKEN";
 
 export interface IntegrityFinding {
   code: IntegrityCode;
@@ -56,15 +54,6 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
     .forEach((seq, index) => {
       if (seq !== index + 1) add({ code: "SEQ_GAP", message: `Se esperaba el asiento número ${index + 1} y se encontró el ${seq}` });
     });
-
-  // Net worth bridge, book side (decision 6): over the whole history, book = income - expenses + realized FX + equity and opening.
-  const identity = bookIdentity(s.entries, s.accounts);
-  if (!bookIdentityHolds(identity)) {
-    add({
-      code: "NET_WORTH_BRIDGE_MISMATCH",
-      message: `El patrimonio neto contable ${figure(identity.book)} difiere de ingresos - gastos + diferencia de cambio realizada + capital (${figure(identity.income.minus(identity.expenses).plus(identity.realizedFx).plus(identity.equityAndOpening))})`,
-    });
-  }
 
   const balances = computeBalances(s.entries);
   for (const account of s.accounts) {

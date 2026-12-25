@@ -10,7 +10,7 @@ import { createAccount } from "@/server/application/use-cases/create-account";
 import { createCategory } from "@/server/application/use-cases/create-category";
 import { deleteCategory } from "@/server/application/use-cases/delete-category";
 import { exportLedger } from "@/server/application/use-cases/export-ledger";
-import { getNetWorthBridge } from "@/server/application/use-cases/get-net-worth-bridge";
+import { getCashFlow } from "@/server/application/use-cases/get-cash-flow";
 import { importWorkbook } from "@/server/application/use-cases/import-workbook";
 import { previewImport } from "@/server/application/use-cases/preview-import";
 import { importAndReplace } from "@/server/application/use-cases/replace-ledger";
@@ -125,9 +125,8 @@ describe("export, write, read and import on the real database", () => {
     expect(await runIntegrityCheck(deps, { ledgerId: copy, actor: OWNER })).toMatchObject({ findings: [], checkedEntries: data.operations.length });
 
     for (const [from, to] of [["2026-03-01", "2026-03-31"], ["2026-03-11", "2026-03-11"]] as const) {
-      const bridge = await getNetWorthBridge(deps, { ledgerId: source, actor: OWNER, from, to });
-      expect(bridge).toMatchObject({ complete: true, reconciles: true });
-      expect(await getNetWorthBridge(deps, { ledgerId: copy, actor: OWNER, from, to })).toEqual(bridge);
+      const flow = await getCashFlow(deps, { ledgerId: source, actor: OWNER, from, to });
+      expect(await getCashFlow(deps, { ledgerId: copy, actor: OWNER, from, to })).toEqual(flow);
     }
   });
 

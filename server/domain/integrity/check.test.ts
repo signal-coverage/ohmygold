@@ -96,14 +96,6 @@ describe("checkIntegrity", () => {
     expect(checkIntegrity(cleanSnapshot())).toEqual([]);
   });
 
-  it("raises the net worth bridge mismatch when one posting is off by a minor unit", () => {
-    const base = cleanSnapshot();
-    const posting = base.entries[0].postings[0];
-    const tampered = withPosting(base, "E1", 0, { functionalAmount: posting.functionalAmount.plus("0.01") });
-    expect(codes(tampered)).toContain("NET_WORTH_BRIDGE_MISMATCH");
-    expect(codes(base)).not.toContain("NET_WORTH_BRIDGE_MISMATCH");
-  });
-
   it("does not check a functional amount against its rate", () => {
     const base = cleanSnapshot();
     const { rate } = base.entries[0].postings[0];
@@ -171,10 +163,8 @@ describe("checkIntegrity", () => {
     const source = s.entries[0].postings[0];
     const drifted = withPosting({ ...s, entries: s.entries.slice(0, 2) }, "E1", 0, {
       amount: source.amount.plus("1000.5"),
-      functionalAmount: source.functionalAmount.plus("1000.5"),
     });
     expect(checkIntegrity(drifted).find((f) => f.code === "CURRENCY_NOT_NETTED")?.message).toBe("El asiento E1 tiene un neto de 1.000,5 USDC");
-    expect(checkIntegrity(drifted).find((f) => f.code === "NET_WORTH_BRIDGE_MISMATCH")?.message).toMatch(/^El patrimonio neto contable -?[0-9]{1,3}(\.[0-9]{3})*(,[0-9]+)? difiere de .*\(-?[0-9]{1,3}(\.[0-9]{3})*(,[0-9]+)?\)$/);
   });
 
   it("flags a currency with zero native balance but non-zero functional balance (R20)", () => {

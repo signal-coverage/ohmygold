@@ -6,7 +6,6 @@ import { getBalances } from "@/server/application/use-cases/get-balances";
 import { getCashFlow } from "@/server/application/use-cases/get-cash-flow";
 import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
 import { getNetWorth } from "@/server/application/use-cases/get-net-worth";
-import { getNetWorthBridge } from "@/server/application/use-cases/get-net-worth-bridge";
 
 const asOf = { asOf: instant.optional(), recordedUpTo: instant.optional() };
 const period = { ledgerId, from: localDate, to: localDate, recordedUpTo: instant.optional() };
@@ -23,7 +22,4 @@ export const reportRouter = router({
   statement: protectedProcedure
     .input(z.object({ ledgerId, accountId, from: localDate.optional(), to: localDate.optional(), recordedUpTo: instant.optional() }))
     .query(({ ctx, input }) => getAccountStatement(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
-  bridge: protectedProcedure
-    .input(z.object({ ...period, displayCurrency: currencyCode.optional() }))
-    .query(({ ctx, input }) => getNetWorthBridge(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
 });

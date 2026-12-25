@@ -51,7 +51,7 @@ describe("AppShell", () => {
     ["/journal", "Movimientos"],
     ["/operations/new", "Movimientos"],
     ["/reports", "Reportes"],
-    ["/reports/bridge", "Reportes"],
+    ["/reports/net-worth", "Reportes"],
     ["/preferences", "Ajustes"],
     ["/accounts", "Ajustes"],
     ["/categories", "Ajustes"],

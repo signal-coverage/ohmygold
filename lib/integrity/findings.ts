@@ -18,7 +18,6 @@ export const FINDING_LABELS: Readonly<Record<Finding["code"], string>> = {
   ASSERTION_MISMATCH: "El saldo declarado no coincide",
   CURRENCY_INVARIANT: "Una cuenta vacía todavía tiene valor",
   AUDIT_CHAIN_BROKEN: "El registro de auditoría no se verifica",
-  NET_WORTH_BRIDGE_MISMATCH: "El patrimonio neto no coincide con sus partes",
 };
 
 /** A finding in words. The API writes the figures of a mismatch only in its message, as plain decimals, so they are read from there. */

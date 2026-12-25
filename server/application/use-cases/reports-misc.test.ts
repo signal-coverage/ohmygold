@@ -8,7 +8,6 @@ import { createCategory } from "@/server/application/use-cases/create-category";
 import { getCashFlow } from "@/server/application/use-cases/get-cash-flow";
 import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
 import { getLedgerOverview } from "@/server/application/use-cases/get-ledger-overview";
-import { getNetWorthBridge } from "@/server/application/use-cases/get-net-worth-bridge";
 import { getNetWorth } from "@/server/application/use-cases/get-net-worth";
 import { listAccounts } from "@/server/application/use-cases/list-accounts";
 import { listLedgers } from "@/server/application/use-cases/list-ledgers";
@@ -63,18 +62,9 @@ describe("period reports", () => {
     expect(report.totals.expense).toBe("150.00");
   });
 
-  it("the bridge reconciles over a ledger with a reversal", async () => {
-    const { world, ledgerId, lunch } = await setup();
-    await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: lunch.operationId, idempotencyKey: "undo", reason: "oops" });
-    const bridge = await getNetWorthBridge(world.deps, { ledgerId, actor: OWNER, ...RANGE });
-    expect(bridge).toMatchObject({ opening: "0.00", closing: "1000.00", reconciles: true, complete: true });
-    expect(bridge.lines).toMatchObject({ income: "0.00", expenses: "0.00", equityAndOpening: "1000.00" });
-  });
-
   it.each([
     ["getIncomeExpense", getIncomeExpense],
     ["getCashFlow", getCashFlow],
-    ["getNetWorthBridge", getNetWorthBridge],
   ] as const)("%s rejects a range that ends before it starts and a non-member", async (_name, report) => {
     const { world, ledgerId } = await setup();
     await expect(report(world.deps, { ledgerId, actor: OWNER, from: "2026-04-01", to: "2026-03-01" })).rejects.toBeInstanceOf(ValidationError);

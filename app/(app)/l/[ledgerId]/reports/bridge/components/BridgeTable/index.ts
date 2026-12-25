@@ -1,1 +1,0 @@
-export { BridgeTable } from "./BridgeTable";

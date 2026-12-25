@@ -4,10 +4,7 @@ export type UnvaluedLine = RouterOutputs["report"]["netWorth"]["unvalued"][numbe
 
 export interface IncompleteBannerProps {
   unvalued: readonly UnvaluedLine[];
-  /**
-   * The currencies the report values in. The bridge has two, and its lines do not say which of them lacked the rate, so
-   * both are offered.
-   */
+  /** The currencies the report values in. */
   into: readonly string[];
   /** Names, by id, of the lines that are not accounts, such as a category's. */
   names?: ReadonlyMap<string, string>;
