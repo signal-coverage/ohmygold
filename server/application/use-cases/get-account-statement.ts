@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { UNCATEGORIZED } from "@/server/application/categories/consts";
-import { AccountNotFoundError } from "@/server/application/errors";
+import { AccountNotFoundError, ValidationError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { categoryOf, localDate, readReport, reportBase, requireOrderedRange } from "@/server/application/use-cases/reports-shared";
@@ -25,6 +25,8 @@ export async function getAccountStatement(deps: UseCaseDeps, input: GetAccountSt
   return readReport(deps, parsed, (ctx) => {
     const account = ctx.accounts.find((a) => a.id === parsed.accountId);
     if (!account) throw new AccountNotFoundError(parsed.accountId);
+    // Spending, income and the like take postings in any currency, which have no balance in common.
+    if (account.currency === undefined) throw new ValidationError(["accountId: el extracto solo se aplica a cuentas que tienen una moneda"]);
     // A movement without a note is told by what it was for.
     const operations = new Map([...ctx.operations].map(([id, o]) => [id, { description: o.description || (categoryOf(ctx, id)?.name ?? UNCATEGORIZED), type: o.type }]));
     return accountStatement({

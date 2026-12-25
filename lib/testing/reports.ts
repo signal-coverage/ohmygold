@@ -1,9 +1,11 @@
 import type { RouterOutputs } from "@/lib/trpc/client";
-import { BANK_ARS, BANK_USD, FOOD, SALARY } from "./accounts";
+import { BANK_ARS, BANK_USD, FOOD, SALARY, uuid } from "./accounts";
 
 export type TestNetWorth = RouterOutputs["report"]["netWorth"];
 export type TestIncomeExpense = RouterOutputs["report"]["incomeExpense"];
 export type TestCashFlow = RouterOutputs["report"]["cashFlow"];
+
+export type TestStatement = RouterOutputs["report"]["statement"];
 
 export const NOW = "2026-12-23T15:00:00.000Z";
 
@@ -79,4 +81,20 @@ export function cashFlow(over: Partial<TestCashFlow> = {}): TestCashFlow {
     ],
     ...over,
   };
+}
+
+/** A dollar account: 1,000 USD carried in, then 250 spent and 100 earned. */
+export function statement(over: Partial<TestStatement> = {}): TestStatement {
+  const line = (seq: number, type: string, amount: string, running: string): TestStatement["lines"][number] => ({
+    date: "2026-12-05",
+    entryId: uuid(2000 + seq),
+    operationId: uuid(1000 + seq),
+    seq,
+    kind: "POSTING",
+    description: `Movement ${seq}`,
+    type,
+    amount,
+    running,
+  });
+  return { accountId: BANK_USD.id, currency: "USD", opening: "1000", lines: [line(4, "EXPENSE", "-250", "750"), line(5, "INCOME", "100", "850")], closing: "850", ...over };
 }

@@ -99,13 +99,18 @@ describe("read use cases", () => {
   it("getAccountStatement lists the account's lines and refuses an unknown account", async () => {
     const { world, ledgerId, ids } = await setup();
     const statement = await getAccountStatement(world.deps, { ledgerId, actor: OWNER, accountId: ids.cash });
-    expect(statement.lines.map((l) => [l.description.length > 0, l.type, l.native, l.runningNative])).toEqual([
+    expect(statement.lines.map((l) => [l.description.length > 0, l.type, l.amount, l.running])).toEqual([
       [true, "OPENING_BALANCE", "1000", "1000"],
       [true, "EXPENSE", "-100", "900"],
     ]);
-    expect(statement.closing.native).toBe("900");
+    expect(statement).toMatchObject({ currency: "ARS", opening: "0", closing: "900" });
     await expect(getAccountStatement(world.deps, { ledgerId, actor: OWNER, accountId: randomUUID() })).rejects.toBeInstanceOf(AccountNotFoundError);
     await expect(getAccountStatement(world.deps, { ledgerId, actor: OWNER, accountId: ids.cash, from: "2026-03-12", to: "2026-03-01" })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("getAccountStatement refuses an account without a currency of its own, whose postings cannot be added up", async () => {
+    const { world, ledgerId, ids } = await setup();
+    await expect(getAccountStatement(world.deps, { ledgerId, actor: OWNER, accountId: ids.food })).rejects.toBeInstanceOf(ValidationError);
   });
 
   it("titles a movement without note by its category", async () => {

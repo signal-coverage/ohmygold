@@ -62,7 +62,7 @@ const DATA: ApiHandlers = {
   "report.netWorth": () => netWorth(),
   "report.incomeExpense": () => incomeExpense(),
   "report.cashFlow": () => cashFlow(),
-  "report.statement": () => ({ accountId: BANK_ARS.id, currency: "ARS", opening: { native: "0", functional: "0" }, lines: [], closing: { native: "0", functional: "0" } }),
+  "report.statement": () => ({ accountId: BANK_ARS.id, currency: "ARS", opening: "0", lines: [], closing: "0" }),
 };
 
 const LOADED: [string, ReactNode][] = [
