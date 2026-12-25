@@ -143,6 +143,43 @@ describe("operation, report, settings and audit routers", () => {
     expect(check.checkedEntries).toBe(6);
   });
 
+  it("keeps the smallest ETH unit of a conversion digit for digit, from the command to every report", async () => {
+    const { api, ledgerId, ids, commands, post } = await bootstrap();
+    const { accountId: ether } = await api.account.create({ ledgerId, accountId: randomUUID(), kind: "ASSET", name: "Ether", subtype: "BANK", currency: "ETH", openedAt: "2026-01-01" });
+    const paid = { currency: "USDC", amount: "0.01" };
+    const bought = { currency: "ETH", amount: "0.000000000000000001" };
+    // A balance this large beside the smallest unit needs 25 significant digits, more than a float holds.
+    await post({ ...commands.funds("1000000"), accountId: ether, amount: { currency: "ETH", amount: "1000000" } });
+    await post(commands.funds("1"));
+    await post(commands.sell(paid.amount, bought.amount, { toAccountId: ether, to: bought }));
+    const range = { ledgerId, from: "2026-03-01", to: "2026-03-31" };
+
+    const [conversion] = (await api.operation.journal({ ledgerId })).items;
+    expect(conversion?.conversion).toStrictEqual({ from: paid, to: bought });
+    expect(conversion?.postings.filter((p) => p.currency === "ETH").map((p) => p.amount).sort()).toEqual(["-0.000000000000000001", "0.000000000000000001"]);
+
+    expect((await api.report.netWorth({ ledgerId })).currencies).toStrictEqual([
+      { currency: "ETH", lines: [{ accountId: ether, name: "Ether", kind: "ASSET", balance: "1000000.000000000000000001" }], total: "1000000.000000000000000001" },
+      { currency: "USDC", lines: [{ accountId: ids.bank, name: "Bank USDC", kind: "ASSET", balance: "0.99" }], total: "0.99" },
+    ]);
+
+    const statement = await api.report.statement({ ledgerId, accountId: ether });
+    expect(statement).toMatchObject({ currency: "ETH", opening: "0", closing: "1000000.000000000000000001" });
+    expect(statement.lines.map((l) => [l.amount, l.running])).toEqual([
+      ["1000000", "1000000"],
+      ["0.000000000000000001", "1000000.000000000000000001"],
+    ]);
+
+    const still = { opening: "0", inflow: "0", outflow: "0", net: "0" };
+    expect((await api.report.cashFlow(range)).currencies.map((c) => [c.currency, c.total])).toStrictEqual([
+      ["ETH", { ...still, conversions: "0.000000000000000001", adjustments: "1000000", closing: "1000000.000000000000000001" }],
+      ["USDC", { ...still, conversions: "-0.01", adjustments: "1", closing: "0.99" }],
+    ]);
+    // A conversion is neither income nor expense.
+    expect((await api.report.incomeExpense(range)).currencies).toEqual([]);
+    expect((await api.audit.integrityCheck({ ledgerId })).findings).toEqual([]);
+  });
+
   it("replays the same idempotency key and conflicts on a different payload", async () => {
     const { commands, post } = await bootstrap();
     const command = commands.income("5");
