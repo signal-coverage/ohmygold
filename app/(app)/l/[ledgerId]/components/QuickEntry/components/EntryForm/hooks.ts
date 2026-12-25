@@ -1,7 +1,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { wallClock } from "@/lib/format";
 import { useQuickEntry } from "../../hooks";
-import { destinations, isMoveTab, pricesAnotherCurrency } from "../../utils";
+import { currencyOf, destinations, isMoveTab } from "../../utils";
 import { CLOCK_TICK_MS } from "./consts";
 
 function everyTick(look: () => void) {
@@ -16,29 +16,18 @@ export function useTodayOnTheWall(): string {
   return useSyncExternalStore(everyTick, dayOnTheWall, dayOnTheWall);
 }
 
-/** The changes to the draft that undo others: what was worked out or typed for the old figures. */
-export function useDraftChanges() {
+/** Picking an account undoes what no longer fits it: the destination, and what arrived in another currency. */
+export function usePickAccount() {
   const { form, tab, book } = useQuickEntry();
   const { values, setField } = form;
-  return {
-    changeAmount(amount: string) {
-      setField("amount", amount);
-      setField("received", null);
-    },
-    changeRate(rate: string) {
-      setField("rate", rate);
-      setField("received", null);
-    },
-    pickAccount(field: "accountId" | "toAccountId", id: string) {
-      const next = { ...values, [field]: id };
-      setField(field, id);
-      setField("received", null);
-      if (isMoveTab(tab) && next.toAccountId !== null && !destinations(tab, next.accountId, book).some((a) => a.id === next.toAccountId)) {
-        setField("toAccountId", null);
-        next.toAccountId = null;
-      }
-      if (pricesAnotherCurrency(values, next, book)) setField("rate", "");
-    },
+  return (field: "accountId" | "toAccountId", id: string) => {
+    const next = { ...values, [field]: id };
+    setField(field, id);
+    if (isMoveTab(tab) && next.toAccountId !== null && !destinations(tab, next.accountId, book).some((a) => a.id === next.toAccountId)) {
+      setField("toAccountId", null);
+      next.toAccountId = null;
+    }
+    if (currencyOf(next.toAccountId, book)?.code !== currencyOf(values.toAccountId, book)?.code) setField("received", "");
   };
 }
 

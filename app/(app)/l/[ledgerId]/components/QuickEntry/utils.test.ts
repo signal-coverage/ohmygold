@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { onDay, receivedFor } from "./utils";
+import { account } from "@/lib/testing/accounts";
+import { EMPTY_VALUES } from "./consts";
+import type { Book, QuickEntryValues } from "./types";
+import { destinations, onDay, rateLine } from "./utils";
 
 describe("onDay", () => {
   it.each([
@@ -15,27 +18,38 @@ describe("onDay", () => {
   });
 });
 
-describe("receivedFor", () => {
-  it("divides by the rate when the functional currency is what leaves", () => {
-    expect(receivedFor({ amount: "120000", rate: "1200", fromIsFunctional: true, scale: 2 })).toBe("100");
-  });
+const pesos = account(1, { name: "Pesos", kind: "ASSET", currency: "ARS" });
+const dollars = account(2, { name: "Dólares", kind: "ASSET", currency: "USD" });
+const bitcoin = account(3, { name: "Bitcoin", kind: "ASSET", currency: "BTC" });
+const currencies = [
+  { code: "ARS", scale: 2 },
+  { code: "USD", scale: 2 },
+  { code: "BTC", scale: 8 },
+];
+const book: Book = { accounts: [pesos, dollars, bitcoin], categories: [], currencies, functional: "ARS" };
 
-  it("multiplies by the rate when the functional currency is what arrives, reading figures as typed", () => {
-    expect(receivedFor({ amount: "10", rate: "1.150,5", fromIsFunctional: false, scale: 2 })).toBe("11505");
+describe("destinations of a conversion", () => {
+  it("are every account in another currency, neither of the two having to be the functional one", () => {
+    expect(destinations("CONVERSION", dollars.id, book).map((a) => a.name)).toEqual(["Pesos", "Bitcoin"]);
   });
+});
 
-  it("rounds half to even, to the decimals of what arrives", () => {
-    expect(receivedFor({ amount: "1000", rate: "3", fromIsFunctional: true, scale: 2 })).toBe("333.33");
-    expect(receivedFor({ amount: "0,25", rate: "0,5", fromIsFunctional: false, scale: 2 })).toBe("0.12");
+describe("rateLine", () => {
+  const values = (over: Partial<QuickEntryValues>): QuickEntryValues => ({ ...EMPTY_VALUES, accountId: pesos.id, toAccountId: dollars.id, amount: "125.000", received: "100", ...over });
+
+  it("gives the rate of the two figures as typed", () => {
+    expect(rateLine(values({}), book)).toBe("1 USD = 1.250 ARS");
+    expect(rateLine(values({ accountId: dollars.id, toAccountId: bitcoin.id, amount: "1.000", received: "0,0125" }), book)).toBe("1 BTC = 80.000 USD");
   });
 
   it.each([
-    ["10", "0"],
-    ["10", ""],
-    ["", "1200"],
-    ["ten", "1200"],
-    ["1,5,0", "1200"],
-  ])("says nothing for an amount of %j at a rate of %j", (amount, rate) => {
-    expect(receivedFor({ amount, rate, fromIsFunctional: true, scale: 2 })).toBe("");
+    ["nothing has been received", { received: "" }],
+    ["nothing has been given", { amount: "" }],
+    ["a figure cannot be read", { received: "1,0,0" }],
+    ["a figure is zero", { received: "0" }],
+    ["no destination is chosen", { toAccountId: null }],
+    ["both sides are in one currency", { toAccountId: pesos.id }],
+  ])("says nothing while %s", (_when, over) => {
+    expect(rateLine(values(over), book)).toBeUndefined();
   });
 });

@@ -9,9 +9,9 @@ import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { useRefreshBooks } from "@/lib/ledger/refresh";
 import { trpc } from "@/lib/trpc/client";
 import type { WalletMovement } from "@/lib/wallet/types";
-import { EMPTY_VALUES, QuickEntryContext } from "./consts";
+import { EMPTY_VALUES, KEEPS_INSTANT, QuickEntryContext } from "./consts";
 import type { Book, QuickEntryCommand, QuickEntryContextValue, QuickEntryTab, QuickEntryValues } from "./types";
-import { commandSchema, currencyOf, draftValues, isRelabel, onDay, tabOf, valuesForAnotherTab } from "./utils";
+import { commandSchema, draftValues, isRelabel, onDay, tabOf, valuesForAnotherTab } from "./utils";
 
 export function useQuickEntry(): QuickEntryContextValue {
   const context = useContext(QuickEntryContext);
@@ -39,8 +39,9 @@ export function useShowOnEdit(editStarts: number) {
 
 /**
  * Dates an attempt at a new movement: the time of day it is made, on the picked day or else today. The same attempt gets
- * the same instant, so a retry or a double click repeats the request. A refusal saved nothing, so what is sent after one is dated when it is made. A busy ledger is
- * the exception: it says nothing of an earlier attempt that may have been saved with its reply lost.
+ * the same instant, so a retry or a double click repeats the request. A refusal saved nothing, so what is sent after one
+ * is dated when it is made. Two are the exception: a busy ledger says nothing of an earlier attempt that may have been
+ * saved with its reply lost, and going below zero is a question, answered by sending the same request.
  */
 function useInstantOfAttempt() {
   const taken = useRef(new Map<string, string>());
@@ -54,7 +55,7 @@ function useInstantOfAttempt() {
       await send(instant);
     } catch (error) {
       const code = appCodeOf(error);
-      if (code !== undefined && code !== "CONCURRENCY") taken.current.delete(attempt);
+      if (code !== undefined && !KEEPS_INSTANT.includes(code)) taken.current.delete(attempt);
       throw error;
     }
   };
@@ -80,16 +81,17 @@ export function useQuickEntryState(): QuickEntryContextValue {
     schema: commandSchema(tab, book),
     initial: EMPTY_VALUES,
     resetOnSuccess: true,
+    canConfirmBelowZero: true,
     onSubmit: save,
   });
 
-  async function save(command: QuickEntryCommand, { idempotencyKey }: { idempotencyKey: string }) {
+  async function save(command: QuickEntryCommand, { idempotencyKey, confirmed }: { idempotencyKey: string; confirmed: boolean }) {
     if (editing !== undefined && isRelabel(editing, form.values, command)) {
       // What the last record warned of says nothing of this save.
       record.reset();
       await assign.mutateAsync({ ledgerId, operationId: editing.operationId, categoryId: command.movement.categoryId });
     } else {
-      await write(command, idempotencyKey);
+      await write(command, idempotencyKey, confirmed);
     }
     // Said here: the panel only empties, and the list and the balances take a moment to show the movement.
     toast.success(editing === undefined ? "Movimiento guardado" : "Cambios guardados");
@@ -97,15 +99,11 @@ export function useQuickEntryState(): QuickEntryContextValue {
   }
 
   /** Records a new movement, or the one that replaces what is being edited. */
-  async function write({ date, movement }: QuickEntryCommand, idempotencyKey: string) {
+  async function write({ date, movement }: QuickEntryCommand, idempotencyKey: string, confirmed: boolean) {
     const request = { ...movement, idempotencyKey, ...(editing !== undefined && { replaces: editing.operationId }) };
-    const send = (instant: string) => record.mutateAsync({ ledgerId, movement: { ...request, at: instant } });
-    try {
-      await (editing === undefined ? dated(date, request, send) : send(onDay(editing.effectiveAt, date)));
-    } catch (error) {
-      if (request.kind === "INCOME" && appCodeOf(error) === "RATE_NOT_FOUND") form.setField("rateAskedFor", currencyOf(request.accountId, book)?.code ?? null);
-      throw error;
-    }
+    // Whether it was confirmed is how the request is sent, not part of it: confirming repeats the attempt.
+    const send = (instant: string) => record.mutateAsync({ ledgerId, movement: { ...request, at: instant }, confirmed });
+    await (editing === undefined ? dated(date, request, send) : send(onDay(editing.effectiveAt, date)));
   }
 
   function edit(movement: WalletMovement | undefined) {
@@ -117,7 +115,7 @@ export function useQuickEntryState(): QuickEntryContextValue {
     if (next === tab) return;
     setTabState(next);
     // Replaced, so the errors go too: what was wrong with one tab says nothing of another.
-    form.replaceValues(valuesForAnotherTab(form.values, book));
+    form.replaceValues(valuesForAnotherTab(form.values));
   }
 
   /** A new key: what is saved after entering or leaving an edit is never a retry of what came before. */

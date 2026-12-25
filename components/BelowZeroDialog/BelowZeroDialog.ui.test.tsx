@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BelowZeroDialog } from "@/components/BelowZeroDialog";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { quickUser } from "@/lib/testing/user";
@@ -13,6 +14,22 @@ const ACCOUNTS = [
 const prompt = () => ({ accounts: ACCOUNTS, confirm: vi.fn(async () => {}), cancel: vi.fn() });
 
 describe("BelowZeroDialog", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("goes on naming the accounts while it closes", async () => {
+    function Answered() {
+      const [belowZero, setBelowZero] = useState<ReturnType<typeof prompt> | undefined>(prompt);
+      return <BelowZeroDialog belowZero={belowZero && { ...belowZero, cancel: () => setBelowZero(undefined) }} />;
+    }
+    await renderInLedger(<Answered />);
+    const cancel = await screen.findByRole("button", { name: "Cancelar" });
+    // An exit animation that never ends: the dialog stays on screen, closing.
+    const exit = { playState: "running", finished: new Promise<never>(() => {}) } as unknown as Animation;
+    vi.spyOn(Element.prototype, "getAnimations").mockReturnValue([exit]);
+    await quickUser().click(cancel);
+    expect(within(screen.getByRole("dialog", { name: TITLE })).getAllByRole("listitem")).toHaveLength(2);
+  });
+
   it("shows nothing when there is nothing to confirm", async () => {
     await renderInLedger(<BelowZeroDialog />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

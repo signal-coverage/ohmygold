@@ -10,25 +10,25 @@ import { toLocalDateTime } from "@/lib/format";
 import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { ACCOUNT_LABELS } from "../../consts";
 import { useQuickEntry } from "../../hooks";
-import { askedRate, categoriesFor, currencyOf, destinations, exchangeOf, isMoveTab, moneyAccounts, noDestinationText, receivedText } from "../../utils";
+import { categoriesFor, currencyOf, destinations, exchangeOf, isMoveTab, moneyAccounts, noDestinationText, rateLine } from "../../utils";
 import { AccountSelect } from "../AccountSelect";
 import { CategoryPicker } from "../CategoryPicker";
 import { NewCategoryModal } from "../NewCategoryModal";
-import { RateField } from "../RateField";
 import { SavedBefore } from "../SavedBefore";
-import { useDraftChanges, useNewCategory, useTodayOnTheWall } from "./hooks";
+import { useNewCategory, usePickAccount, useTodayOnTheWall } from "./hooks";
+import { RATE } from "./styles";
 
 /** The fields of the chosen tab. */
 export function EntryForm() {
   const { form, tab, editing, cancelEdit, book } = useQuickEntry();
   const { currencies, readOnlyReason } = useCurrentLedger();
-  const { changeAmount, changeRate, pickAccount } = useDraftChanges();
+  const pickAccount = usePickAccount();
   const today = useTodayOnTheWall();
   const newCategory = useNewCategory();
   const { values, errors, setField } = form;
   const currency = currencyOf(values.accountId, book) ?? { code: book.functional, scale: scaleOf(currencies, book.functional) };
   const exchange = tab === "CONVERSION" ? exchangeOf(values, book) : undefined;
-  const asked = tab === "INCOME" ? askedRate(values, book) : undefined;
+  const rate = tab === "CONVERSION" ? rateLine(values, book) : undefined;
   const date = values.date ?? (editing === undefined ? today : toLocalDateTime(editing.effectiveAt).date);
   const isSavedBefore = form.errorCode === "IDEMPOTENCY_CONFLICT" && editing === undefined;
 
@@ -41,6 +41,7 @@ export function EntryForm() {
         isSubmitting={form.isSubmitting}
         readOnlyReason={readOnlyReason}
         error={isSavedBefore ? <SavedBefore form={form} /> : form.formError}
+        belowZero={form.belowZero}
         actions={
           editing !== undefined && (
             <Button variant="ghost" isDisabled={form.isSubmitting} onPress={cancelEdit}>
@@ -70,25 +71,20 @@ export function EntryForm() {
           readOnlyReason={readOnlyReason}
         />
         <div data-amount>
-          <MoneyField label="Importe" currency={currency.code} scale={currency.scale} value={values.amount} onChange={changeAmount} errorMessage={errors.amount} isRequired />
+          <MoneyField label="Importe" currency={currency.code} scale={currency.scale} value={values.amount} onChange={(amount) => setField("amount", amount)} errorMessage={errors.amount} isRequired />
         </div>
         {exchange !== undefined && (
-          <>
-            <RateField foreign={exchange.foreign} value={values.rate} onChange={changeRate} errorMessage={errors.rate} />
-            <MoneyField
-              label="Recibe"
-              currency={exchange.to.code}
-              scale={exchange.to.scale}
-              value={receivedText(values, exchange, book)}
-              onChange={(text) => setField("received", text)}
-              errorMessage={errors.received}
-              isRequired
-            />
-          </>
+          <MoneyField
+            label="Recibe"
+            currency={exchange.to.code}
+            scale={exchange.to.scale}
+            value={values.received}
+            onChange={(text) => setField("received", text)}
+            errorMessage={errors.received}
+            isRequired
+          />
         )}
-        {asked !== undefined && (
-          <RateField foreign={asked} value={values.rate} onChange={changeRate} errorMessage={errors.rate} note="Todavía no hay un valor anterior para esta moneda." />
-        )}
+        {rate !== undefined && <p className={RATE}>{rate}</p>}
         <DatePicker label="Fecha" value={date} onChange={(next) => setField("date", next)} errorMessage={errors.date} />
         <TextField label="Nota (opcional)" value={values.note} onChange={(note) => setField("note", note)} errorMessage={errors.note} />
       </Form>
