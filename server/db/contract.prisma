@@ -303,7 +303,6 @@ model Posting {
   consumptions LotConsumption[]
 
   @@unique([ledgerId, id])
-  @@check(expression: sql`"rate" > 0`, name: "posting_rate_positive")
   @@check(expression: sql`"position" >= 0`, name: "posting_position_non_negative")
   @@check(expression: sql`"amount" <> 0`, name: "posting_amount_non_zero")
   @@unique([entryId, position])

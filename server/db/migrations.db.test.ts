@@ -121,6 +121,20 @@ describe("hardening matrix", () => {
     expect(rows).toEqual(EXPECTED_TRIGGERS);
   });
 
+  it("runs the posting validators with the owner rights and a pinned search_path (a replaced function loses both)", async () => {
+    const rows = (
+      await db.query(
+        `SELECT proname, prosecdef, proconfig FROM pg_proc
+         WHERE pronamespace = 'public'::regnamespace AND proname IN ('ledger_check_entry_balanced', 'ledger_validate_posting') ORDER BY 1`,
+      )
+    ).rows;
+    const hardened = { prosecdef: true, proconfig: ["search_path=pg_catalog, public"] };
+    expect(rows).toEqual([
+      { proname: "ledger_check_entry_balanced", ...hardened },
+      { proname: "ledger_validate_posting", ...hardened },
+    ]);
+  });
+
   it("enables row-level security on every table", async () => {
     const without = (
       await db.query(`SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relrowsecurity ORDER BY relname`)

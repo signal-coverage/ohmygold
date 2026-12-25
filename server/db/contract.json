@@ -6155,11 +6155,6 @@
                   "expression": "\"rateOrigin\" IN ('TABLE', 'USER_OVERRIDE', 'DERIVED')",
                   "name": "posting_rateOrigin_check_61f1fd1a",
                   "prefix": "posting_rateOrigin_check"
-                },
-                {
-                  "expression": "\"rate\" > 0",
-                  "name": "posting_rate_positive_c2c4c0b8",
-                  "prefix": "posting_rate_positive"
                 }
               ],
               "columns": {
@@ -6526,7 +6521,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "09ebc9caf8645130b3a8a6d107fdf68652a4713671a2119ff693b86a1a32d31d"
+    "storageHash": "ce710144b319bdc73f74cd2fa9a5baa9db7d969011c1f666e5c1de71dc2cff7b"
   },
   "execution": {
     "executionHash": "a951f424d3e2af1ce08ed0e2060e3ef2f1388ed7d62cbd479178928c3f155270",

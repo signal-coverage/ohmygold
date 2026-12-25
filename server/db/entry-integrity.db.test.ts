@@ -147,7 +147,7 @@ describe("entry sealing", () => {
   });
 });
 
-describe("posting currency, rate and scale", () => {
+describe("posting currency and scale", () => {
   it("rejects a posting whose currency differs from its asset account", async () => {
     const w = await fxWorld();
     const wrong = arsLeg(w, { accountId: w.usdAsset });
@@ -157,18 +157,6 @@ describe("posting currency, rate and scale", () => {
   it("lets income, expense and equity accounts take any currency", async () => {
     const w = await fxWorld();
     await postEntry(w, [arsLeg(w, { accountId: w.expense }), usdLeg(w, "-1.20")]);
-  });
-
-  it("rejects a functional amount that is not amount x rate within one minor unit", async () => {
-    const w = await fxWorld();
-    await expectSqlError(postEntry(w, [arsLeg(w, { functionalAmount: "5.00" }), usdLeg(w, "-5.00")]), SQLSTATE.checkViolation);
-    await expectSqlError(postEntry(w, [arsLeg(w, { functionalAmount: "1.22" }), usdLeg(w, "-1.22")]), SQLSTATE.checkViolation);
-  });
-
-  it("accepts a functional amount one minor unit away (rounding remainder)", async () => {
-    const w = await fxWorld();
-    await postEntry(w, [arsLeg(w, { functionalAmount: "1.21" }), usdLeg(w, "-1.21")]);
-    await postEntry(w, [arsLeg(w, { functionalAmount: "1.19" }), usdLeg(w, "-1.19")]);
   });
 
   it("rejects an amount with more decimals than the currency scale", async () => {
@@ -181,17 +169,32 @@ describe("posting currency, rate and scale", () => {
     await postEntry(w, [arsLeg(w, { amount: "1200.0000" }), usdLeg(w, "-1.20")]);
   });
 
-  it("rejects a functional amount with more decimals than the functional currency scale", async () => {
+  /** A USDC (6 decimals) asset leg and its counter leg, valued at their own amount and rate 1. */
+  async function usdcPair(w: FxWorld, amount: string): Promise<PostingValues[]> {
+    const usdc = await insertCurrency("USDC", 6);
+    const usdcAsset = await insertAccount(w.ledgerId, "ASSET", usdc);
+    return [
+      usdLeg(w, amount, { accountId: usdcAsset, currencyId: usdc }),
+      usdLeg(w, `-${amount}`, { accountId: w.expense, currencyId: usdc }),
+    ];
+  }
+
+  it("accepts 6 decimals of a currency in a ledger whose functional currency has 2", async () => {
     const w = await fxWorld();
-    await expectSqlError(postEntry(w, [arsLeg(w, { functionalAmount: "1.201" }), usdLeg(w, "-1.201")]), SQLSTATE.checkViolation);
+    await postEntry(w, await usdcPair(w, "0.123456"));
   });
 
-  it("requires rate 1 when the posting currency is the functional currency", async () => {
+  it("rejects 7 decimals for a 6-decimal currency", async () => {
     const w = await fxWorld();
-    await expectSqlError(
-      postEntry(w, [usdLeg(w, "2.00", { rate: "2" }), usdLeg(w, "-2.00", { accountId: w.expense })]),
-      SQLSTATE.checkViolation,
-    );
+    await expectSqlError(postEntry(w, await usdcPair(w, "0.1234567")), SQLSTATE.checkViolation);
+  });
+
+  it("does not check the valuation: any rate and any functional amount that balances", async () => {
+    const w = await fxWorld();
+    await postEntry(w, [
+      usdLeg(w, "2.00", { functionalAmount: "0.001", rate: "0" }),
+      usdLeg(w, "-2.00", { accountId: w.expense, functionalAmount: "-0.001", rate: "0" }),
+    ]);
   });
 });
 
