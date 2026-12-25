@@ -22,10 +22,9 @@ export interface ReversedOperation {
 }
 
 /**
- * Stores the mirror of `operationId` inside the caller's write unit of work: a REVERSAL operation and entry, lots
- * restored or voided, under the original's category. Without a requested date it takes `reversalDateFor`'s. It does not
- * look at idempotency and does not write the audit row, so a correction can reverse and post a replacement in one
- * transaction with one audit row.
+ * Stores the mirror of `operationId` inside the caller's write unit of work: a REVERSAL operation and entry, under the
+ * original's category. Without a requested date it takes `reversalDateFor`'s. It does not look at idempotency and does
+ * not write the audit row, so a correction can reverse and post a replacement in one transaction with one audit row.
  */
 export async function reverseInTx(
   tx: LedgerTx,
@@ -40,16 +39,12 @@ export async function reverseInTx(
   const entry = await tx.entries.forOperation(operationId);
   if (!entry) throw new StoreInvariantError(`operation ${operationId} has no entry`);
 
-  const consumed = await tx.lots.consumptionsFor(entry.id);
   // Not part of the stored payload: a resent request has to match whatever the default has become since.
   const effectiveAt = input.requestedEffectiveAt ?? reversalDateFor(ledger, entry);
   const plan = planReversal({
     original: entry,
     originalIsReversal: original.type === "REVERSAL" || entry.kind === "REVERSAL",
     alreadyReversed: (await tx.operations.reversalOf(operationId)) !== null,
-    consumptionsByOriginal: consumed,
-    lotsCreatedByOriginal: await tx.lots.createdBy(entry.id),
-    lots: await tx.lots.all(),
     now: deps.clock.wallNow(),
     ledgerStatus: ledger.status,
     ...(effectiveAt !== undefined && { requestedEffectiveAt: effectiveAt }),
@@ -78,11 +73,6 @@ export async function reverseInTx(
   const postings: PostedPosting[] = plan.mirror.map((p) => ({ ...p, id: ids.newId() }));
   const entryId = ids.newId();
   await tx.entries.insert({ id: entryId, operationId: reversalOperationId, seq, effectiveAt: plan.effectiveAt, kind: "REVERSAL", reversesEntryId: entry.id, postings });
-
-  // Only the lots the original touched change: consumed ones get their quantity back, created ones are voided.
-  const touchedLots = new Set([...consumed.map((c) => c.lotId), ...plan.lotsVoided]);
-  const changed = plan.lotsAfter.filter((lot) => touchedLots.has(lot.id));
-  if (changed.length > 0) await tx.lots.apply(changed);
 
   return { reversalOperationId, entryId, seq };
 }

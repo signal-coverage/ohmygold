@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { commandPayload, parsePostCommand, requireUuidAccountIds, type PostCommand } from "@/server/application/commands";
 import { IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, StoreInvariantError } from "@/server/application/errors";
-import type { Actor, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
+import type { Actor, LedgerRecord, LedgerTx } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { findReplay, postInTx } from "@/server/application/use-cases/post-in-tx";
 import { reverseInTx } from "@/server/application/use-cases/reverse-in-tx";
@@ -77,9 +77,9 @@ export interface CorrectInTxInput {
   idempotencyKey: string;
   /**
    * The replacement, which must carry `idempotencyKey`. Called once: after the reversal, so it can read the books without
-   * the original, or with the operation already stored under the key when this is a replay.
+   * the original, unless this is a replay.
    */
-  build: (prior: OperationRecord | null) => Promise<PostCommand>;
+  build: () => Promise<PostCommand>;
   /** The replacement's category; see `CorrectOperationInput`. */
   categoryId?: string;
 }
@@ -90,7 +90,7 @@ export async function correctInTx(tx: LedgerTx, deps: UseCaseDeps, input: Correc
 
   const prior = await tx.operations.byIdempotencyKey(idempotencyKey);
   if (prior) {
-    await findReplay(tx, idempotencyKey, commandPayload(await input.build(prior)), categoryId);
+    await findReplay(tx, idempotencyKey, commandPayload(await input.build()), categoryId);
     // The key must belong to *this* correction, not to an unrelated post that happens to carry the same payload.
     if (prior.supersedesOperationId !== operationId) throw new IdempotencyConflictError(idempotencyKey);
     const reversal = await tx.operations.reversalOf(operationId);
@@ -108,7 +108,7 @@ export async function correctInTx(tx: LedgerTx, deps: UseCaseDeps, input: Correc
     reason,
     ...(input.reverseAt !== undefined && { requestedEffectiveAt: input.reverseAt }),
   });
-  const replacement = await input.build(null);
+  const replacement = await input.build();
   // A correction that names no category leaves it as it was.
   const kept = categoryId === undefined && replacement.type === original.type ? await tx.categories.labelOf(operationId) : null;
   const posted = await postInTx(tx, deps, {

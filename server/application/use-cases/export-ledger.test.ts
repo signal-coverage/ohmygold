@@ -172,42 +172,11 @@ describe("exportLedger", () => {
     for (const row of data.journal) expect(accountKeys).toContain(row.accountKey);
   });
 
-  it("makes the table rate an operation used explicit, saying where it came from", async () => {
-    const { doExport } = await setup();
-    const { operations } = (await doExport()).data;
-    const explicit = [{ base: "USDC", quote: "ARS", rate: "1200", reason: "Tipo de cambio exportado de MANUAL, vigente desde 2026-03-09T00:00:00.000Z" }];
-    expect(commandOf(operations[1]!).rateOverrides).toEqual(explicit);
-    expect(commandOf(operations[3]!).rateOverrides).toEqual(explicit);
-    expect("rateOverrides" in operations[0]!.payload).toBe(false);
-    expect("rateOverrides" in operations[2]!.payload).toBe(false);
-  });
-
   it("keeps an override the user gave, with its reason", async () => {
     const { doExport, post, commands } = await setup();
     const override = { base: "USDC", quote: "ARS", rate: "1300.25", reason: "agreed with employer" };
     await post(commands.income({ effectiveAt: "2026-03-11T12:00:00.000Z", rateOverrides: [override] }));
     expect((await doExport()).data.operations.at(-1)!.payload.rateOverrides).toEqual([override]);
-  });
-
-  it("makes a rate read from the inverse pair explicit in the direction the operation uses", async () => {
-    const { doExport, run, post, commands } = await setup();
-    const usd = randomUUID();
-    await run("write", async (tx) => {
-      await tx.accounts.create({ id: usd, kind: "ASSET", name: "Bank USD", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" });
-      await tx.rates.add({ id: randomUUID(), base: "ARS", quote: "USD", rate: d("0.0008"), effectiveAt: new Date("2026-03-09T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" });
-    });
-    await post(commands.adjustment({ accountId: usd, amount: { currency: "USD", amount: "2" } }));
-    expect((await doExport()).data.operations.at(-1)!.payload.rateOverrides).toMatchObject([{ base: "USD", quote: "ARS", rate: "1250" }]);
-  });
-
-  it("states the executed value of a conversion between two foreign currencies", async () => {
-    const { doExport, run, post, commands, ids } = await setup();
-    const usd = randomUUID();
-    await run("write", (tx) => tx.accounts.create({ id: usd, kind: "ASSET", name: "Bank USD", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" }));
-    await post(commands.conversion({ effectiveAt: "2026-03-11T12:00:00.000Z", fromAccountId: ids.bank, toAccountId: usd, from: { currency: "USDC", amount: "4" }, to: { currency: "USD", amount: "3.99" } }));
-    const { payload } = (await doExport()).data.operations.at(-1)!;
-    expect(payload.executedFunctional).toEqual({ currency: "ARS", amount: "4800" });
-    expect("rateOverrides" in payload).toBe(false);
   });
 
   it("totals the journal per account and currency, equal to the computed balances", async () => {
@@ -233,24 +202,9 @@ describe("exportLedger", () => {
     ]);
   });
 
-  it("says in which order FIFO sees the lots of each operation, which their ids decide when acquired at one instant", async () => {
-    const { doExport, post, commands, ids, run } = await setup();
-    const wallet = randomUUID();
-    const at = "2026-03-11T12:00:00.000Z";
-    await run("write", (tx) => tx.accounts.create({ id: wallet, kind: "ASSET", name: "Wallet", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" }));
-    for (const amount of ["1", "2", "4"]) await post(commands.income({ effectiveAt: at, incomeLines: [{ accountId: ids.salary, amount: { currency: "USDC", amount } }] }));
-    await post(commands.transfer({ effectiveAt: at, fromAccountId: ids.bank, toAccountId: wallet, amount: { currency: "USDC", amount: "27" } }));
-    const { operations } = (await doExport()).data;
-    const lots = await run("read", (tx) => tx.lots.all());
-    const rankOf = (id: string) => lots.map((l) => l.id).sort((a, b) => a.localeCompare(b)).indexOf(id) + 1;
-    const operationsWithLots = operations.filter((o) => o.lotOrder);
-    expect(operationsWithLots.map((o) => o.lotOrder!.length)).toEqual([1, 1, 1, 1, 1, 5]);
-    expect(operationsWithLots.flatMap((o) => o.lotOrder!).sort((a, b) => a - b)).toEqual(lots.map((_, i) => i + 1));
-
-    // The transfer lists its lots in the order it drew the ones they came from.
-    const drawn = lots.filter((l) => l.accountId === ids.bank && !l.voided).sort((a, b) => a.acquiredAt.getTime() - b.acquiredAt.getTime() || a.id.localeCompare(b.id));
-    const moved = operations.at(-1)!.lotOrder!.map((rank) => lots.find((l) => rankOf(l.id) === rank)!);
-    expect(moved.map((l) => l.qtyInitial.toFixed())).toEqual(drawn.map((l) => l.qtyInitial.toFixed()));
+  it("writes no lot order, since no movement opens a lot", async () => {
+    const { doExport } = await setup();
+    expect((await doExport()).data.operations.filter((o) => "lotOrder" in o)).toEqual([]);
   });
 
   it("summarises each operation for people", async () => {

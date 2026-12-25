@@ -7,7 +7,7 @@ describe("getLedgerOverview", () => {
   it("lists the currencies FIAT first, the most moved first in each, and the rest by code", async () => {
     const wallet = await setupWalletWorld();
     const commands = walletCommands(wallet);
-    await wallet.post(commands.openingUsd("100", "100000"));
+    await wallet.post(commands.openingUsd("100"));
     await wallet.post(commands.expenseUsd("10", "Ocio", "2026-03-04"));
     await wallet.post(commands.expenseUsd("5", "Ocio", "2026-03-05"));
     await wallet.post(commands.expense("250", "Comida", "2026-03-06"));

@@ -1,11 +1,7 @@
 import type { PostCommand } from "@/server/application/commands";
-import type { Ids, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
+import type { Ids, LedgerTx, OperationRecord } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec, systemAccountsFor } from "@/server/application/system-keys";
-import { lookupRate, type Account, type ExchangeRate, type PostingContext } from "@/server/domain";
-
-export const DAY_MS = 86_400_000;
-
-const pairKey = (a: string, b: string): string => [a, b].sort().join("/");
+import type { PostingContext } from "@/server/domain";
 
 /** Every currency code a command mentions, once. */
 export function currencyCodesOf(command: PostCommand): string[] {
@@ -39,10 +35,9 @@ export function currencyCodesOf(command: PostCommand): string[] {
   return [...codes];
 }
 
-/** A conversion routes through an FX clearing account of each currency involved, the functional one included. */
-export function fxClearingCodes(command: PostCommand, functionalCode: string): string[] {
-  if (command.type !== "CONVERSION") return [];
-  return [...new Set([command.from.currency, command.to.currency, functionalCode])];
+/** A conversion routes through an FX clearing account of each of its two currencies. */
+export function fxClearingCodes(command: PostCommand): string[] {
+  return command.type === "CONVERSION" ? [command.from.currency, command.to.currency] : [];
 }
 
 /** Creates the `FX_CLEARING:<code>` system accounts that are missing. Safe to call repeatedly. */
@@ -64,39 +59,14 @@ export async function ensureFxClearing(tx: LedgerTx, codes: readonly string[], i
   }
 }
 
-/**
- * Builds the context the domain planners run in. Rates are read up front (one query per currency against the
- * functional one) but looked up lazily, so a missing rate only fails an operation that actually needs it (R5).
- */
-export async function loadPostingContext(
-  tx: LedgerTx,
-  input: { ledger: LedgerRecord; effectiveAt: Date; currencyCodes: readonly string[]; ids: Ids },
-): Promise<{ ctx: PostingContext; accounts: ReadonlyMap<string, Account> }> {
-  const { ledger, effectiveAt, ids } = input;
-  const currencies = new Map((await tx.currencies.all()).map((c) => [c.code, c]));
-  const accounts = new Map((await tx.accounts.all()).map((a) => [a.id, a]));
-  const system = systemAccountsFor(await tx.accounts.systemKeys());
-  const lots = await tx.lots.all();
-
-  const candidatesByPair = new Map<string, ExchangeRate[]>();
-  for (const code of new Set(input.currencyCodes)) {
-    if (code === ledger.functional.code) continue;
-    candidatesByPair.set(pairKey(code, ledger.functional.code), await tx.rates.candidates(code, ledger.functional.code, effectiveAt));
-  }
-  const maxAgeMs = ledger.rateMaxAgeDays * DAY_MS;
-
-  const ctx: PostingContext = {
-    functional: ledger.functional,
-    currencies,
-    accounts,
-    system,
-    lots,
+/** Builds the context the domain planners run in. */
+export async function loadPostingContext(tx: LedgerTx, effectiveAt: Date): Promise<PostingContext> {
+  return {
+    currencies: new Map((await tx.currencies.all()).map((c) => [c.code, c])),
+    accounts: new Map((await tx.accounts.all()).map((a) => [a.id, a])),
+    system: systemAccountsFor(await tx.accounts.systemKeys()),
     effectiveAt,
-    newId: () => ids.newId(),
-    resolveRate: ({ base, quote }) =>
-      lookupRate(candidatesByPair.get(pairKey(base, quote)) ?? [], { base, quote, at: effectiveAt, source: ledger.defaultRateSource, maxAgeMs }),
   };
-  return { ctx, accounts };
 }
 
 export interface DuplicateWarning {

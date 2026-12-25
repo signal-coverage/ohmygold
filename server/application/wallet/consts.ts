@@ -5,12 +5,8 @@ export const WALLET_OPENED_AT = "2000-01-01";
 
 export const OPENING_DESCRIPTION = "Saldo inicial";
 
-/** What the wallet writes where the engine asks why: the origin of a rate, or the reason for a reversal. */
+/** What the wallet writes where the engine asks why something was reversed. */
 export const WALLET_REASONS = {
-  expenseCost: "Costo de los dólares gastados",
-  lastExchange: "Cotización del último cambio",
-  lotCost: "Costo de los últimos dólares",
-  stated: "Valor del cambio indicado",
   edit: "Editado desde el inicio",
   annul: "Anulado desde el inicio",
 } as const;

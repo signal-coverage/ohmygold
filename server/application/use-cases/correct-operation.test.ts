@@ -6,7 +6,7 @@ import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { createCategory } from "@/server/application/use-cases/create-category";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
-import { CannotReverseReversalError, LotInUseError, PeriodLockedError, RateNotFoundError, d, verifyChain } from "@/server/domain";
+import { CannotReverseReversalError, CurrencyNettingError, PeriodLockedError, d, verifyChain } from "@/server/domain";
 
 async function setup() {
   const base = await setupPostingWorld();
@@ -80,32 +80,26 @@ describe("correctOperation", () => {
     expect(verifyChain(toChainRows(ledgerId, audit))).toEqual({ ok: true });
   });
 
-  it("replaces an income's lot: the old one is voided and a new one carries the corrected quantity", async () => {
-    const { post, commands, correct, run } = await setup();
+  it("replaces an income that was already partly spent, leaving what the corrected one brought less what was spent", async () => {
+    const { post, commands, correct, run, ids } = await setup();
     const original = await post(commands.income());
-    await correct(original.operationId, commands.income({ incomeLines: [{ accountId: (commands.income().incomeLines as Array<{ accountId: string }>)[0]!.accountId, amount: { currency: "USDC", amount: "20" } }] }));
-    const lots = await run("read", (tx) => tx.lots.all());
-    expect(lots.map((l) => [l.qtyInitial.toFixed(), l.qtyRemaining.toFixed(), l.voided]).sort()).toEqual([["10", "0", true], ["20", "20", false]]);
-  });
-
-  it("corrects an expense that drew from a lot, the replacement keeping the original's earlier date", async () => {
-    const { post, commands, correct, run } = await setup();
-    await post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }));
-    const spent = await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));
-    await expect(correct(spent.operationId, commands.expenseUsdc("6", { effectiveAt: "2026-03-09T11:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
-    const [lot] = await run("read", (tx) => tx.lots.all());
-    expect(lot?.qtyRemaining.toFixed()).toBe("4");
+    await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
+    const salary = (commands.income().incomeLines as Array<{ accountId: string }>)[0]!.accountId;
+    await correct(original.operationId, commands.income({ incomeLines: [{ accountId: salary, amount: { currency: "USDC", amount: "20" } }] }));
+    const held = await run("read", async (tx) => (await tx.entries.all()).flatMap((e) => e.postings).filter((p) => p.accountId === ids.bank).reduce((sum, p) => sum.plus(p.amount), d("0")));
+    expect(held.toFixed()).toBe("16");
   });
 
   describe("atomicity", () => {
-    it("does not persist the reversal when the replacement is rejected for a missing rate", async () => {
-      const { world, ledgerId, post, commands, correct, run, stats } = await setup();
+    it("does not persist the reversal when the replacement is rejected while it is planned", async () => {
+      const { world, ledgerId, ids, post, commands, correct, run, stats } = await setup();
       await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
       const original = await post(commands.expenseArs("250"));
       // Another type than the original's, so it names its own category.
       const { id: categoryId } = await createCategory(world.deps, { ledgerId, actor: OWNER, type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald" });
       const before = await stats();
-      await expect(correct(original.operationId, commands.income({ effectiveAt: "2026-02-01T12:00:00.000Z" }), { categoryId })).rejects.toBeInstanceOf(RateNotFoundError);
+      // USDC into the peso account: only planning, after the reversal is written, finds it.
+      await expect(correct(original.operationId, commands.income({ assetAccountId: ids.cash }), { categoryId })).rejects.toBeInstanceOf(CurrencyNettingError);
       expect(await stats()).toEqual(before);
       expect(await run("read", (tx) => tx.operations.reversalOf(original.operationId))).toBeNull();
     });
@@ -115,15 +109,6 @@ describe("correctOperation", () => {
       const original = await post(commands.opening());
       const before = await stats();
       await expect(correct(original.operationId, { type: "OPENING_BALANCE" })).rejects.toBeInstanceOf(ValidationError);
-      expect(await stats()).toEqual(before);
-    });
-
-    it("does not persist anything when the original's lot was already spent", async () => {
-      const { post, commands, correct, stats } = await setup();
-      const income = await post(commands.income());
-      await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
-      const before = await stats();
-      await expect(correct(income.operationId, commands.income())).rejects.toBeInstanceOf(LotInUseError);
       expect(await stats()).toEqual(before);
     });
   });

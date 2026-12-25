@@ -14,7 +14,6 @@ async function setup() {
   const base = await setupPostingWorld();
   const { post, commands, world, ledgerId } = base;
   await post(commands.opening({ amount: { currency: "ARS", amount: "50000" } }));
-  // Distinct instants: lots acquired at the same instant tie in FIFO order, which would make which lot an expense eats arbitrary.
   await post(commands.income({ effectiveAt: "2026-03-10T10:00:00.000Z" }));
   const conversion = await post(commands.conversion({ effectiveAt: "2026-03-10T11:00:00.000Z" }));
   const expense = await post(commands.expenseUsdc("3"));
@@ -58,9 +57,9 @@ describe("runIntegrityCheck", () => {
   it("flags an entry whose postings no longer balance", async () => {
     const { check, tamper } = await setup();
     tamper((data) => ({
-      entries: data.entries.map((e, i) => (i === 0 ? { ...e, postings: e.postings.map((p, j) => (j === 0 ? { ...p, functionalAmount: p.functionalAmount.plus("1") } : p)) } : e)),
+      entries: data.entries.map((e, i) => (i === 0 ? { ...e, postings: e.postings.map((p, j) => (j === 0 ? { ...p, amount: p.amount.plus("1") } : p)) } : e)),
     }));
-    expect((await check()).findings.map((f) => f.code)).toContain("ENTRY_NOT_BALANCED");
+    expect((await check()).findings.map((f) => f.code)).toContain("CURRENCY_NOT_NETTED");
   });
 
   it("flags a tampered audit row", async () => {

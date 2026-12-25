@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { IdempotencyConflictError, OperationNotFoundError, ValidationError } from "@/server/application/errors";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld } from "@/server/application/testing/wallet-world";
-import { AlreadyReversedError, LotInUseError } from "@/server/domain";
+import { AlreadyReversedError } from "@/server/domain";
 
 const NOW = "2026-03-10T15:00:00.000Z";
 const at = (date: string) => `${date}T12:00:00.000Z`;
@@ -12,7 +12,7 @@ async function setup() {
   const { id, run, record } = wallet;
   const spend = (account: string, amount: string, date: string, over: Record<string, unknown> = {}) =>
     record({ kind: "EXPENSE", accountId: id(account), categoryId: wallet.category("Comida"), amount, at: at(date), note: "", ...over });
-  await record({ kind: "OPENING", accountId: id("Dólares"), amount: "100", rate: "1000" });
+  await record({ kind: "OPENING", accountId: id("Dólares"), amount: "100" });
   const operationOf = async (operationId: string) => (await run("read", (tx) => tx.operations.get(operationId)))!;
   return { ...wallet, spend, operationOf };
 }
@@ -64,15 +64,20 @@ describe("removeWalletMovement", () => {
     expect(await seqCount()).toBe(before);
   });
 
-  it("refuses, writing nothing, what cannot be annulled", async () => {
-    const { id, category, record, spend, remove, seqCount } = await setup();
+  it("annuls an income that was already spent, leaving the account short", async () => {
+    const { id, category, record, spend, remove, overview } = await setup();
     const income = await record({ kind: "INCOME", accountId: id("Dólares"), categoryId: category("Sueldo"), amount: "10", at: at("2026-03-05"), note: "" });
     await spend("Dólares", "105", "2026-03-06");
+    await expect(remove(income.operationId)).resolves.toMatchObject({ replayed: false });
+    expect((await overview()).accounts.find((a) => a.accountId === id("Dólares"))).toMatchObject({ balance: "-5" });
+  });
+
+  it("refuses, writing nothing, what cannot be annulled", async () => {
+    const { spend, remove, seqCount } = await setup();
     const lunch = await spend("Banco", "1", "2026-03-05", { idempotencyKey: "lunch" });
     const dinner = await spend("Banco", "2", "2026-03-05");
     await remove(dinner.operationId, "dinner");
     const before = await seqCount();
-    await expect(remove(income.operationId)).rejects.toThrow(LotInUseError);
     await expect(remove(lunch.operationId, "lunch")).rejects.toThrow(IdempotencyConflictError);
     await expect(remove(lunch.operationId, "dinner")).rejects.toThrow(IdempotencyConflictError);
     await expect(remove(dinner.operationId, "again")).rejects.toThrow(AlreadyReversedError);

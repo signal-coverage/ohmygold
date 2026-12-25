@@ -35,7 +35,7 @@ describe("the instructions in every workbook", () => {
     const template = buildTemplate();
     const spending = template.accounts.find((a) => a.systemKey === "EXPENSES")!;
     const total = template.journal.find((row) => row.accountKey.endsWith(`-${spending.key}`))!;
-    expect([total.accountKey, spending.name, spending.key]).toEqual(["EJEMPLO-CTA-6", "Gastos", "CTA-6"]);
+    expect([total.accountKey, spending.name, spending.key]).toEqual(["EJEMPLO-CTA-3", "Gastos", "CTA-3"]);
     expect(lineFor("Control")).toContain(`la fila de ejemplo ${total.accountKey} es el total de la cuenta ${spending.name}, cuya clave es ${spending.key}`);
   });
 

@@ -4,7 +4,7 @@ import { ForbiddenError, IdempotencyConflictError, ValidationError } from "@/ser
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
-import { LedgerArchivedError } from "@/server/domain";
+import { LedgerArchivedError, lookupRate } from "@/server/domain";
 
 async function setup() {
   const base = await setupPostingWorld();
@@ -37,14 +37,6 @@ describe("addExchangeRate", () => {
     expect(audit.at(-1)?.after).toMatchObject({ base: "BTC", quote: "ARS", rate: "90000000.123456789", source: "MANUAL" });
   });
 
-  it("makes the rate available to the next posting", async () => {
-    const { add, post, commands, ids, run } = await setup();
-    await add({ base: "USDC", quote: "ARS", rate: "1300", effectiveAt: new Date("2026-03-10T00:00:00.000Z") });
-    const { entryId } = await post(commands.income({ assetAccountId: ids.bank }));
-    const entry = (await run("read", (tx) => tx.entries.all())).find((e) => e.id === entryId);
-    expect(entry?.postings[0]?.rate.rate.toFixed()).toBe("1300");
-  });
-
   it.each([
     ["zero", { rate: "0" }],
     ["negative", { rate: "-5" }],
@@ -71,15 +63,16 @@ describe("addExchangeRate", () => {
     });
 
     it("lets a correction supersede the rate, and the superseded one stops winning the lookup", async () => {
-      const { add, post, commands, run } = await setup();
+      const { add, run } = await setup();
       const first = await add({ base: "USDC", quote: "ARS", rate: "1250", effectiveAt: new Date("2026-03-10T00:00:00.000Z") });
       const second = await add({ base: "USDC", quote: "ARS", rate: "1260", effectiveAt: new Date("2026-03-10T00:00:00.000Z"), supersedesId: first.rateId });
       expect(second.rateId).not.toBe(first.rateId);
-      const { entryId } = await post(commands.income());
-      const entry = (await run("read", (tx) => tx.entries.all())).find((e) => e.id === entryId);
-      expect(entry?.postings[0]?.rate).toMatchObject({ rateId: second.rateId });
-      expect(entry?.postings[0]?.rate.rate.toFixed()).toBe("1260");
-      expect((await run("read", (tx) => tx.rates.candidates("USDC", "ARS", new Date("2026-03-11T00:00:00.000Z")))).length).toBe(3);
+      const at = new Date("2026-03-11T00:00:00.000Z");
+      const candidates = await run("read", (tx) => tx.rates.candidates("USDC", "ARS", at));
+      expect(candidates.length).toBe(3);
+      const found = lookupRate(candidates, { base: "USDC", quote: "ARS", at, source: "MANUAL", maxAgeMs: 7 * 86_400_000 });
+      expect(found).toMatchObject({ rateId: second.rateId });
+      expect(found.rate.toFixed()).toBe("1260");
     });
 
     it("rejects superseding an unknown rate, a rate of another pair and a rate that was already superseded", async () => {

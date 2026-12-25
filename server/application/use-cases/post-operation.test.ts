@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { toChainRows } from "@/server/application/audit";
 import { ForbiddenError, IdempotencyConflictError, NotAMemberError, ValidationError } from "@/server/application/errors";
@@ -10,8 +9,6 @@ import {
   BeforeAccountOpenError,
   LedgerArchivedError,
   PeriodLockedError,
-  RateNotFoundError,
-  StaleRateError,
   d,
   verifyChain,
 } from "@/server/domain";
@@ -39,7 +36,9 @@ describe("postOperation", () => {
     expect(operation?.type).toBe(type);
     expect(entry?.id).toBe(result.entryId);
     expect(entry?.postings.length).toBeGreaterThanOrEqual(2);
-    expect(entry?.postings.reduce((sum, p) => sum.plus(p.functionalAmount), d("0")).isZero()).toBe(true);
+    const net = new Map<string, string>();
+    for (const p of entry!.postings) net.set(p.currency.code, d(net.get(p.currency.code) ?? "0").plus(p.amount).toFixed());
+    expect([...net.values()].every((v) => v === "0")).toBe(true);
     const after = await stats();
     expect(after.entries).toBe(before.entries + 1);
     expect(after.audit).toBe(before.audit + 1);
@@ -55,30 +54,16 @@ describe("postOperation", () => {
     expect(stored?.payload).not.toHaveProperty("idempotencyKey");
   });
 
-  it("creates a lot for income in USDC and spends it first-in first-out on an expense", async () => {
+  it("records an income and an expense in USDC as their amounts alone, writing no lot", async () => {
     const { post, commands, run, ids } = await setup();
     await post(commands.income());
-    const [lot] = await run("read", (tx) => tx.lots.all());
-    expect(lot).toMatchObject({ accountId: ids.bank, currency: "USDC", voided: false });
-    expect([lot?.qtyInitial.toFixed(), lot?.qtyRemaining.toFixed(), lot?.costRemainingFunctional.toFixed()]).toEqual(["10", "10", "12000"]);
-
     const { entryId } = await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
-    const [after] = await run("read", (tx) => tx.lots.all());
-    expect([after?.qtyRemaining.toFixed(), after?.costRemainingFunctional.toFixed()]).toEqual(["6", "7200"]);
-    const takes = await run("read", (tx) => tx.lots.consumptionsFor(entryId));
-    expect(takes.map((t) => [t.lotId, t.qty.toFixed(), t.costFunctional.toFixed()])).toEqual([[lot!.id, "4", "4800"]]);
-    const stored = await run("read", async (tx) => (await tx.lots.allConsumptions())[0]);
-    const entry = await run("read", (tx) => tx.entries.all().then((all) => all.find((e) => e.id === entryId)));
-    expect(entry?.postings.some((p) => p.id === stored?.postingId)).toBe(true);
-  });
-
-  it("links a created lot to the posting that carries it", async () => {
-    const { post, commands, run } = await setup();
-    const { entryId } = await post(commands.income());
-    const [lot] = await run("read", (tx) => tx.lots.all());
     const entry = (await run("read", (tx) => tx.entries.all())).find((e) => e.id === entryId);
-    expect(entry?.postings.map((p) => p.id)).toContain(lot?.sourcePostingRef);
-    expect(await run("read", (tx) => tx.lots.createdBy(entryId))).toEqual([lot?.id]);
+    expect(entry?.postings.map((p) => [p.accountId, p.amount.toFixed(), p.currency.code])).toEqual([
+      [ids.food, "4", "USDC"],
+      [ids.bank, "-4", "USDC"],
+    ]);
+    expect(await run("read", (tx) => tx.lots.all())).toEqual([]);
   });
 
   it("creates the FX clearing accounts on the first conversion only", async () => {
@@ -176,17 +161,6 @@ describe("postOperation", () => {
       await expectUntouched(() => post(commands.opening({ effectiveAt: "2025-12-31T12:00:00.000Z" })), BeforeAccountOpenError, stats);
     });
 
-    it("rejects the whole operation when the rate is stale", async () => {
-      const { post, commands, stats } = await setup();
-      await post(commands.opening({ amount: { currency: "ARS", amount: "100000" } }));
-      await expectUntouched(() => post(commands.income({ effectiveAt: "2026-04-30T12:00:00.000Z" })), StaleRateError, stats);
-    });
-
-    it("rejects the whole operation when there is no rate at all", async () => {
-      const { post, commands, stats } = await setup();
-      await expectUntouched(() => post(commands.income({ effectiveAt: "2026-02-01T12:00:00.000Z" })), RateNotFoundError, stats);
-    });
-
     it("rejects invalid input before touching the store", async () => {
       const { post, stats } = await setup();
       await expectUntouched(() => post({ type: "EXPENSE" }), ValidationError, stats);
@@ -216,10 +190,18 @@ describe("postOperation", () => {
     });
   });
 
+  describe("rates", () => {
+    it("are not needed: a currency posts with only a stale rate, or with none at its date", async () => {
+      const { post, commands } = await setup();
+      for (const effectiveAt of ["2026-04-30T12:00:00.000Z", "2026-02-01T12:00:00.000Z"]) {
+        await expect(post(commands.income({ effectiveAt }))).resolves.toMatchObject({ replayed: false });
+      }
+    });
+  });
+
   describe("dates", () => {
     it("takes a movement dated before a later one of the same account", async () => {
-      const { post, commands, run, world, ledgerId, ids } = await setup();
-      await run("write", (tx) => tx.rates.add({ id: randomUUID(), base: "USDC", quote: "ARS", rate: d("1100"), effectiveAt: new Date("2026-03-01T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" }));
+      const { post, commands, world, ledgerId, ids } = await setup();
       await post(commands.income({ effectiveAt: "2026-03-02T12:00:00.000Z", incomeLines: [{ accountId: ids.salary, amount: { currency: "USDC", amount: "100" } }] }));
       await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-10T12:00:00.000Z" }));
       await expect(post(commands.expenseUsdc("10", { effectiveAt: "2026-03-05T12:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });

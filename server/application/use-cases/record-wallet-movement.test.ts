@@ -3,7 +3,7 @@ import { AccountHasMovementsError, ForbiddenError, IdempotencyConflictError, Ope
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
 import { createAccount } from "@/server/application/use-cases/create-account";
-import { AlreadyReversedError, InsufficientLotsError, LotInUseError, PeriodLockedError, RateNotFoundError, d } from "@/server/domain";
+import { AlreadyReversedError, PeriodLockedError } from "@/server/domain";
 
 const at = (date: string) => `${date}T12:00:00.000Z`;
 
@@ -49,19 +49,16 @@ async function setup() {
   const operationOf = async (operationId: string) => (await run("read", (tx) => tx.operations.get(operationId)))!;
   const reversalOf = (operationId: string) => run("read", (tx) => tx.operations.reversalOf(operationId));
   const entryOf = async (operationId: string) => (await run("read", (tx) => tx.entries.forOperation(operationId)))!;
-  const functionalOf = async (operationId: string) => (await entryOf(operationId)).postings.map((p) => p.functionalAmount.toFixed()).sort();
-  /** The rate the movement was valued at in dollars, and why. */
-  const overrideOf = async (operationId: string) => ((await operationOf(operationId)).payload as { rateOverrides?: { rate: string; reason: string }[] }).rateOverrides?.[0];
+  const amountsOf = async (operationId: string) => (await entryOf(operationId)).postings.map((p) => `${p.amount.toFixed()} ${p.currency.code}`).sort();
   /** Everything a write could leave behind. */
   const books = () =>
     run("read", async (tx) => ({
       ledger: await tx.ledgers.get(),
       operations: (await tx.operations.all()).length,
-      lots: await tx.lots.all(),
       audit: (await tx.audit.all()).length,
     }));
-  const openUsd = (amount = "100", rate = "1000") => wallet.record(movement.opening("Dólares", amount, { rate }));
-  return { ...wallet, usd, movement, exchange, labelOf, operationOf, reversalOf, entryOf, functionalOf, overrideOf, books, openUsd };
+  const openUsd = (amount = "100") => wallet.record(movement.opening("Dólares", amount));
+  return { ...wallet, usd, movement, exchange, labelOf, operationOf, reversalOf, entryOf, amountsOf, books, openUsd };
 }
 
 describe("recordWalletMovement", () => {
@@ -162,40 +159,34 @@ describe("recordWalletMovement", () => {
   });
 
   describe("opening balances", () => {
-    it("dates them when the account opened and costs dollars at the stated rate", async () => {
-      const { openUsd, operationOf, entryOf } = await setup();
-      const { operationId } = await openUsd("100", "1000");
+    it("dates them when the account opened and records the dollars alone", async () => {
+      const { openUsd, operationOf, entryOf, amountsOf } = await setup();
+      const { operationId } = await openUsd("100");
       expect(await operationOf(operationId)).toMatchObject({ type: "OPENING_BALANCE", description: "Saldo inicial", effectiveDate: "2000-01-01" });
-      const entry = await entryOf(operationId);
-      expect(entry.effectiveAt.toISOString()).toBe("2000-01-01T00:00:00.000Z");
-      expect(entry.postings[0]!.functionalAmount.toFixed()).toBe("100000");
+      expect((await entryOf(operationId)).effectiveAt.toISOString()).toBe("2000-01-01T00:00:00.000Z");
+      expect(await amountsOf(operationId)).toEqual(["-100 USD", "100 USD"]);
     });
 
-    it("rounds the cost half to even at the functional currency's scale", async () => {
-      const { openUsd, entryOf } = await setup();
-      const { operationId } = await openUsd("0.5", "1000.25");
-      expect((await entryOf(operationId)).postings[0]!.functionalAmount.toFixed()).toBe("500.12");
-    });
-
-    it("needs a rate for dollars and none for pesos", async () => {
-      const { record, movement, functionalOf, seqCount } = await setup();
-      await expect(record(movement.opening("Dólares", "100"))).rejects.toThrow(ValidationError);
-      expect(await seqCount()).toBe(0);
+    it("needs no rate, in dollars or in pesos, and ignores one that is stated", async () => {
+      const { record, movement, operationOf, amountsOf } = await setup();
+      const dollars = await record(movement.opening("Dólares", "100", { rate: "1000.25" }));
+      expect(await amountsOf(dollars.operationId)).toEqual(["-100 USD", "100 USD"]);
+      expect((await operationOf(dollars.operationId)).payload).not.toHaveProperty("cost");
       const pesos = await record(movement.opening("Banco", "1500"));
-      expect(await functionalOf(pesos.operationId)).toEqual(["-1500", "1500"]);
+      expect(await amountsOf(pesos.operationId)).toEqual(["-1500 ARS", "1500 ARS"]);
     });
 
     it("cannot replace another operation", async () => {
       const { record, movement, openUsd } = await setup();
       const opening = await openUsd();
-      await expect(record(movement.opening("Dólares", "50", { rate: "1000", replaces: opening.operationId }))).rejects.toThrow(ValidationError);
+      await expect(record(movement.opening("Dólares", "50", { replaces: opening.operationId }))).rejects.toThrow(ValidationError);
     });
 
     it("is refused, writing nothing, for an account that already has one: two would double its money", async () => {
       const { record, movement, openUsd, books } = await setup();
-      await openUsd("100", "1000");
+      await openUsd("100");
       const before = await books();
-      await expect(record(movement.opening("Dólares", "100", { rate: "1000" }))).rejects.toThrow(AccountHasMovementsError);
+      await expect(record(movement.opening("Dólares", "100"))).rejects.toThrow(AccountHasMovementsError);
       expect(await books()).toEqual(before);
     });
 
@@ -218,7 +209,7 @@ describe("recordWalletMovement", () => {
 
     it("answers the same request again as a replay, not as a second one", async () => {
       const { record, movement, books } = await setup();
-      const request = movement.opening("Dólares", "100", { rate: "1000", idempotencyKey: "opening" });
+      const request = movement.opening("Dólares", "100", { idempotencyKey: "opening" });
       const first = await record(request);
       const before = await books();
       expect(await record(request)).toEqual({ operationId: first.operationId, replayed: true, warnings: [] });
@@ -228,82 +219,33 @@ describe("recordWalletMovement", () => {
     it("can be set again once annulled, along with everything else on the account", async () => {
       const { record, remove, movement, openUsd, overview, usd } = await setup();
       const account = async () => (await overview()).accounts.find((a) => a.accountId === usd);
-      const opening = await openUsd("100", "1000");
+      const opening = await openUsd("100");
       const lunch = await record(movement.expense("Dólares", "10", "2026-03-05"));
       await remove(lunch.operationId);
       await remove(opening.operationId);
       expect(await account()).toMatchObject({ hasMovements: false, balance: "0" });
-      await expect(openUsd("80", "1000")).resolves.toMatchObject({ replayed: false });
+      await expect(openUsd("80")).resolves.toMatchObject({ replayed: false });
       expect(await account()).toMatchObject({ hasMovements: true, balance: "80" });
     });
   });
 
-  describe("the rate of a dollar expense", () => {
-    it("is the cost of the dollars spent, so nothing is gained or lost", async () => {
-      const { record, movement, openUsd, entryOf, functionalOf, overrideOf } = await setup();
-      await openUsd();
+  describe("dollars need no rate", () => {
+    it("saves an expense in a book with no rate and no lot, as its amounts alone", async () => {
+      const { record, movement, amountsOf, operationOf, run } = await setup();
+      expect(await run("read", (tx) => tx.rates.all())).toEqual([]);
       const lunch = await record(movement.expense("Dólares", "10", "2026-03-05"));
-      expect((await entryOf(lunch.operationId)).postings).toHaveLength(2);
-      expect(await functionalOf(lunch.operationId)).toEqual(["-10000", "10000"]);
-      expect(await overrideOf(lunch.operationId)).toMatchObject({ rate: "1000", reason: "Costo de los dólares gastados" });
+      expect(await amountsOf(lunch.operationId)).toEqual(["-10 USD", "10 USD"]);
+      expect((await operationOf(lunch.operationId)).payload).not.toHaveProperty("rateOverrides");
+      expect(await run("read", (tx) => tx.lots.all())).toEqual([]);
     });
 
-    it("blends lots bought at two prices, even when the unit cost has no end", async () => {
-      const { record, movement, exchange, openUsd, entryOf, functionalOf } = await setup();
-      await openUsd("1", "1000");
-      await record(exchange("Banco", "Dólares", "12000", "2026-03-04", { received: "10" }));
-      const lunch = await record(movement.expense("Dólares", "3", "2026-03-05"));
-      expect((await entryOf(lunch.operationId)).postings).toHaveLength(2);
-      expect(await functionalOf(lunch.operationId)).toEqual(["-3400", "3400"]);
-    });
-
-    it("says so when the amount is worth less than a cent", async () => {
-      const { record, movement, openUsd, books } = await setup();
-      await openUsd("100", "0.1");
-      const before = await books();
-      await expect(record(movement.expense("Dólares", "0.01", "2026-03-05"))).rejects.toThrow(/demasiado chico/);
-      expect(await books()).toEqual(before);
-    });
-  });
-
-  describe("the rate of a dollar income", () => {
-    it("is that of the latest exchange by its date, over an older lot", async () => {
-      const { world, ledgerId, record, movement, exchange, openUsd, overrideOf, functionalOf } = await setup();
-      await openUsd("100", "1000");
-      await record(exchange("Banco", "Dólares", "120000", "2026-03-04", { received: "100" }));
-      const cash = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Caja en dólares", subtype: "CASH", currency: "USD", openedAt: "2000-01-01" });
-      // Entered later but dated earlier: not the latest exchange.
-      await record(exchange("Banco", "Dólares", "90000", "2026-03-03", { toAccountId: cash.accountId, received: "100" }));
-      const income = await record(movement.income("Dólares", "10", "2026-03-05"));
-      expect(await overrideOf(income.operationId)).toMatchObject({ rate: "1200", reason: "Cotización del último cambio" });
-      expect(await functionalOf(income.operationId)).toEqual(["-12000", "12000"]);
-    });
-
-    it("counts a sale as an exchange and ignores an annulled one", async () => {
-      const { record, remove, movement, exchange, openUsd, overrideOf } = await setup();
-      await openUsd("100", "1000");
-      const sale = await record(exchange("Dólares", "Banco", "10", "2026-03-04", { received: "13000" }));
-      const first = await record(movement.income("Dólares", "1", "2026-03-05"));
-      expect((await overrideOf(first.operationId))?.rate).toBe("1300");
-      await remove(first.operationId);
-      await remove(sale.operationId);
-      const second = await record(movement.income("Dólares", "1", "2026-03-11"));
-      expect(await overrideOf(second.operationId)).toMatchObject({ rate: "1000", reason: "Costo de los últimos dólares" });
-    });
-
-    it("prefers the stated rate, and is refused when there is nothing to go by", async () => {
-      const { record, movement, overrideOf, books } = await setup();
-      const before = await books();
-      await expect(record(movement.income("Dólares", "10", "2026-03-05"))).rejects.toThrow(RateNotFoundError);
-      expect(await books()).toEqual(before);
-      const income = await record(movement.income("Dólares", "10", "2026-03-05", { rate: "1100" }));
-      expect(await overrideOf(income.operationId)).toMatchObject({ rate: "1100", reason: "Valor del cambio indicado" });
-    });
-
-    it("needs none in pesos", async () => {
-      const { record, movement, overrideOf } = await setup();
-      const income = await record(movement.income("Banco", "10", "2026-03-05", { rate: "1100" }));
-      expect(await overrideOf(income.operationId)).toBeUndefined();
+    it("saves an income, ignoring a rate that is stated", async () => {
+      const { record, movement, amountsOf, operationOf } = await setup();
+      for (const over of [{}, { rate: "1100" }]) {
+        const income = await record(movement.income("Dólares", "10", "2026-03-05", over));
+        expect(await amountsOf(income.operationId)).toEqual(["-10 USD", "10 USD"]);
+        expect((await operationOf(income.operationId)).payload).not.toHaveProperty("rateOverrides");
+      }
     });
   });
 
@@ -322,15 +264,6 @@ describe("recordWalletMovement", () => {
         expect(await record(request)).toEqual({ operationId: first.operationId, replayed: true, warnings: [] });
         expect(await books()).toEqual(before);
       }
-    });
-
-    it("keeps the first rate even when a new one would now be found", async () => {
-      const { record, movement, exchange, openUsd } = await setup();
-      await openUsd("100", "1000");
-      const request = movement.income("Dólares", "10", "2026-03-05", { idempotencyKey: "income" });
-      const first = await record(request);
-      await record(exchange("Banco", "Dólares", "150000", "2026-03-06", { received: "100" }));
-      expect(await record(request)).toMatchObject({ operationId: first.operationId, replayed: true });
     });
 
     it("answers a repeated edit once, in pesos and in dollars", async () => {
@@ -364,7 +297,7 @@ describe("recordWalletMovement", () => {
     it("refuses the key for anything else", async () => {
       const { record, remove, movement, openUsd, books } = await setup();
       await openUsd();
-      const income = movement.income("Dólares", "10", "2026-03-05", { rate: "1100", idempotencyKey: "k" });
+      const income = movement.income("Dólares", "10", "2026-03-05", { idempotencyKey: "k" });
       const first = await record(income);
       const other = await record(movement.expense("Banco", "5", "2026-03-05", { idempotencyKey: "other" }));
       const withoutReplaces = movement.expense("Banco", "6", "2026-03-05", { idempotencyKey: "edit" });
@@ -375,7 +308,6 @@ describe("recordWalletMovement", () => {
       const before = await books();
       for (const request of [
         { ...income, amount: "11" },
-        { ...income, rate: "1200" },
         { ...income, replaces: other.operationId },
         withoutReplaces,
         { ...edit, replaces: first.operationId },
@@ -388,21 +320,12 @@ describe("recordWalletMovement", () => {
   });
 
   describe("refusals leave the books untouched", () => {
-    it("spending more dollars than there are", async () => {
-      const { record, movement, openUsd, books } = await setup();
-      await openUsd();
-      await record(movement.expense("Dólares", "10", "2026-03-05"));
-      const before = await books();
-      await expect(record(movement.expense("Dólares", "101", "2026-03-06"))).rejects.toThrow(InsufficientLotsError);
-      expect(await books()).toEqual(before);
-    });
-
     it("what the wallet does not hold: other accounts, other categories, malformed input", async () => {
       const { record, movement, id, category, books } = await setup();
       const before = await books();
       for (const request of [
         movement.expense("Banco", "10", "2026-03-05", { categoryId: category("Sueldo") }),
-        movement.expense("Banco", "10", "2026-03-05", { categoryId: id("Redondeo") }),
+        movement.expense("Banco", "10", "2026-03-05", { categoryId: id("Diferencia sin conciliar") }),
         movement.expense("Banco", "10", "2026-03-05", { accountId: id("Gastos") }),
         movement.expense("Banco", "0", "2026-03-05"),
         movement.expense("Banco", "10", "2026-03-05", { accountId: "nope" }),
@@ -462,14 +385,13 @@ describe("recordWalletMovement", () => {
     });
 
     it("edits the latest dollar expense again and again with its own date", async () => {
-      const { record, movement, openUsd, functionalOf, run } = await setup();
+      const { record, movement, openUsd, amountsOf, overview, usd } = await setup();
       await openUsd();
       const original = await record(movement.expense("Dólares", "10", "2026-03-05"));
       const once = await record(movement.expense("Dólares", "100", "2026-03-05", { replaces: original.operationId }));
       const twice = await record(movement.expense("Dólares", "30", "2026-03-05", { replaces: once.operationId }));
-      expect(await functionalOf(twice.operationId)).toEqual(["-30000", "30000"]);
-      const [lot] = await run("read", (tx) => tx.lots.all());
-      expect(lot?.qtyRemaining.toFixed()).toBe("70");
+      expect(await amountsOf(twice.operationId)).toEqual(["-30 USD", "30 USD"]);
+      expect((await overview()).accounts.find((a) => a.accountId === usd)).toMatchObject({ balance: "70" });
     });
 
     it("edits an earlier dollar expense with its own date, behind the later one", async () => {
@@ -480,33 +402,6 @@ describe("recordWalletMovement", () => {
       const edited = await record(movement.expense("Dólares", "12", "2026-03-05", { replaces: early.operationId }));
       expect((await operationOf(edited.operationId)).effectiveAt.toISOString()).toBe(at("2026-03-05"));
       expect((await reversalOf(early.operationId))?.effectiveAt.toISOString()).toBe(at("2026-03-05"));
-    });
-
-    it("keeps the rate of an income without asking for it again", async () => {
-      const { record, movement, overrideOf } = await setup();
-      const original = await record(movement.income("Dólares", "10", "2026-03-05", { rate: "1100" }));
-      const edited = await record(movement.income("Dólares", "20", "2026-03-05", { replaces: original.operationId }));
-      expect(await overrideOf(edited.operationId)).toMatchObject({ rate: "1100", reason: "Valor del cambio indicado" });
-      const restated = await record(movement.income("Dólares", "20", "2026-03-05", { rate: "1150", replaces: edited.operationId }));
-      expect((await overrideOf(restated.operationId))?.rate).toBe("1150");
-    });
-
-    it("keeps the rate of an income that took it from the rate table", async () => {
-      const { record, post, movement, overrideOf, id, category, run, openUsd } = await setup();
-      await openUsd("100", "1000");
-      await run("write", async (tx) => {
-        await tx.rates.add({ id: "00000000-0000-4000-8000-000000000001", base: "USD", quote: "ARS", rate: d("1300"), effectiveAt: new Date("2026-03-04T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" });
-      });
-      const original = await post({
-        type: "INCOME",
-        assetAccountId: id("Dólares"),
-        incomeLines: [{ accountId: id("Ingresos"), amount: { currency: "USD", amount: "10" } }],
-        categoryId: category("Sueldo"),
-        effectiveAt: at("2026-03-05"),
-        description: "Sueldo",
-      });
-      const edited = await record(movement.income("Dólares", "20", "2026-03-05", { replaces: original.operationId }));
-      expect((await overrideOf(edited.operationId))?.rate).toBe("1300");
     });
 
     it("carries the receipt over, and leaves the external reference on the version that owns it", async () => {
@@ -528,16 +423,12 @@ describe("recordWalletMovement", () => {
     });
 
     it("refuses what cannot be edited and leaves it as it was", async () => {
-      const { record, remove, movement, openUsd, books, run } = await setup();
-      await openUsd();
-      const income = await record(movement.income("Dólares", "10", "2026-03-05"));
-      await record(movement.expense("Dólares", "105", "2026-03-06"));
+      const { record, remove, movement, books, run } = await setup();
       const gone = await record(movement.expense("Banco", "1", "2026-03-05"));
       await remove(gone.operationId);
       const locked = await record(movement.expense("Banco", "2", "2026-03-02"));
       await run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-03" }));
       const before = await books();
-      await expect(record(movement.income("Dólares", "11", "2026-03-07", { replaces: income.operationId }))).rejects.toThrow(LotInUseError);
       await expect(record(movement.expense("Banco", "1", "2026-03-05", { replaces: gone.operationId }))).rejects.toThrow(AlreadyReversedError);
       await expect(record(movement.expense("Banco", "3", "2026-03-02", { replaces: locked.operationId }))).rejects.toThrow(PeriodLockedError);
       await expect(record(movement.expense("Banco", "1", "2026-03-05", { replaces: "00000000-0000-4000-8000-000000000000" }))).rejects.toThrow(OperationNotFoundError);

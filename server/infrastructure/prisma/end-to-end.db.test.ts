@@ -5,7 +5,7 @@ import { reverseOperation } from "@/server/application/use-cases/reverse-operati
 import { runIntegrityCheck } from "@/server/application/use-cases/run-integrity-check";
 import { createDb, type Db } from "@/server/db/client";
 import { migratedDatabase } from "@/server/db/testing/database";
-import { StaleRateError, computeBalances, d, verifyChain } from "@/server/domain";
+import { AccountCurrencyMismatchError, computeBalances, d, verifyChain } from "@/server/domain";
 import { bootstrapLedger, OWNER, realDeps, WRITE_TABLES } from "@/server/infrastructure/prisma/testing/world";
 
 const database = migratedDatabase();
@@ -77,7 +77,7 @@ describe("write side, end to end on the real database", () => {
     expect(await counts(ledgerId)).toEqual(before);
   });
 
-  it("lets a mistaken, reversed lot entry be entered again at an earlier date", async () => {
+  it("lets a mistaken, reversed entry be entered again at an earlier date", async () => {
     const { deps } = realDeps(db);
     const { ledgerId, actor, commands, post } = await bootstrapLedger(deps);
     const mistaken = await post(commands.income("25", { effectiveAt: "2026-03-10T10:00:00.000Z" }));
@@ -86,7 +86,7 @@ describe("write side, end to end on the real database", () => {
     expect((await runIntegrityCheck(deps, { ledgerId, actor })).findings).toEqual([]);
   });
 
-  it("dates a reversal like its original and takes a draw dated before it", async () => {
+  it("dates a reversal like its original and takes an expense dated before it", async () => {
     const { deps } = realDeps(db);
     const { ledgerId, actor, commands, post } = await bootstrapLedger(deps);
     await post(commands.income("10", { effectiveAt: "2026-03-09T10:00:00.000Z" }));
@@ -100,10 +100,11 @@ describe("write side, end to end on the real database", () => {
 
   it("leaves the ledger untouched when an operation is rejected", async () => {
     const { deps } = realDeps(db);
-    const { ledgerId, commands, post } = await bootstrapLedger(deps);
+    const { ledgerId, ids, commands, post } = await bootstrapLedger(deps);
     await post(commands.income("25"));
     const before = await counts(ledgerId);
-    await expect(post(commands.income("25", { effectiveAt: "2026-04-30T12:00:00.000Z" }))).rejects.toBeInstanceOf(StaleRateError); // the only rate is from 2026-03-09
+    // Pesos into a USDC account: refused only when planning, after the two clearing accounts were created.
+    await expect(post(commands.sellUsdc("5", "6000", { toAccountId: ids.wallet }))).rejects.toBeInstanceOf(AccountCurrencyMismatchError);
     expect(await counts(ledgerId)).toEqual(before);
   });
 });

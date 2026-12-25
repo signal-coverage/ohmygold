@@ -2,8 +2,6 @@ import { DomainError } from "@/server/domain/errors";
 import { assertPostable } from "@/server/domain/guards/postable";
 import { UnknownAccountError } from "@/server/domain/ledger/balance-entry";
 import type { Account, PlannedPosting, PostedEntry } from "@/server/domain/ledger/types";
-import { type Lot, type LotTake, LotNotFoundError, restoreConsumptions } from "@/server/domain/lots/lots";
-import { d } from "@/server/domain/money/decimal";
 
 export class AlreadyReversedError extends DomainError {
   constructor(entryId: string) {
@@ -23,23 +21,12 @@ export class ReversalDateError extends DomainError {
   }
 }
 
-export class LotInUseError extends DomainError {
-  constructor(lotId: string) {
-    super("LOT_IN_USE", `Una operación posterior ya consumió el lote ${lotId}; anule primero esa operación`);
-  }
-}
-
 export interface ReversalInput {
   original: PostedEntry;
   /** A reversal cannot itself be reversed. */
   originalIsReversal: boolean;
   /** A posting can be reversed once. */
   alreadyReversed: boolean;
-  /** Lot consumptions made by the original entry. */
-  consumptionsByOriginal: readonly LotTake[];
-  /** Ids of lots the original entry created. */
-  lotsCreatedByOriginal: readonly string[];
-  lots: readonly Lot[];
   now: Date;
   /** Explicit date, between the original's date and now; must pass the period lock. */
   requestedEffectiveAt?: Date;
@@ -52,13 +39,11 @@ export interface ReversalPlan {
   mirror: PlannedPosting[];
   effectiveAt: Date;
   effectiveDate: string;
-  lotsAfter: Lot[];
-  lotsVoided: string[];
 }
 
 /**
- * R2, R9, R12, R20: the exact mirror of an entry, dated today unless explicitly backdated into an open period.
- * It copies amounts and the original rate snapshot (never looks a rate up) and restores the lots it consumed.
+ * R2, R9, R12: the exact mirror of an entry, dated today unless explicitly backdated into an open period.
+ * It copies amounts and the original rate snapshot (never looks a rate up).
  */
 export function planReversal(input: ReversalInput): ReversalPlan {
   const { original } = input;
@@ -88,17 +73,6 @@ export function planReversal(input: ReversalInput): ReversalPlan {
     isReversalMirror: true,
   });
 
-  const restored = restoreConsumptions(input.lots, input.consumptionsByOriginal);
-  const toVoid = new Set(input.lotsCreatedByOriginal);
-  for (const lotId of toVoid) {
-    const lot = restored.find((l) => l.id === lotId);
-    if (!lot) throw new LotNotFoundError(lotId);
-    if (!lot.qtyRemaining.equals(lot.qtyInitial)) throw new LotInUseError(lotId);
-  }
-  const lotsAfter = restored.map((l) =>
-    toVoid.has(l.id) ? { ...l, qtyRemaining: d("0"), costRemainingFunctional: d("0"), voided: true } : l,
-  );
-
   const mirror = original.postings.map((p) => ({
     accountId: p.accountId,
     currency: p.currency,
@@ -106,5 +80,5 @@ export function planReversal(input: ReversalInput): ReversalPlan {
     functionalAmount: p.functionalAmount.negated(),
     rate: p.rate,
   }));
-  return { mirror, effectiveAt, effectiveDate, lotsAfter, lotsVoided: [...toVoid] };
+  return { mirror, effectiveAt, effectiveDate };
 }

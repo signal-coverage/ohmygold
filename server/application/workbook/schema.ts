@@ -198,9 +198,6 @@ const SUBTYPE_CODES: Readonly<Record<string, string>> = Object.fromEntries(Objec
 /** The `Sistema` column. Kept apart from the account names, so renaming a default account does not change the format. */
 const SYSTEM_LABELS: Readonly<Record<string, string>> = {
   [SYSTEM_KEYS.openingBalances]: "Saldos iniciales",
-  [SYSTEM_KEYS.realizedFxGain]: "Ganancia por diferencia de cambio",
-  [SYSTEM_KEYS.realizedFxLoss]: "Pérdida por diferencia de cambio",
-  [SYSTEM_KEYS.rounding]: "Redondeo",
   [SYSTEM_KEYS.unreconciledDifference]: "Diferencia sin conciliar",
   [SYSTEM_KEYS.expenses]: "Gastos",
   [SYSTEM_KEYS.income]: "Ingresos",

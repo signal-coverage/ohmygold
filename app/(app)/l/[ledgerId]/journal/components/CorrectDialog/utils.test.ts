@@ -49,7 +49,7 @@ async function roundTrip(prepare: (world: World) => Promise<Record<string, unkno
     originalAt: item!.effectiveAt,
   };
   // What the journal does not tell is left for the person to type.
-  const typed = { ...emptyValues(), ...original.values, reason: "found cash", ...(original.values.overrideBase && { overrideReason: "typed again" }) };
+  const typed = { ...emptyValues(), ...original.values, reason: "found cash" };
   const built = commandSchema(original.type as OperationType, book).parse(typed);
   return { ...recorded, rebuilt: { ...built.command, idempotencyKey: command.idempotencyKey }, original, filedUnder: built.categoryId };
 }
@@ -68,17 +68,10 @@ describe("originalValues", () => {
     ["income in a foreign currency", async (w) => w.commands.income()],
     ["expense", async (w) => w.commands.expenseArs("12.5")],
     [
-      "expense that realized a gain",
+      "expense in a foreign currency",
       async (w) => {
         await fund(w);
-        return w.commands.expenseUsdc("3", { rateOverrides: [{ base: "USDC", quote: "ARS", rate: "1500", reason: "typed again" }] });
-      },
-    ],
-    [
-      "expense that realized a loss",
-      async (w) => {
-        await fund(w);
-        return w.commands.expenseUsdc("3", { rateOverrides: [{ base: "USDC", quote: "ARS", rate: "900", reason: "typed again" }] });
+        return w.commands.expenseUsdc("3");
       },
     ],
     ["transfer", async (w) => w.commands.transfer()],
@@ -90,17 +83,16 @@ describe("originalValues", () => {
         return w.commands.conversion({ fromAccountId: w.ids.bank, toAccountId: w.ids.cash, from: usdc("4"), to: ars("5200") });
       },
     ],
-    ["conversion between two foreign currencies valued from the table", (w) => swap(w)],
+    ["conversion between two foreign currencies", (w) => swap(w)],
     ["opening balance", async (w) => w.commands.opening()],
-    ["foreign opening balance with its cost", async (w) => w.commands.opening({ accountId: w.ids.bank, amount: usdc("7"), cost: { kind: "EXPLICIT", functional: ars("8000") } })],
     ["foreign opening balance at market", async (w) => w.commands.opening({ accountId: w.ids.bank, amount: usdc("7"), cost: { kind: "ASSUMED_AT_MARKET" } })],
     ["adjustment up", async (w) => w.commands.adjustment()],
     ["adjustment down", async (w) => w.commands.adjustment({ direction: "DECREASE" })],
     [
-      "amounts and a rate whose three decimals read as thousands if pre-filled with a point",
+      "an amount whose three decimals read as thousands if pre-filled with a point",
       async (w) => {
         await fund(w);
-        return w.commands.expenseUsdc("1.234", { rateOverrides: [{ base: "USDC", quote: "ARS", rate: "1500.125", reason: "typed again" }] });
+        return w.commands.expenseUsdc("1.234");
       },
     ],
   ])("gives back the command of: %s", async (_name, prepare) => {
@@ -122,13 +114,9 @@ describe("originalValues", () => {
     expect(original!.values).toMatchObject({ amount: "1234,5" });
   });
 
-  it("never states the value of a conversion between two foreign currencies by itself, but tells what the books say", async () => {
+  it("never states the value of a conversion between two foreign currencies by itself", async () => {
     const stated = await roundTrip((w) => swap(w, { executedFunctional: ars("5000") }));
     expect(stated.rebuilt).not.toHaveProperty("executedFunctional");
-    expect(stated.original).toMatchObject({ bookedValue: "5000" });
-    // 4 USDC at 1200: the journal shows both cases alike.
-    const fromTable = await roundTrip((w) => swap(w));
-    expect(fromTable.original).toMatchObject({ bookedValue: "4800" });
   });
 
   it.each([

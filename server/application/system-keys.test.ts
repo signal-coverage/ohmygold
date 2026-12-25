@@ -4,9 +4,6 @@ import { SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS, fxClearingKey, fxClearingSpec, syste
 
 const byKey = new Map<string, string>([
   [SYSTEM_KEYS.openingBalances, "a-open"],
-  [SYSTEM_KEYS.realizedFxGain, "a-gain"],
-  [SYSTEM_KEYS.realizedFxLoss, "a-loss"],
-  [SYSTEM_KEYS.rounding, "a-round"],
   [SYSTEM_KEYS.unreconciledDifference, "a-unrec"],
   [fxClearingKey("USDC"), "a-fx-usdc"],
 ]);
@@ -25,9 +22,6 @@ describe("system account keys", () => {
     const system = systemAccountsFor(byKey);
     expect(system).toMatchObject({
       openingBalances: "a-open",
-      realizedFxGain: "a-gain",
-      realizedFxLoss: "a-loss",
-      rounding: "a-round",
       unreconciledDifference: "a-unrec",
     });
     expect(system.fxClearing("USDC")).toBe("a-fx-usdc");
@@ -35,7 +29,7 @@ describe("system account keys", () => {
 
   it("fails loudly when the ledger lacks a system account", () => {
     const missing = new Map(byKey);
-    missing.delete(SYSTEM_KEYS.rounding);
+    missing.delete(SYSTEM_KEYS.unreconciledDifference);
     expect(() => systemAccountsFor(missing)).toThrow(StoreInvariantError);
     expect(() => systemAccountsFor(byKey).fxClearing("BTC")).toThrow(StoreInvariantError);
   });
@@ -44,9 +38,6 @@ describe("system account keys", () => {
     const kinds = Object.fromEntries(SYSTEM_ACCOUNT_SPECS.map((spec) => [spec.key, spec.kind]));
     expect(kinds).toEqual({
       [SYSTEM_KEYS.openingBalances]: "EQUITY",
-      [SYSTEM_KEYS.realizedFxGain]: "INCOME",
-      [SYSTEM_KEYS.realizedFxLoss]: "EXPENSE",
-      [SYSTEM_KEYS.rounding]: "EXPENSE",
       [SYSTEM_KEYS.unreconciledDifference]: "EXPENSE",
       [SYSTEM_KEYS.expenses]: "EXPENSE",
       [SYSTEM_KEYS.income]: "INCOME",

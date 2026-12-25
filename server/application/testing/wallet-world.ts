@@ -68,10 +68,9 @@ const money = (currency: string, amount: string) => ({ currency, amount });
 
 /**
  * Valid commands on the starter wallet, each with the `categoryId` it is filed under, which `post` passes beside the
- * command. Dollar operations state their own rate, since the wallet has no rate table.
+ * command.
  */
 export function walletCommands({ id, category: categoryId }: WalletWorld) {
-  const dollarRate = (rate: string) => ({ rateOverrides: [{ base: "USD", quote: "ARS", rate, reason: "test rate" }] });
   return {
     opening: (account: string, amount: string, over: Record<string, unknown> = {}) => ({
       type: "OPENING_BALANCE",
@@ -81,11 +80,10 @@ export function walletCommands({ id, category: categoryId }: WalletWorld) {
       description: "Saldo inicial",
       ...over,
     }),
-    openingUsd: (amount: string, cost: string) => ({
+    openingUsd: (amount: string) => ({
       type: "OPENING_BALANCE",
       accountId: id("Dólares"),
       amount: money("USD", amount),
-      cost: { kind: "EXPLICIT", functional: money("ARS", cost) },
       effectiveAt: "2000-01-01T00:00:00.000Z",
       description: "Saldo inicial en dólares",
     }),
@@ -105,7 +103,6 @@ export function walletCommands({ id, category: categoryId }: WalletWorld) {
       categoryId: categoryId(category),
       effectiveAt: `${date}T12:00:00.000Z`,
       description: category,
-      ...dollarRate("1000"),
       ...over,
     }),
     income: (amount: string, date: string, over: Record<string, unknown> = {}) => ({

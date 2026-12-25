@@ -163,7 +163,7 @@ describe("getWalletMovements", () => {
   it("gives no draft for what the panel cannot hold", async () => {
     const { world, ledgerId, post, postUnlabelled, commands, items, id, category } = await setup();
     await post(commands.opening("Banco", "1000"));
-    await post(commands.openingUsd("100", "100000"));
+    await post(commands.openingUsd("100"));
     const { accountId: crypto } = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Cripto", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" });
     await postUnlabelled(commands.expense("6", "Comida", "2026-03-08", { description: "with no label" }));
     await post({
@@ -178,8 +178,8 @@ describe("getWalletMovements", () => {
       description: "between foreign currencies",
     });
     await post(commands.adjustment("INCREASE", "5", "2026-03-06", { description: "adjusted" }));
-    const rounding = [{ accountId: id("Redondeo"), amount: money("ARS", "4") }];
-    await post(commands.expense("4", "Comida", "2026-03-07", { lines: rounding, description: "on a system account" }));
+    const unreconciled = [{ accountId: id("Diferencia sin conciliar"), amount: money("ARS", "4") }];
+    await post(commands.expense("4", "Comida", "2026-03-07", { lines: unreconciled, description: "on a system account" }));
 
     const list = await items();
 
@@ -222,7 +222,7 @@ describe("getWalletMovements", () => {
 
   it("keeps the date of a dollar movement however much its account has moved since", async () => {
     const { post, commands, items } = await setup();
-    await post(commands.openingUsd("100", "100000"));
+    await post(commands.openingUsd("100"));
     await post(commands.expenseUsd("10", "Ocio", "2026-03-05", { description: "earlier" }));
     await post(commands.expenseUsd("10", "Ocio", "2026-03-06", { description: "later" }));
 

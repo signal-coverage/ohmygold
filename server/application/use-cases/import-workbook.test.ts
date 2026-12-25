@@ -79,17 +79,6 @@ describe("importWorkbook", () => {
     expect(exported.operations.map((o) => o.description)).toEqual(["", ""]);
   });
 
-  it("keeps the lots: same quantities and costs left, account by account", async () => {
-    const { doImport, inCopy, ledgerId: source } = await setup();
-    const { ledgerId } = await doImport();
-    const lotsOf = (id: string) =>
-      inCopy(id, async (tx) => {
-        const names = new Map((await tx.accounts.info()).map((a) => [a.id, a.name]));
-        return (await tx.lots.all()).map((l) => [names.get(l.accountId), l.acquiredAt, l.heldSince, l.qtyInitial.toFixed(), l.qtyRemaining.toFixed(), l.costRemainingFunctional.toFixed(), l.voided]);
-      });
-    expect(await lotsOf(ledgerId)).toEqual(await lotsOf(source));
-  });
-
   it("creates an active ledger of the importer that passes the integrity check and remembers its export", async () => {
     const { data, doImport, inCopy, world } = await setup();
     const { ledgerId } = await doImport({ name: "  My copy " });
@@ -146,8 +135,8 @@ describe("importWorkbook", () => {
       total("Saldos iniciales", "ARS", "-50000", "-50000"),
       total("Cash ARS", "ARS", "49900", "49900"),
       total("Savings ARS", "ARS", "100", "100"),
-      total("Bank USDC", "USDC", "11", "13015"),
-      total("Salary", "USDC", "-11", "-13015"),
+      total("Bank USDC", "USDC", "11", "11"),
+      total("Salary", "USDC", "-11", "-11"),
     ];
     await expect(doImport({ data: { ...data, operations, journal } })).resolves.toMatchObject({ replayed: false });
   });
@@ -250,11 +239,8 @@ const REJECTED: Case[] = [
   ["a payload rate that could be thousands", (f) => { const o = row(f.operations, "INCOME"); o.payload.rateOverrides = [{ base: "USDC", quote: "ARS", rate: "1.200", reason: "x" }]; return { ...o.at, column: "Payload" }; }, /rateOverrides\.0\.rate: "1\.200" .*1200.*1\.2\b/],
   ["an amount too large to store", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "9".repeat(21) }; return { ...f.operations[0]!.at, column: "Payload" }; }, /20 dígitos/],
   ["an amount whose value is too large to store", (f) => { const o = row(f.operations, "INCOME", 1); o.payload.rateOverrides = [{ base: "USDC", quote: "ARS", rate: "9".repeat(20), reason: "x" }]; o.payload.incomeLines = [{ accountId: named(f.accounts, "Salary").key, amount: { currency: "USDC", amount: "100" } }]; return { ...o.at, column: "Payload" }; }, /20 dígitos/],
-  ["a missing rate", (f) => { const o = row(f.operations, "INCOME"); delete o.payload.rateOverrides; return { ...o.at, column: "Payload" }; }, /USDC\/ARS.*rateOverrides/],
   ["an amount with too many decimals", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "1.005" }; return { ...f.operations[0]!.at }; }, /decimales/],
-  ["units the account never had", (f) => { const o = f.operations.find((x) => x.type === "EXPENSE")!; o.payload.lines = [{ accountId: named(f.accounts, "Food").key, amount: { currency: "USDC", amount: "9999" } }]; return { ...o.at }; }, /solo tienen/],
-  ["lot places used twice", (f) => { const o = row(f.operations, "INCOME", 1); o.lotOrder = row(f.operations, "INCOME").lotOrder!; return { ...o.at, column: "LotOrder" }; }, /ya se usó/],
-  ["lot places that do not match the lots", (f) => { const o = row(f.operations, "INCOME", 1); o.lotOrder = [...o.lotOrder!, 500]; return { ...o.at, column: "LotOrder" }; }, /1 lote/],
+  ["lot places used twice", (f) => { row(f.operations, "INCOME").lotOrder = [1]; const o = row(f.operations, "INCOME", 1); o.lotOrder = [1]; return { ...o.at, column: "LotOrder" }; }, /ya se usó/],
 
   ["a reversal of an unknown operation", (f) => { const o = row(f.operations, "REVERSAL"); o.reverses = "OP-99"; o.payload.reversesOperationId = "OP-99"; return { ...o.at, column: "Reverses" }; }, /OP-99/],
   ["a reversal that differs from its payload", (f) => { const o = row(f.operations, "REVERSAL"); o.reverses = "OP-1"; return { ...o.at, column: "Reverses" }; }, /columna Datos/],
@@ -302,8 +288,6 @@ describe("importWorkbook refuses", () => {
   });
 
   it.each<[string, (data: WorkbookData) => void, WorkbookIssue["sheet"], string, RegExp]>([
-    ["a missing rate", (f) => void delete row(f.operations, "INCOME").payload.rateOverrides, "Operaciones", "Datos", /la hoja Tipos de cambio no se usa/],
-    ["lot places that do not match the lots", (f) => void row(f.operations, "INCOME", 1).lotOrder!.push(500), "Operaciones", "Orden de lotes", /pero Orden de lotes tiene/],
     ["a journal total that is off", (f) => void (f.journal[0]!.native = "1234567.5"), "Control", "Saldo en su moneda", /: Control indica/],
     ["a closed account that still holds money", (f) => void (named(f.accounts, "Wallet").status = "CLOSED"), "Cuentas", "Estado", /está Cerrada/],
     ["an unknown parent", (f) => void (named(f.accounts, "A bakery").parent = "CTA-99"), "Cuentas", "Cuenta superior", /ninguna fila de Cuentas tiene la clave/],

@@ -2,7 +2,6 @@ import type { Account, PostedEntry } from "@/server/domain/ledger/types";
 import { type Lot, newLot } from "@/server/domain/lots/lots";
 import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
-import { RateNotFoundError, type RateSnapshot } from "@/server/domain/rates/rates";
 import type { PlannedEntry, PostingContext } from "@/server/domain/rules/types";
 
 export const ARS: Currency = { code: "ARS", kind: "FIAT", scale: 2 };
@@ -25,19 +24,19 @@ export function makeAccounts(): Map<string, Account> {
     account("wallet-ars", "ASSET", "ARS"),
     account("bank-usdc", "ASSET", "USDC"),
     account("bank-usd", "ASSET", "USD"),
+    account("bank-btc", "ASSET", "BTC"),
+    account("wallet-btc", "ASSET", "BTC"),
     account("wallet-usdc-2", "ASSET", "USDC"),
     account("card-ars", "LIABILITY", "ARS"),
     account("income-salary", "INCOME"),
     account("expense-food", "EXPENSE"),
     account("expense-taxes", "EXPENSE"),
     account("sys-opening", "EQUITY", undefined, true),
-    account("sys-fx-gain", "INCOME", undefined, true),
-    account("sys-fx-loss", "EXPENSE", undefined, true),
-    account("sys-rounding", "EXPENSE", undefined, true),
     account("sys-unreconciled", "EXPENSE", undefined, true),
     account("sys-fxclr-usdc", "ASSET", "USDC", true),
     account("sys-fxclr-usd", "ASSET", "USD", true),
     account("sys-fxclr-ars", "ASSET", "ARS", true),
+    account("sys-fxclr-btc", "ASSET", "BTC", true),
   ];
   return new Map(list.map((a) => [a.id, a]));
 }
@@ -50,47 +49,18 @@ export function makeLot(o: { id: string; accountId: string; qty: string; cost: s
   return newLot({ id: o.id, accountId: o.accountId, currency, acquiredAt: at(o.when), qty: d(o.qty), costFunctional: d(o.cost), sourcePostingRef: "p" });
 }
 
-/**
- * A PostingContext for tests. `rates` maps "BASE/QUOTE" to a rate string; every lookup is recorded in
- * `rateCalls` so tests can assert that no rate was needed.
- */
-export function makeContext(opts: { rates?: Record<string, string>; lots?: readonly Lot[]; effectiveAt?: Date; idPrefix?: string } = {}): {
-  ctx: PostingContext;
-  rateCalls: string[];
-} {
-  const rates = opts.rates ?? { "USDC/ARS": "1200", "USD/ARS": "1250" };
-  const effectiveAt = opts.effectiveAt ?? at("2026-03-10T12:00:00Z");
-  const rateCalls: string[] = [];
-  let counter = 0;
-  const accounts = makeAccounts();
-  const lots = opts.lots ?? [];
-  const ctx: PostingContext = {
-    functional: ARS,
+/** A PostingContext for tests. */
+export function makeContext(opts: { effectiveAt?: Date } = {}): PostingContext {
+  return {
     currencies: new Map([ARS, USD, USDC, BTC].map((c) => [c.code, c])),
-    accounts,
+    accounts: makeAccounts(),
     system: {
       openingBalances: "sys-opening",
-      realizedFxGain: "sys-fx-gain",
-      realizedFxLoss: "sys-fx-loss",
-      rounding: "sys-rounding",
       unreconciledDifference: "sys-unreconciled",
       fxClearing: (code) => `sys-fxclr-${code.toLowerCase()}`,
     },
-    lots,
-    effectiveAt,
-    newId: () => `${opts.idPrefix ?? "id"}-${++counter}`,
-    resolveRate: ({ base, quote }) => {
-      const key = `${base}/${quote}`;
-      rateCalls.push(key);
-      const rate = rates[key];
-      if (rate === undefined) {
-        throw new RateNotFoundError({ base, quote, at: effectiveAt, source: "TEST", maxAgeMs: 0 });
-      }
-      const snapshot: RateSnapshot = { rate: d(rate), source: "TEST", rateId: `rate-${key}`, effectiveAt, origin: "TABLE" };
-      return snapshot;
-    },
+    effectiveAt: opts.effectiveAt ?? at("2026-03-10T12:00:00Z"),
   };
-  return { ctx, rateCalls };
 }
 
 /** Turns a planned entry into a posted entry, as the persistence layer will. */

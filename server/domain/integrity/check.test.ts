@@ -9,6 +9,7 @@ import { planReversal } from "@/server/domain/reversal/reverse";
 import { planConversion } from "@/server/domain/rules/conversion";
 import { planExpense } from "@/server/domain/rules/expense";
 import { planIncome } from "@/server/domain/rules/income";
+import { planOpeningBalance } from "@/server/domain/rules/opening-balance";
 import { planTransfer } from "@/server/domain/rules/transfer";
 import { ARS, LEDGER_ID, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/server/domain/testing/fixtures";
 
@@ -24,35 +25,21 @@ function auditRows(): AuditRow[] {
   return rows;
 }
 
-/** Salary 1000 USDC, conversion to USD (worked example), then a reversal of the conversion. */
+/** Salary 1000 USDC, conversion to USD, then a reversal of the conversion. */
 function cleanSnapshot(): IntegritySnapshot {
-  const { ctx } = makeContext({ rates: { "USDC/ARS": "1200" }, idPrefix: "s" });
-  const salary = planIncome(ctx, { assetAccountId: "bank-usdc", incomeLines: [{ accountId: "income-salary", amount: Money.of("1000", USDC) }] });
-  const { ctx: ctx2 } = makeContext({ lots: salary.lotsAfter, idPrefix: "c" });
-  const conv = planConversion(ctx2, {
-    fromAccountId: "bank-usdc",
-    toAccountId: "bank-usd",
-    from: Money.of("1000", USDC),
-    to: Money.of("998", USD),
-    executedFunctional: Money.of("1250000.00", ARS),
-  });
+  const salary = planIncome(makeContext(), { assetAccountId: "bank-usdc", incomeLines: [{ accountId: "income-salary", amount: Money.of("1000", USDC) }] });
+  const conv = planConversion(makeContext(), { fromAccountId: "bank-usdc", toAccountId: "bank-usd", from: Money.of("1000", USDC), to: Money.of("998", USD) });
   const e1 = postEntry(salary, { id: "E1", seq: 1, effectiveAt: at("2026-03-10T12:00:00Z") });
   const e2 = postEntry(conv, { id: "E2", seq: 2, effectiveAt: at("2026-03-10T13:00:00Z") });
   const reversal = planReversal({
     original: e2,
     originalIsReversal: false,
     alreadyReversed: false,
-    consumptionsByOriginal: conv.consumptions,
-    lotsCreatedByOriginal: conv.lotsCreated.map((l) => l.id),
-    lots: conv.lotsAfter,
     now: at("2026-03-11T13:00:00Z"),
     ledgerStatus: "ACTIVE",
     accounts: makeAccounts(),
   });
-  const e3 = postEntry(
-    { postings: reversal.mirror, lotsCreated: [], consumptions: [], lotsAfter: [] },
-    { id: "E3", seq: 3, effectiveAt: reversal.effectiveAt, kind: "REVERSAL", reversesEntryId: "E2" },
-  );
+  const e3 = postEntry({ postings: reversal.mirror }, { id: "E3", seq: 3, effectiveAt: reversal.effectiveAt, kind: "REVERSAL", reversesEntryId: "E2" });
   return {
     ledgerId: LEDGER_ID,
     functional: ARS,
@@ -63,22 +50,11 @@ function cleanSnapshot(): IntegritySnapshot {
   };
 }
 
-/** Salary 1000 USDC into the bank, 400 moved to a wallet, then 10 USDC spent from the wallet. */
+/** Salary 1000 USDC into the bank, some of it moved to a wallet, then 10 USDC spent from the wallet. */
 function transferSnapshot(moveQty = "400"): IntegritySnapshot {
-  const rates = { "USDC/ARS": "1200" };
-  const salary = planIncome(makeContext({ rates, idPrefix: "a" }).ctx, {
-    assetAccountId: "bank-usdc",
-    incomeLines: [{ accountId: "income-salary", amount: Money.of("1000", USDC) }],
-  });
-  const moved = planTransfer(makeContext({ rates, lots: salary.lotsAfter, idPrefix: "b" }).ctx, {
-    fromAccountId: "bank-usdc",
-    toAccountId: "wallet-usdc-2",
-    amount: Money.of(moveQty, USDC),
-  });
-  const spent = planExpense(makeContext({ rates: { "USDC/ARS": "1300" }, lots: moved.lotsAfter, idPrefix: "c" }).ctx, {
-    assetAccountId: "wallet-usdc-2",
-    lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }],
-  });
+  const salary = planIncome(makeContext(), { assetAccountId: "bank-usdc", incomeLines: [{ accountId: "income-salary", amount: Money.of("1000", USDC) }] });
+  const moved = planTransfer(makeContext(), { fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: Money.of(moveQty, USDC) });
+  const spent = planExpense(makeContext(), { assetAccountId: "wallet-usdc-2", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] });
   return {
     ledgerId: LEDGER_ID,
     functional: ARS,
@@ -110,7 +86,7 @@ describe("computeBalances", () => {
   it("sums native and functional per account", () => {
     const balances = computeBalances(cleanSnapshot().entries);
     expect(balances.get("bank-usdc")?.native.toString()).toBe("1000");
-    expect(balances.get("bank-usdc")?.functional.toString()).toBe("1200000");
+    expect(balances.get("bank-usdc")?.functional.toString()).toBe("1000");
     expect(balances.get("bank-usd")?.native.toString()).toBe("0");
   });
 });
@@ -120,17 +96,12 @@ describe("checkIntegrity", () => {
     expect(checkIntegrity(cleanSnapshot())).toEqual([]);
   });
 
-  it("raises the net worth bridge mismatch together with the unbalanced entry when one posting is off by a minor unit", () => {
+  it("raises the net worth bridge mismatch when one posting is off by a minor unit", () => {
     const base = cleanSnapshot();
     const posting = base.entries[0].postings[0];
     const tampered = withPosting(base, "E1", 0, { functionalAmount: posting.functionalAmount.plus("0.01") });
-    expect(codes(tampered)).toEqual(expect.arrayContaining(["ENTRY_NOT_BALANCED", "NET_WORTH_BRIDGE_MISMATCH"]));
+    expect(codes(tampered)).toContain("NET_WORTH_BRIDGE_MISMATCH");
     expect(codes(base)).not.toContain("NET_WORTH_BRIDGE_MISMATCH");
-  });
-
-  it("flags an entry whose functional amounts do not sum to zero", () => {
-    const s = withPosting(cleanSnapshot(), "E2", 0, { functionalAmount: d("-1199999") });
-    expect(codes(s)).toContain("ENTRY_NOT_BALANCED");
   });
 
   it("does not check a functional amount against its rate", () => {
@@ -142,6 +113,18 @@ describe("checkIntegrity", () => {
   it("flags native amounts that do not net to zero per currency", () => {
     const s = withPosting(cleanSnapshot(), "E1", 0, { amount: d("1001") });
     expect(codes(s)).toContain("CURRENCY_NOT_NETTED");
+  });
+
+  it("flags them in the peso too, which a book in pesos used to leave out", () => {
+    const opening = planOpeningBalance(makeContext(), { accountId: "bank-ars", amount: Money.of("100", ARS) });
+    const s: IntegritySnapshot = {
+      ledgerId: LEDGER_ID,
+      functional: ARS,
+      accounts: [...makeAccounts().values()],
+      entries: [postEntry(opening, { id: "E1", seq: 1, effectiveAt: at("2026-03-10T12:00:00Z") })],
+      assertions: [],
+    };
+    expect(codes(withPosting(s, "E1", 0, { amount: d("101") }))).toContain("CURRENCY_NOT_NETTED");
   });
 
   it("flags a posting whose currency differs from its asset account", () => {
@@ -186,15 +169,18 @@ describe("checkIntegrity", () => {
     expect(checkIntegrity(tiny).find((f) => f.code === "ASSERTION_MISMATCH")?.message).toMatch(/^Se declaró 0\.000000000000000001 y la contabilidad da [0-9]+ al /);
 
     const source = s.entries[0].postings[0];
-    const drifted = withPosting({ ...s, entries: s.entries.slice(0, 2) }, "E1", 0, { functionalAmount: source.functionalAmount.plus("1000.5") });
-    expect(checkIntegrity(drifted).find((f) => f.code === "ENTRY_NOT_BALANCED")?.message).toBe("El asiento E1 suma 1.000,5 en moneda funcional");
+    const drifted = withPosting({ ...s, entries: s.entries.slice(0, 2) }, "E1", 0, {
+      amount: source.amount.plus("1000.5"),
+      functionalAmount: source.functionalAmount.plus("1000.5"),
+    });
+    expect(checkIntegrity(drifted).find((f) => f.code === "CURRENCY_NOT_NETTED")?.message).toBe("El asiento E1 tiene un neto de 1.000,5 USDC");
     expect(checkIntegrity(drifted).find((f) => f.code === "NET_WORTH_BRIDGE_MISMATCH")?.message).toMatch(/^El patrimonio neto contable -?[0-9]{1,3}(\.[0-9]{3})*(,[0-9]+)? difiere de .*\(-?[0-9]{1,3}(\.[0-9]{3})*(,[0-9]+)?\)$/);
   });
 
   it("flags a currency with zero native balance but non-zero functional balance (R20)", () => {
     const base = cleanSnapshot();
     const withoutReversal = { ...base, entries: base.entries.slice(0, 2) };
-    const s = withPosting(withoutReversal, "E2", 0, { functionalAmount: d("-1150000") });
+    const s = withPosting(withoutReversal, "E2", 0, { functionalAmount: d("-950") });
     expect(codes(s)).toContain("CURRENCY_INVARIANT");
   });
 
@@ -210,8 +196,8 @@ describe("checkIntegrity", () => {
 
   it("applies the R20 invariant per account, even when another account holds the currency", () => {
     const base = transferSnapshot("1000");
-    const source = base.entries[1].postings[1];
-    const tampered = withPosting(base, "E2", 1, { functionalAmount: source.functionalAmount.plus("1") });
+    const source = base.entries[1].postings[0];
+    const tampered = withPosting(base, "E2", 0, { functionalAmount: source.functionalAmount.plus("1") });
     const found = checkIntegrity(tampered).filter((f) => f.code === "CURRENCY_INVARIANT");
     expect(found.map((f) => f.accountId)).toEqual(["bank-usdc"]);
   });

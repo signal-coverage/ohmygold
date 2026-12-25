@@ -16,9 +16,9 @@ export const FILE_HASH = "ab".repeat(32);
 
 /**
  * A ledger with one of everything a copy could get wrong, and its export: nested categories, a closed account, a
- * corrected rate, table and explicit rates, lots acquired at one instant with different costs and spent in part, a
- * transfer of lots, a conversion between foreign currencies, a reversal, a correction of a USDC expense, and movements
- * filed under categories of every type, one of them deleted since its only movement was reversed.
+ * corrected rate, rates stated in payloads, several incomes at one instant, a transfer and a conversion between foreign
+ * currencies, a reversal, a correction of a USDC expense, and movements filed under categories of every type, one of
+ * them deleted since its only movement was reversed.
  */
 export async function setupRichLedger() {
   const base = await setupPostingWorld();

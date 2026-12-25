@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { normalizeCategoryName } from "@/server/application/categories/consts";
-import { currencyCodesOf } from "@/server/application/context";
 import { StoreInvariantError, ValidationError } from "@/server/application/errors";
 import type { Actor, Ids, LedgerRecord, LedgerTx } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
@@ -12,11 +11,11 @@ import { reverseInTx } from "@/server/application/use-cases/reverse-in-tx";
 import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import { collectIssues, shownIssue } from "@/server/application/workbook/issues";
 import { mapAccountRefs } from "@/server/application/workbook/keys";
-import type { AccountRow, JournalRow, OperationRow, WorkbookData } from "@/server/application/workbook/model";
-import { planImport, type ImportPlan, type PlannedOperation } from "@/server/application/workbook/plan-import";
+import type { AccountRow, JournalRow, WorkbookData } from "@/server/application/workbook/model";
+import { planImport, type ImportPlan } from "@/server/application/workbook/plan-import";
 import { columnLabel, sheetLabel, systemLabel, valueLabel } from "@/server/application/workbook/schema";
 import { accountTotals, type AccountTotal } from "@/server/application/workbook/totals";
-import { DomainError, d, type Lot, type PostedEntry } from "@/server/domain";
+import { DomainError, d, type PostedEntry } from "@/server/domain";
 import { figureText } from "@/server/domain/money/number-format";
 
 /** What a preview and an import both take. */
@@ -49,7 +48,7 @@ export interface ReplayResult {
 
 /**
  * Builds a ledger from a workbook inside a `create` unit of work. Every operation goes through the same rules as one a
- * user posts, with the rates the file states, and the balances that result must equal the file's Journal. A problem with
+ * user posts, and the balances that result must equal the file's Journal. A problem with
  * the file comes back as issues; any other failure throws.
  */
 export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; name: string; fileHash: string; data: WorkbookData }): Promise<ReplayResult> {
@@ -88,7 +87,7 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
 
   const differences = [
     ...journalIssues(data.journal, balances, names.label),
-    ...closedAccountIssues(plan, accountIds, totals, await store.lots.all()),
+    ...closedAccountIssues(plan, accountIds, totals),
     ...deletedCategoryIssues(plan, categoryIds, entries, await tx.categories.labels()),
   ];
   if (differences.length > 0) return { ...result, issues: collectIssues((found) => differences.forEach((i) => found.add(i))).issues };
@@ -159,26 +158,6 @@ async function createRates(tx: LedgerTx, ids: Ids, plan: ImportPlan): Promise<vo
   }
 }
 
-/**
- * Lot ids that sort as `LotOrder` says, because FIFO breaks ties by id: the first 48 bits are the place and the rest is
- * random. A lot without a place goes after every lot so far.
- */
-function lotIdSource(ids: Ids) {
-  let highest = 0;
-  return (row: OperationRow): Ids & { created(): number } => {
-    let created = 0;
-    return {
-      created: () => created,
-      newId: () => {
-        const place = row.lotOrder?.[created++] ?? highest + 1;
-        highest = Math.max(highest, place);
-        const hex = place.toString(16).padStart(12, "0");
-        return `${hex.slice(0, 8)}-${hex.slice(8)}-8${ids.newId().slice(15)}`;
-      },
-    };
-  };
-}
-
 /** Posts the operations in file order. Stops at the first the rules refuse: what follows was meant to build on it. */
 async function postAll(
   tx: LedgerTx,
@@ -188,7 +167,6 @@ async function postAll(
   const { ledger, plan, accountIds, categoryIds } = input;
   const operationIds = new Map<string, string>();
   const keys = new Map([...accountIds].map(([key, id]) => [id, key]));
-  const lotIdsFor = lotIdSource(deps.ids);
 
   for (const planned of plan.operations) {
     const { row } = planned;
@@ -209,24 +187,19 @@ async function postAll(
         operationIds.set(row.key, reversalOperationId);
         keys.set(entryId, row.key);
       } else {
-        const lotIds = lotIdsFor(row);
         const { operationId, entryId } = await postInTx(tx, deps, {
           ledger,
           command: mapAccountRefs(planned.command, (key) => idOf(accountIds, key)),
           ...(row.category !== undefined && { categoryId: idOf(categoryIds, row.category) }),
           ...(row.supersedes !== undefined && { supersedes: { operationId: idOf(operationIds, row.supersedes) } }),
           original,
-          lotIds,
         });
         operationIds.set(row.key, operationId);
         keys.set(entryId, row.key);
-        if (row.lotOrder && row.lotOrder.length !== lotIds.created()) {
-          return shownIssue({ ...row.at, column: "LotOrder", message: `la operación crea ${lotIds.created()} lote(s), pero ${columnLabel("LotOrder")} tiene ${row.lotOrder.length}; déjelo vacío si escribió la fila usted` });
-        }
       }
     } catch (error) {
       if (!isRefusal(error)) throw error;
-      return shownIssue({ ...row.at, ...refusal(error, planned, ledger.functional.code, keys) });
+      return shownIssue({ ...row.at, message: error.message.replace(UUID, (id) => keys.get(id) ?? "…") });
     }
   }
   return undefined;
@@ -236,15 +209,6 @@ async function postAll(
 const isRefusal = (error: unknown): error is Error => error instanceof DomainError || error instanceof ValidationError;
 
 const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
-
-function refusal(error: Error, planned: PlannedOperation, functional: string, keys: ReadonlyMap<string, string>): Pick<WorkbookIssue, "column" | "message"> {
-  if (planned.kind === "POST" && error instanceof DomainError && error.code === "RATE_NOT_FOUND") {
-    const stated = new Set((planned.command.rateOverrides ?? []).filter((o) => o.quote === functional).map((o) => o.base));
-    const missing = currencyCodesOf(planned.command).filter((code) => code !== functional && !stated.has(code));
-    return { column: "Payload", message: `falta un tipo de cambio para ${missing.map((code) => `${code}/${functional}`).join(", ")}: indíquelo en rateOverrides (la hoja ${sheetLabel("Rates")} no se usa para registrar operaciones)` };
-  }
-  return { message: error.message.replace(UUID, (id) => keys.get(id) ?? "…") };
-}
 
 /** Accounts of the new ledger as the file calls them. One the file has no row for goes by what `Sistema` would say. */
 async function accountNames(tx: LedgerTx, accountIds: ReadonlyMap<string, string>): Promise<{ keyOf(id: string): string; label(key: string): string }> {
@@ -284,11 +248,8 @@ function deletedCategoryIssues(plan: ImportPlan, categoryIds: ReadonlyMap<string
 }
 
 /** Closing needs an empty account, as it does for a user. */
-function closedAccountIssues(plan: ImportPlan, accountIds: ReadonlyMap<string, string>, totals: readonly AccountTotal[], lots: readonly Lot[]): WorkbookIssue[] {
-  const holding = new Set([
-    ...totals.filter((t) => !t.native.isZero() || !t.functional.isZero()).map((t) => t.accountId),
-    ...lots.filter((l) => !l.voided && l.qtyRemaining.greaterThan(0)).map((l) => l.accountId),
-  ]);
+function closedAccountIssues(plan: ImportPlan, accountIds: ReadonlyMap<string, string>, totals: readonly AccountTotal[]): WorkbookIssue[] {
+  const holding = new Set(totals.filter((t) => !t.native.isZero()).map((t) => t.accountId));
   return plan.accounts
     .filter((row) => row.status === "CLOSED" && holding.has(idOf(accountIds, row.key)))
     .map((row) => ({ ...row.at, column: "Status", message: `la cuenta "${row.name}" está ${valueLabel("CLOSED")} pero todavía tiene saldo después de la última operación` }));

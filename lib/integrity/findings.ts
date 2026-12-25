@@ -9,7 +9,6 @@ const MISMATCH = /^Se declaró (-?[0-9.]+) y la contabilidad da (-?[0-9.]+) al (
 
 /** What each code means. */
 export const FINDING_LABELS: Readonly<Record<Finding["code"], string>> = {
-  ENTRY_NOT_BALANCED: "Un asiento no cuadra",
   CURRENCY_NOT_NETTED: "Un asiento no cuadra en una moneda",
   ACCOUNT_CURRENCY_MISMATCH: "Un importe no está en la moneda de su cuenta",
   CROSS_LEDGER_REFERENCE: "Algo pertenece a otro libro",

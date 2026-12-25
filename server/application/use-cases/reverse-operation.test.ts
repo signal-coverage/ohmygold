@@ -4,7 +4,7 @@ import { ForbiddenError, IdempotencyConflictError, OperationNotFoundError, Valid
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
-import { AlreadyReversedError, CannotReverseReversalError, LedgerArchivedError, LotInUseError, PeriodLockedError, ReversalDateError, d, verifyChain } from "@/server/domain";
+import { AlreadyReversedError, CannotReverseReversalError, LedgerArchivedError, PeriodLockedError, ReversalDateError, d, verifyChain } from "@/server/domain";
 
 async function setup() {
   const base = await setupPostingWorld();
@@ -32,10 +32,10 @@ describe("reverseOperation", () => {
     expect([...net.values()].every((v) => d(v).isZero())).toBe(true);
   });
 
-  it("copies the original rate snapshots instead of looking rates up again", async () => {
+  it("mirrors every amount, keeping each posting's rate snapshot", async () => {
     const { post, commands, reverse, run, world } = await setup();
     const original = await post(commands.income());
-    world.clock.set(new Date("2026-06-01T12:00:00.000Z")); // far past the rate's max age: a lookup would fail
+    world.clock.set(new Date("2026-06-01T12:00:00.000Z"));
     const reversed = await reverse(original.operationId);
     const [first, mirror] = await run("read", async (tx) => [await tx.entries.forOperation(original.operationId), await tx.entries.forOperation(reversed.reversalOperationId)] as const);
     expect(mirror?.postings.map((p) => [p.rate.rate.toFixed(), p.rate.source, p.rate.origin, p.rate.effectiveAt.toISOString()])).toEqual(
@@ -45,32 +45,13 @@ describe("reverseOperation", () => {
     expect(mirror?.postings.map((p) => p.functionalAmount.toFixed())).toEqual(first?.postings.map((p) => p.functionalAmount.negated().toFixed()));
   });
 
-  it("restores exactly the lots an expense consumed", async () => {
-    const { post, commands, reverse, run } = await setup();
-    await post(commands.income());
-    const expense = await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
-    const [spent] = await run("read", (tx) => tx.lots.all());
-    expect([spent?.qtyRemaining.toFixed(), spent?.costRemainingFunctional.toFixed()]).toEqual(["6", "7200"]);
-    await reverse(expense.operationId);
-    const [restored] = await run("read", (tx) => tx.lots.all());
-    expect([restored?.qtyRemaining.toFixed(), restored?.costRemainingFunctional.toFixed(), restored?.voided]).toEqual(["10", "12000", false]);
-  });
-
-  it("voids the lot an unspent income created", async () => {
-    const { post, commands, reverse, run } = await setup();
-    const income = await post(commands.income());
-    await reverse(income.operationId);
-    const [lot] = await run("read", (tx) => tx.lots.all());
-    expect([lot?.qtyRemaining.toFixed(), lot?.costRemainingFunctional.toFixed(), lot?.voided]).toEqual(["0", "0", true]);
-  });
-
-  it("refuses to reverse an income whose lot was partly spent, and writes nothing", async () => {
-    const { post, commands, reverse, stats } = await setup();
+  it("reverses an income that was already spent, leaving the account short", async () => {
+    const { post, commands, reverse, run, ids } = await setup();
     const income = await post(commands.income());
     await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
-    const before = await stats();
-    await expect(reverse(income.operationId)).rejects.toBeInstanceOf(LotInUseError);
-    expect(await stats()).toEqual(before);
+    await expect(reverse(income.operationId)).resolves.toMatchObject({ replayed: false });
+    const held = await run("read", async (tx) => (await tx.entries.all()).flatMap((e) => e.postings).filter((p) => p.accountId === ids.bank).reduce((sum, p) => sum.plus(p.amount), d("0")));
+    expect(held.toFixed()).toBe("-4");
   });
 
   describe("dating", () => {
@@ -145,7 +126,7 @@ describe("reverseOperation", () => {
       expect((await run("read", (tx) => tx.operations.get(reversed.reversalOperationId)))?.effectiveAt.toISOString()).toBe("2026-03-09T12:00:00.000Z");
     });
 
-    it("accepts a draw dated before the reversal that restored its lot", async () => {
+    it("accepts an expense dated before the reversal that returned the money", async () => {
       const { post, commands, reverse } = await setup();
       await post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }));
       const spent = await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));

@@ -3,7 +3,6 @@ import { isCategoryType } from "@/server/application/categories/consts";
 import type { PostCommand } from "@/server/application/commands";
 import { commandPayload } from "@/server/application/commands";
 import {
-  currencyCodesOf,
   duplicateWarnings,
   ensureFxClearing,
   fxClearingCodes,
@@ -12,7 +11,7 @@ import {
 } from "@/server/application/context";
 import { IdempotencyConflictError, StoreInvariantError, ValidationError } from "@/server/application/errors";
 import { planOperation } from "@/server/application/plan-operation";
-import type { Ids, LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
+import type { LedgerRecord, LedgerTx, OperationRecord } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireCategory } from "@/server/application/use-cases/guards";
 import { RULE_VERSION, assertPostable, canonicalJson, type PostedPosting } from "@/server/domain";
@@ -35,13 +34,6 @@ export interface PostedOperation {
   seq: number;
   /** Always empty on a replay. */
   warnings: DuplicateWarning[];
-}
-
-/** `posting#3` -> 3. The planners reference postings by position because ids do not exist yet. */
-export function postingIndexOf(ref: string): number {
-  const match = /^posting#(\d+)$/.exec(ref);
-  if (!match) throw new StoreInvariantError(`unexpected posting reference "${ref}"`);
-  return Number(match[1]);
 }
 
 /**
@@ -84,8 +76,6 @@ export async function postInTx(
     /** Set when the operation replaces another one (a correction). */
     supersedes?: { operationId: string };
     original?: Provenance;
-    /** Where the ids of new lots come from, `deps.ids` by default. FIFO breaks ties by lot id, so an import chooses them. */
-    lotIds?: Ids;
   },
 ): Promise<PostedOperation> {
   const { ledger, command, categoryId } = input;
@@ -105,12 +95,12 @@ export async function postInTx(
   if (categoryId !== undefined) await requireCategory(tx, categoryId, command.type);
   else if (label === undefined && isCategoryType(command.type)) throw new ValidationError(["categoryId: elija una categoría"]);
 
-  await ensureFxClearing(tx, fxClearingCodes(command, ledger.functional.code), ids);
-  const { ctx, accounts } = await loadPostingContext(tx, { ledger, effectiveAt: command.effectiveAt, currencyCodes: currencyCodesOf(command), ids: input.lotIds ?? ids });
+  await ensureFxClearing(tx, fxClearingCodes(command), ids);
+  const ctx = await loadPostingContext(tx, command.effectiveAt);
   const planned = planOperation(ctx, command, ctx.currencies);
 
   const touched = [...new Set(planned.postings.map((p) => p.accountId))].map((id) => {
-    const account = accounts.get(id);
+    const account = ctx.accounts.get(id);
     if (!account) throw new StoreInvariantError(`the plan touches unknown account ${id}`);
     return { id: account.id, status: account.status, openedAt: account.openedAt };
   });
@@ -146,20 +136,6 @@ export async function postInTx(
   const postings: PostedPosting[] = planned.postings.map((p) => ({ ...p, id: ids.newId() }));
   const entryId = ids.newId();
   await tx.entries.insert({ id: entryId, operationId, seq, effectiveAt: command.effectiveAt, kind: "POSTING", postings });
-
-  const postingId = (ref: string): string => {
-    const posting = postings[postingIndexOf(ref)];
-    if (!posting) throw new StoreInvariantError(`posting reference "${ref}" points outside the entry`);
-    return posting.id;
-  };
-  const after = new Map(planned.lotsAfter.map((l) => [l.id, l]));
-  for (const created of planned.lotsCreated) await tx.lots.insert(after.get(created.id) ?? created, postingId(created.sourcePostingRef));
-  const consumed = new Set(planned.consumptions.map((c) => c.lotId));
-  const changed = planned.lotsAfter.filter((l) => consumed.has(l.id) && !planned.lotsCreated.some((c) => c.id === l.id));
-  if (changed.length > 0) await tx.lots.apply(changed);
-  for (const c of planned.consumptions) {
-    await tx.lots.addConsumption({ lotId: c.lotId, postingId: postingId(c.postingRef), qty: c.qty, costFunctional: c.costFunctional });
-  }
 
   return { operationId, entryId, seq, warnings: duplicateWarnings([...duplicates.values()]) };
 }

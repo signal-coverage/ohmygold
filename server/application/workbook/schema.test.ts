@@ -76,9 +76,6 @@ describe("the names the file shows", () => {
     const keys = [...SYSTEM_ACCOUNT_SPECS.map((spec) => spec.key), fxClearingKey("ARS")];
     expect(keys.map(systemLabel)).toEqual([
       "Saldos iniciales",
-      "Ganancia por diferencia de cambio",
-      "Pérdida por diferencia de cambio",
-      "Redondeo",
       "Diferencia sin conciliar",
       "Gastos",
       "Ingresos",

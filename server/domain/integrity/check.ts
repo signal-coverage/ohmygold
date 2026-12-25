@@ -7,7 +7,6 @@ import { bookIdentity, bookIdentityHolds } from "@/server/domain/reports/book-id
 import { figureText } from "@/server/domain/money/number-format";
 
 export type IntegrityCode =
-  | "ENTRY_NOT_BALANCED"
   | "CURRENCY_NOT_NETTED"
   | "ACCOUNT_CURRENCY_MISMATCH"
   | "CROSS_LEDGER_REFERENCE"
@@ -46,7 +45,7 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
     if (entry.ledgerId !== s.ledgerId) {
       add({ code: "CROSS_LEDGER_REFERENCE", entryId: entry.id, message: `El asiento ${entry.id} pertenece al libro ${entry.ledgerId}` });
     }
-    checkBalance(entry, s.functional, add);
+    checkBalance(entry, add);
     for (const posting of entry.postings) checkPosting(entry, posting, accounts, s, add);
     if (entry.kind === "REVERSAL") checkMirror(entry, entriesById.get(entry.reversesEntryId ?? ""), add);
   }
@@ -98,15 +97,9 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
 
 const figure = (value: Decimal) => figureText(value.toFixed());
 
-function checkBalance(entry: PostedEntry, functional: Currency, add: (f: IntegrityFinding) => void): void {
-  const functionalSum = entry.postings.reduce((sum, p) => sum.plus(p.functionalAmount), d("0"));
-  if (!functionalSum.isZero()) {
-    add({ code: "ENTRY_NOT_BALANCED", entryId: entry.id, message: `El asiento ${entry.id} suma ${figure(functionalSum)} en moneda funcional` });
-  }
+function checkBalance(entry: PostedEntry, add: (f: IntegrityFinding) => void): void {
   const native = new Map<string, Decimal>();
-  for (const p of entry.postings) {
-    if (p.currency.code !== functional.code) native.set(p.currency.code, (native.get(p.currency.code) ?? d("0")).plus(p.amount));
-  }
+  for (const p of entry.postings) native.set(p.currency.code, (native.get(p.currency.code) ?? d("0")).plus(p.amount));
   for (const [code, net] of native) {
     if (!net.isZero()) add({ code: "CURRENCY_NOT_NETTED", entryId: entry.id, message: `El asiento ${entry.id} tiene un neto de ${figure(net)} ${code}` });
   }
@@ -145,8 +138,8 @@ function checkMirror(entry: PostedEntry, original: PostedEntry | undefined, add:
   if (!mirrors) add({ code: "REVERSAL_NOT_MIRROR", entryId: entry.id, message: `La anulación ${entry.id} no es el reflejo exacto de ${entry.reversesEntryId}` });
 }
 
-/** A non-system asset account in a non-functional currency: the only accounts that hold lots (R20). */
-function holdsLots(account: Account, functional: Currency): boolean {
+/** A non-system asset account in a currency other than the functional one. */
+function isForeignAsset(account: Account, functional: Currency): boolean {
   return account.kind === "ASSET" && !account.isSystem && !!account.currency && account.currency !== functional.code;
 }
 
@@ -157,7 +150,7 @@ function checkCurrencyInvariant(
   add: (f: IntegrityFinding) => void,
 ): void {
   for (const account of s.accounts) {
-    if (!holdsLots(account, s.functional)) continue;
+    if (!isForeignAsset(account, s.functional)) continue;
     const balance = balances.get(account.id);
     if (balance && balance.native.isZero() && !balance.functional.isZero()) {
       add({

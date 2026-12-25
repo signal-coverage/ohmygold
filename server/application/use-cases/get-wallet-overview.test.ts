@@ -36,7 +36,7 @@ async function sampleMonth() {
   const wallet = await setup();
   const { post, commands } = wallet;
   await post(commands.opening("Banco", "1000"));
-  await post(commands.openingUsd("100", "100000"));
+  await post(commands.openingUsd("100"));
   const groceries = await post(commands.expense("250", "Comida", "2026-03-05"));
   await post(commands.expenseUsd("10", "Ocio", "2026-03-06"));
   await post(commands.expense("40", "Comida", "2026-02-20"));
@@ -179,7 +179,7 @@ describe("getWalletOverview", () => {
 
   it("counts none of the books' own result accounts but the two for spending and income", async () => {
     const { id, commands, overview, post } = await setup();
-    await post(commands.expense("4", "Comida", "2026-03-02", { lines: [{ accountId: id("Redondeo"), amount: { currency: "ARS", amount: "4" } }] }));
+    await post(commands.expense("4", "Comida", "2026-03-02", { lines: [{ accountId: id("Diferencia sin conciliar"), amount: { currency: "ARS", amount: "4" } }] }));
 
     const o = await overview();
 

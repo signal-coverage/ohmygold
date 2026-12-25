@@ -28,14 +28,11 @@ export {
 } from "@/server/domain/rates/rates";
 
 export type { Account, AccountKind, PlannedPosting, PostedEntry, PostedPosting } from "@/server/domain/ledger/types";
-export { valuePosting } from "@/server/domain/ledger/valuation";
 export {
   AccountCurrencyMismatchError,
   CurrencyNettingError,
-  UnbalancedEntryError,
   UnknownAccountError,
   balanceEntry,
-  type BalanceOptions,
 } from "@/server/domain/ledger/balance-entry";
 
 export {
@@ -58,7 +55,7 @@ export {
   type PostingContext,
   type SystemAccounts,
 } from "@/server/domain/rules/types";
-export { planOpeningBalance, type OpeningCost } from "@/server/domain/rules/opening-balance";
+export { planOpeningBalance } from "@/server/domain/rules/opening-balance";
 export { planIncome } from "@/server/domain/rules/income";
 export { planExpense } from "@/server/domain/rules/expense";
 export { planTransfer } from "@/server/domain/rules/transfer";
@@ -68,7 +65,6 @@ export { planAdjustment } from "@/server/domain/rules/adjustment";
 export {
   AlreadyReversedError,
   CannotReverseReversalError,
-  LotInUseError,
   ReversalDateError,
   planReversal,
   type ReversalInput,

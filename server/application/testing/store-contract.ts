@@ -287,7 +287,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           const bad = [
             { kind: "ASSET", name: "No currency", subtype: "BANK" },
             { kind: "ASSET", name: "Odd currency", subtype: "BANK", currency: "NOPE" },
-            { kind: "EXPENSE", name: "Second rounding", subtype: "SYSTEM", systemKey: SYSTEM_KEYS.rounding },
+            { kind: "EXPENSE", name: "Second difference", subtype: "SYSTEM", systemKey: SYSTEM_KEYS.unreconciledDifference },
           ] as const;
           for (const account of bad) {
             await expect(write((tx) => tx.accounts.create({ id: randomUUID(), openedAt: "2026-01-01", ...account }))).rejects.toThrow();
@@ -298,8 +298,8 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           const keys = await read((tx) => tx.accounts.systemKeys());
           for (const { key } of SYSTEM_ACCOUNT_SPECS) expect(keys.has(key), key).toBe(true);
           const accounts = await read((tx) => tx.accounts.all());
-          const rounding = accounts.find((a) => a.id === keys.get(SYSTEM_KEYS.rounding));
-          expect(rounding).toMatchObject({ isSystem: true, kind: "EXPENSE" });
+          const difference = accounts.find((a) => a.id === keys.get(SYSTEM_KEYS.unreconciledDifference));
+          expect(difference).toMatchObject({ isSystem: true, kind: "EXPENSE" });
           expect(accounts.find((a) => a.name === SEEDED.cashArs)?.isSystem).toBe(false);
         });
 
@@ -408,7 +408,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           expect(info.find((a) => a.name === "Rent")).toMatchObject({ subtype: "RENT", parentId, isSystem: false, kind: "EXPENSE", status: "OPEN" });
           expect(info.find((a) => a.name === "Home")).toMatchObject({ subtype: "HOME", isSystem: false });
           expect(info.find((a) => a.name === "Home")?.parentId).toBeUndefined();
-          expect(info.find((a) => a.systemKey === SYSTEM_KEYS.rounding)).toMatchObject({ isSystem: true, kind: "EXPENSE" });
+          expect(info.find((a) => a.systemKey === SYSTEM_KEYS.unreconciledDifference)).toMatchObject({ isSystem: true, kind: "EXPENSE" });
           expect(info.find((a) => a.name === SEEDED.cashArs)?.systemKey).toBeUndefined();
           const names = info.map((a) => a.name);
           expect(names).toEqual([...names].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));

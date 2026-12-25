@@ -9,9 +9,6 @@ describe("what the server writes for people", () => {
   it("names the accounts every new ledger is given", () => {
     expect([...SYSTEM_ACCOUNT_SPECS, fxClearingSpec("USD")].map((spec) => spec.name)).toEqual([
       "Saldos iniciales",
-      "Ganancia por diferencia de cambio",
-      "Pérdida por diferencia de cambio",
-      "Redondeo",
       "Diferencia sin conciliar",
       "Gastos",
       "Ingresos",

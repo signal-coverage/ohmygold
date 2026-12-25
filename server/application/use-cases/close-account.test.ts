@@ -38,7 +38,7 @@ describe("closeAccount", () => {
   it("says what the account still holds with a decimal comma", async () => {
     const { close, post, commands, ids } = await setup();
     await post(commands.opening({ amount: { currency: "ARS", amount: "1500.5" } }));
-    await expect(close(ids.cash)).rejects.toThrow("la cuenta todavía tiene 1.500,5 ARS (1.500,5 en la moneda funcional)");
+    await expect(close(ids.cash)).rejects.toThrow("la cuenta todavía tiene 1.500,5 ARS; vacíela antes de cerrarla");
   });
 
   it("allows closing once the balance is back to zero", async () => {
@@ -49,10 +49,9 @@ describe("closeAccount", () => {
     expect(await statusOf(ids.cash)).toBe("CLOSED");
   });
 
-  it("refuses an account whose lots are still open even when its balance reads zero", async () => {
+  it("names every currency still held, even when their functional values add to zero", async () => {
     const { close, post, commands, ids, run, statusOf } = await setup();
     await post(commands.income());
-    // inconsistent on purpose: drain the native balance without consuming the lot
     await run("write", async (tx) => {
       const operation = newOperation({ type: "ADJUSTMENT" });
       await tx.operations.insert(operation);
@@ -62,13 +61,13 @@ describe("closeAccount", () => {
           seq: await tx.ledgers.bumpSeq(),
           effectiveAt: new Date("2026-03-11T12:00:00.000Z"),
           postings: [
-            { accountId: ids.bank, currency: { code: "USDC", kind: "CRYPTO", scale: 6 }, amount: "-10", functionalAmount: "-12000", rate: "1200" },
-            { accountId: ids.food, amount: "12000" },
+            { accountId: ids.bank, amount: "-10" },
+            { accountId: ids.food, amount: "10" },
           ],
         }),
       );
     });
-    await expect(close(ids.bank)).rejects.toBeInstanceOf(ValidationError);
+    await expect(close(ids.bank)).rejects.toThrow("la cuenta todavía tiene 10 USDC y -10 ARS; vacíela antes de cerrarla");
     expect(await statusOf(ids.bank)).toBe("OPEN");
   });
 
