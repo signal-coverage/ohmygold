@@ -17,6 +17,7 @@ const preview = (over: Partial<WorkbookPreview> = {}): WorkbookPreview => ({
   warnings: [],
   summary: { accounts: 9, operations: 12, reversals: 2, entries: 14 },
   balances: [{ accountKey: "ACC-2", accountName: "Bank USD", currency: "USD", native: "1500.5" }],
+  belowZero: [],
   target: { ledgerId: LEDGER_A, lastSeq: "14" },
   ...over,
 });
@@ -184,6 +185,31 @@ describe("the report", () => {
     expect(await screen.findByText("Ya importó este archivo")).toBeInTheDocument();
     expect(screen.getByText(/20 dic 2026, 12:00/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importar" })).toBeInTheDocument();
+  });
+
+  it("lists the accounts that would be left below zero, and still lets the file in", async () => {
+    answers.preview = () =>
+      Response.json(
+        preview({
+          belowZero: [
+            { accountKey: "ACC-3", accountName: "Efectivo", currency: "ARS", balance: "-500" },
+            { accountKey: "ACC-4", accountName: "Wallet", currency: "USDC", balance: "-1.25" },
+          ],
+        }),
+      );
+    await setup();
+    await check();
+    const notice = (await screen.findByText("Cuentas que quedan en negativo")).closest<HTMLElement>('[role="status"]');
+    expect(notice).toHaveTextContent("Efectivo: -500,00 ARS");
+    expect(notice).toHaveTextContent("Wallet: -1,25 USDC");
+    expect(screen.getByRole("button", { name: "Importar" })).toBeInTheDocument();
+  });
+
+  it("says nothing of balances below zero when there are none", async () => {
+    await setup();
+    await check();
+    await screen.findByRole("heading", { name: "El archivo se puede importar" });
+    expect(screen.queryByText("Cuentas que quedan en negativo")).not.toBeInTheDocument();
   });
 
   it.each([

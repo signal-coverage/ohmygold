@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { requireActiveLedger, requireOwner } from "@/server/application/use-cases/guards";
-import { replayWorkbook, workbookInput, type ImportSummary, type ImportedBalance, type ReplayResult } from "@/server/application/use-cases/replay-workbook";
+import { replayWorkbook, workbookInput, type AccountBelowZero, type ImportSummary, type ImportedBalance, type ReplayResult } from "@/server/application/use-cases/replay-workbook";
 import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import type { WorkbookData } from "@/server/application/workbook/model";
 
@@ -24,6 +24,8 @@ export interface ImportPreview {
   issues: WorkbookIssue[];
   summary: ImportSummary;
   balances: ImportedBalance[];
+  /** The money accounts the file leaves below zero as of now. They do not stop the import. */
+  belowZero: AccountBelowZero[];
   /** One per ledger of the actor that already came from this file, oldest first. */
   warnings: { code: "ALREADY_IMPORTED"; importedAt: string }[];
   /** The ledger to replace as it is now: replacing it later is refused if `lastSeq` moved. */
@@ -69,6 +71,6 @@ export async function previewImport(deps: UseCaseDeps, input: PreviewImportInput
     if (!(error instanceof Refused)) throw error;
     result = error.result;
   }
-  const { issues, summary, balances } = result;
-  return { ok: issues.length === 0, issues, summary, balances, warnings, ...(target && { target }) };
+  const { issues, summary, balances, belowZero } = result;
+  return { ok: issues.length === 0, issues, summary, balances, belowZero, warnings, ...(target && { target }) };
 }

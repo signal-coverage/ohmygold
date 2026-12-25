@@ -16,7 +16,7 @@ import type { AccountRow, JournalRow, WorkbookData } from "@/server/application/
 import { planImport, type ImportPlan } from "@/server/application/workbook/plan-import";
 import { columnLabel, sheetLabel, systemLabel, valueLabel } from "@/server/application/workbook/schema";
 import { accountTotals, type AccountTotal } from "@/server/application/workbook/totals";
-import { DomainError, d, type PostedEntry } from "@/server/domain";
+import { DomainError, accountsGoingBelowZero, d, type Account, type PostedEntry } from "@/server/domain";
 import { figureText } from "@/server/domain/money/number-format";
 
 /** What a preview and an import both take. */
@@ -38,12 +38,22 @@ export interface ImportSummary {
 
 export type ImportedBalance = Omit<JournalRow, "at">;
 
+/** An account holding money that ends below zero. */
+export interface AccountBelowZero {
+  accountKey: string;
+  accountName: string;
+  currency: string;
+  balance: string;
+}
+
 export interface ReplayResult {
   /** When there is any, the caller must roll back: the ledger is incomplete or wrong. */
   issues: WorkbookIssue[];
   summary: ImportSummary;
   /** What each account holds after the replay, per currency; empty when an operation could not be posted. */
   balances: ImportedBalance[];
+  /** As of now, by name; empty when an operation could not be posted. A warning only: the import never asks. */
+  belowZero: AccountBelowZero[];
 }
 
 /**
@@ -62,7 +72,7 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
   };
 
   const { plan, issues } = planImport(data, await tx.currencies.all());
-  if (!plan) return { issues, summary, balances: [] };
+  if (!plan) return { issues, summary, balances: [], belowZero: [] };
 
   const { exportCode } = data.meta;
   // A workbook names no functional currency, and a ledger still asks for one.
@@ -77,13 +87,14 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
   const categoryIds = await createCategories(store, deps.ids, plan);
 
   const refused = await postAll(store, deps, { ledger, plan, accountIds, categoryIds });
-  if (refused) return { issues: [refused], summary, balances: [] };
+  if (refused) return { issues: [refused], summary, balances: [], belowZero: [] };
 
   const entries = await tx.entries.all();
   const totals = accountTotals(entries);
   const names = await accountNames(tx, accountIds);
   const balances = totals.map((t) => ({ accountKey: names.keyOf(t.accountId), currency: t.currency, native: t.native.toFixed() }));
-  const result = { summary: { ...summary, entries: data.operations.length }, balances };
+  const belowZero = accountsBelowZero(entries, await tx.accounts.all(), deps.clock.wallNow(), names.keyOf);
+  const result = { summary: { ...summary, entries: data.operations.length }, balances, belowZero };
 
   const differences = [
     ...journalIssues(data.journal, balances, names.label),
@@ -200,6 +211,12 @@ async function accountNames(tx: LedgerTx, accountIds: ReadonlyMap<string, string
   const keyById = new Map(info.map((a) => [a.id, keys.get(a.id) ?? system(a.systemKey) ?? a.name]));
   const labels = new Map(info.map((a) => [keyById.get(a.id)!, keys.has(a.id) ? `"${a.name}" (${keys.get(a.id)})` : `"${a.name}" (no está en el archivo: ${columnLabel("System")} ${system(a.systemKey)})`]));
   return { keyOf: (id) => keyById.get(id) ?? "…", label: (key) => labels.get(key) ?? `"${key}"` };
+}
+
+/** The rule of a single write (see `accountsGoingBelowZero`), applied to the whole ledger as if it started empty. */
+function accountsBelowZero(entries: readonly PostedEntry[], accounts: readonly Account[], now: Date, keyOf: (id: string) => string): AccountBelowZero[] {
+  const dated = entries.filter((entry) => entry.effectiveAt.getTime() <= now.getTime());
+  return accountsGoingBelowZero({ before: [], after: dated, accounts, now }).map((a) => ({ accountKey: keyOf(a.accountId), accountName: a.name, currency: a.currency, balance: a.resulting }));
 }
 
 /** A balance missing on either side counts as zero. */
