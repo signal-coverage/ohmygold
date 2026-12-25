@@ -66,9 +66,10 @@ describe("the journal", () => {
     expect(within(noted).getByText("Pharmacy")).toBeInTheDocument();
     expect(noted.querySelector('[aria-hidden="true"].bg-sky-500\\/15')).toBeInTheDocument();
 
+    // Titled by the category, it does not say it a second time.
     const unnoted = screen.getAllByRole("row")[2]!;
-    expect(within(unnoted).getAllByText("Pharmacy")).toHaveLength(2);
-    expect(within(unnoted).getByRole("rowheader")).toHaveTextContent(/^PharmacyPharmacy/);
+    expect(within(unnoted).getAllByText("Pharmacy")).toHaveLength(1);
+    expect(within(unnoted).getByRole("rowheader")).toHaveTextContent(/^PharmacyGasto, /);
 
     const reversing = await openDialog("Anular", "Pharmacy");
     expect(reversing.getByRole("heading", { name: "Anular Pharmacy" })).toBeInTheDocument();
@@ -408,7 +409,7 @@ describe("correcting", () => {
 
   describe("when only the category changes", () => {
     const user = quickUser();
-    const LOCKED = "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar.";
+    const LOCKED = "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, un propietario tiene que reabrir el período en Configuración.";
     type Dialog = Awaited<ReturnType<typeof openDialog>>;
     const saveCategory = (dialog: Dialog) => user.click(dialog.getByRole("button", { name: "Guardar categoría" }));
     const saveCorrection = (dialog: Dialog) => user.click(dialog.getByRole("button", { name: "Guardar corrección" }));
@@ -437,7 +438,7 @@ describe("correcting", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(inputsOf("category.assign")).toEqual([{ ledgerId: LEDGER_A, operationId: entry(1).operationId, categoryId: GROCERIES.id }]);
       expect(inputsOf("operation.correct")).toHaveLength(0);
-      expect(success).toHaveBeenCalledWith("Se cambió la categoría de Lunch 1.");
+      expect(success).toHaveBeenCalledWith("Se cambió la categoría del movimiento «Lunch 1».");
       await waitFor(() => expect(inputsOf("operation.journal").length).toBeGreaterThan(before));
     });
 
@@ -611,7 +612,7 @@ describe("changing only the category", () => {
   const user = quickUser();
   async function openChange(title: string) {
     await user.click(await screen.findByRole("button", { name: `Cambiar categoría de ${title}` }));
-    return within(await screen.findByRole("dialog", { name: `Cambiar categoría de ${title}` }));
+    return within(await screen.findByRole("dialog", { name: `Cambiar categoría del movimiento «${title}»` }));
   }
   const save = (dialog: Awaited<ReturnType<typeof openChange>>) => user.click(dialog.getByRole("button", { name: "Guardar categoría" }));
 
@@ -626,7 +627,7 @@ describe("changing only the category", () => {
     await save(dialog);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(inputsOf("category.assign")).toEqual([{ ledgerId: LEDGER_A, operationId: entry(1).operationId, categoryId: GROCERIES.id }]);
-    expect(success).toHaveBeenCalledWith("Se cambió la categoría de Lunch 1.");
+    expect(success).toHaveBeenCalledWith("Se cambió la categoría del movimiento «Lunch 1».");
     await waitFor(() => expect(inputsOf("operation.journal").length).toBeGreaterThan(before));
   });
 
@@ -642,7 +643,9 @@ describe("changing only the category", () => {
   it("says when the type has no category yet", async () => {
     await setup([spent()], { "category.list": () => [] });
     const dialog = await openChange("Lunch 1");
-    expect(dialog.getByText("Todavía no hay categorías para este tipo. Créelas desde Inicio.")).toBeInTheDocument();
+    const link = dialog.getByRole("link", { name: "Ajustes → Categorías" });
+    expect(link).toHaveAttribute("href", `/l/${LEDGER_A}/categories`);
+    expect(link.parentElement).toHaveTextContent("Todavía no hay categorías para este tipo. Créelas en Ajustes → Categorías.");
   });
 
   it("is possible when the movement's account is closed, which a correction is not", async () => {
@@ -662,6 +665,15 @@ describe("changing only the category", () => {
     await save(dialog);
     expect(await dialog.findByRole("alert")).toHaveTextContent(refusal);
     expect(selectTrigger("Categoría")).toHaveTextContent(GROCERIES.name);
+  });
+
+  it("closes without saving or saying it changed when the category is left as it was", async () => {
+    const success = vi.spyOn(TOAST_API, "success");
+    const { inputsOf } = await setup([spent()], { "category.assign": () => undefined });
+    await save(await openChange("Lunch 1"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(inputsOf("category.assign")).toHaveLength(0);
+    expect(success).not.toHaveBeenCalled();
   });
 
   it("is not offered for an annulled movement, its reversal, an opening balance or an adjustment", async () => {

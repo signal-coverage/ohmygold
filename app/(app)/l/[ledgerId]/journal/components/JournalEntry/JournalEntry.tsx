@@ -15,12 +15,13 @@ import { anchorOf } from "./utils";
 export function JournalEntry({ item, reversal, isLoaded }: JournalEntryProps) {
   const now = useNow();
   const { category } = item;
+  const title = titleOf(item);
   return (
     <div id={anchorOf(item.operationId)} tabIndex={-1} className={ENTRY}>
       {category !== undefined && <CategoryIcon icon={category.icon} colour={category.colour} />}
       <div className={WHAT}>
-        <span className={DESCRIPTION}>{titleOf(item)}</span>
-        {category !== undefined && <span className={DETAILS}>{category.name}</span>}
+        <span className={DESCRIPTION}>{title}</span>
+        {category !== undefined && category.name !== title && <span className={DETAILS}>{category.name}</span>}
         <span className={DETAILS}>{`${typeLabel(item.type)}, ${formatInstant(item.effectiveAt)}`}</span>
         <span className={BADGES}>
           {reversal !== undefined && <Badge tone="warning">Anulada</Badge>}

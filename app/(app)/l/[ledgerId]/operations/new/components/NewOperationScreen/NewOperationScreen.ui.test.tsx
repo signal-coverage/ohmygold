@@ -96,7 +96,9 @@ describe("NewOperationScreen", () => {
 
   it("says where categories are made when the type has none yet", async () => {
     await setup("Gasto", () => POSTED, {}, { "category.list": () => [PAY] });
-    expect(screen.getByText("Todavía no hay categorías para este tipo. Créelas desde Inicio.")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Ajustes → Categorías" });
+    expect(link).toHaveAttribute("href", `/l/${LEDGER_A}/categories`);
+    expect(link.parentElement).toHaveTextContent("Todavía no hay categorías para este tipo. Créelas en Ajustes → Categorías.");
   });
 
   it("explains that a book made before categories records no spending, instead of a form that cannot work", async () => {

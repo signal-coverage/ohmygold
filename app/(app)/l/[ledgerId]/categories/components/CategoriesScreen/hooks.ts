@@ -12,5 +12,7 @@ export function useCategoriesScreen() {
   const [type, setType] = useState<CategoryType>("EXPENSE");
   const form = useDialog<CategoryFormStart>();
   const removal = useDialog<Category>();
-  return { categories, readOnlyReason, type, setType, form, removal };
+  // The dialog opens with what was on screen, and follows the list: a refused removal reads it again, with its movements.
+  const removing = categories.data?.find((category) => category.id === removal.subject?.id) ?? removal.subject;
+  return { categories, readOnlyReason, type, setType, form, removal, removing };
 }

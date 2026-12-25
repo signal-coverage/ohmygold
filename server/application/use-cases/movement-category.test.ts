@@ -9,6 +9,7 @@ import { correctOperation } from "@/server/application/use-cases/correct-operati
 import { createCategory } from "@/server/application/use-cases/create-category";
 import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
+import { updateCategory } from "@/server/application/use-cases/update-category";
 import { LedgerArchivedError } from "@/server/domain";
 
 let w: Awaited<ReturnType<typeof setupPostingWorld>>;
@@ -224,10 +225,20 @@ describe("assignCategory", () => {
     // No other date is offered: a category change has none to pick.
     await expect(assign(live.operationId, delivery)).rejects.toMatchObject({
       code: "CATEGORY_LOCKED",
-      message: "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, primero hay que reabrir el período en Configuración.",
+      message: "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, un propietario tiene que reabrir el período en Configuración.",
     });
     expect(await labelOf(live.operationId)).toBe(food);
     expect(await changes()).toEqual([]);
+  });
+
+  it("can still be renamed while a movement under it is in a locked period", async () => {
+    const food = await category("Comida");
+    await post(w.commands.expenseArs("10"), food);
+    await w.run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-31" }));
+
+    await updateCategory(w.world.deps, { ...base(), categoryId: food, name: "Alimentos", icon: "food", colour: "orange" });
+
+    expect(await w.run("read", (tx) => tx.categories.get(food))).toMatchObject({ name: "Alimentos" });
   });
 
   it("changes it when the movement's account is closed", async () => {

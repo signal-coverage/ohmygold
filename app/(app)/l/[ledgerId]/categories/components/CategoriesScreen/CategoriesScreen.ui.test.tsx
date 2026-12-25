@@ -149,6 +149,26 @@ describe("Categorías", () => {
     await waitFor(() => expect(view.inputsOf("category.list")).toHaveLength(2));
   });
 
+  it("shows a category as in use once the refusal turns out to be that it has movements", async () => {
+    const refusal = "La categoría «Sueldo» está en 1 movimiento. Cámbiele la categoría antes de eliminarla.";
+    const used = CATEGORIES.map((category) => (category.id === SUELDO_ID ? { ...category, movements: 1 } : category));
+    await setup({
+      "category.list": vi.fn().mockReturnValueOnce(CATEGORIES).mockReturnValue(used),
+      "category.remove": () => {
+        throw apiError(refusal, { code: "CONFLICT", appCode: "CATEGORY_IN_USE" });
+      },
+    });
+    await click("tab", "Ingresos");
+    await click("button", "Eliminar Sueldo");
+    const dialog = await screen.findByRole("dialog", { name: "Eliminar Sueldo" });
+    await quickUser().click(within(dialog).getByRole("button", { name: "Eliminar" }));
+
+    expect(await within(dialog).findByRole("link", { name: "Ver movimientos de Sueldo" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(refusal);
+    expect(dialog).not.toHaveTextContent("No tiene movimientos");
+    expect(within(dialog).queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
+  });
+
   it.each([
     ["a viewer", { role: "VIEWER" as const }],
     ["an archived ledger", { ledger: { status: "ARCHIVED" as const } }],

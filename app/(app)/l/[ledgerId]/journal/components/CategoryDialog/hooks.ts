@@ -12,7 +12,7 @@ export function useAssignCategory(item: JournalItem, onDone: () => void) {
   const assign = trpc.category.assign.useMutation({ onSettled: useRefreshBooks() });
   return async function assignCategory(categoryId: string) {
     await assign.mutateAsync({ ledgerId, operationId: item.operationId, categoryId });
-    toast.success(`Se cambió la categoría de ${titleOf(item)}.`);
+    toast.success(`Se cambió la categoría del movimiento «${titleOf(item)}».`);
     onDone();
   };
 }

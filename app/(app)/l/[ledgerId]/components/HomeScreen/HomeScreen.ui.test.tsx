@@ -201,14 +201,14 @@ describe("recent movements", () => {
   });
 
   it.each([
-    ["with a note", "Para las vacaciones"],
-    ["without one, titled by its category", "Ahorro"],
-  ])("names the category of a move between accounts %s", async (_case, description) => {
+    ["beside the accounts when the title is a note", "Para las vacaciones", "Ahorro · Banco → Efectivo"],
+    ["only as the title of one without a note", "Ahorro", "Banco → Efectivo"],
+  ])("names the category of a move between accounts %s", async (_case, description, place) => {
     const move = movement({ type: "TRANSFER", description, direction: "MOVE", toAccountName: "Efectivo", categoryName: "Ahorro", amount: "100", draft: undefined });
     await setup({ "wallet.movements": () => ({ items: [move], hasMore: false }) });
     await loaded();
     expect(within(rows()[0]!).getByText(description, { selector: "p" })).toBeInTheDocument();
-    expect(within(rows()[0]!).getByText("Ahorro · Banco → Efectivo")).toBeInTheDocument();
+    expect(within(rows()[0]!).getByText(place, { selector: "p" })).toBeInTheDocument();
   });
 
   it("says what arrived when money changed currency", async () => {

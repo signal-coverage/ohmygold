@@ -14,7 +14,7 @@ import { useCategoriesScreen } from "./hooks";
 import { SCREEN } from "./styles";
 
 export function CategoriesScreen() {
-  const { categories, readOnlyReason, type, setType, form, removal } = useCategoriesScreen();
+  const { categories, readOnlyReason, type, setType, form, removal, removing } = useCategoriesScreen();
   return (
     <div className={SCREEN}>
       <PageHeader
@@ -52,7 +52,7 @@ export function CategoriesScreen() {
       <Modal title={form.subject?.category === undefined ? "Nueva categoría" : "Editar categoría"} isOpen={form.subject !== undefined} onClose={form.close}>
         {form.subject !== undefined && <CategoryForm type={form.subject.type} category={form.subject.category} onSaved={form.close} onCancel={form.close} />}
       </Modal>
-      <RemoveCategoryDialog category={removal.subject} onClose={removal.close} />
+      <RemoveCategoryDialog category={removing} onClose={removal.close} />
     </div>
   );
 }

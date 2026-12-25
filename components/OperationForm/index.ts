@@ -1,3 +1,3 @@
-export { NO_CATEGORIES } from "./components/CategoryField";
+export { NoCategories } from "./components/NoCategories";
 export { OperationForm } from "./OperationForm";
 export type { OperationCommand, OperationExtra, OperationFormProps, OperationType, OperationValues } from "./types";

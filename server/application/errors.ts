@@ -56,7 +56,7 @@ export class CategoryInUseError extends ApplicationError {
 /** A locked period refuses a new category as it refuses an entry, but there is no other date to pick for it. */
 export class CategoryLockedError extends ApplicationError {
   constructor() {
-    super("CATEGORY_LOCKED", "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, primero hay que reabrir el período en Configuración.");
+    super("CATEGORY_LOCKED", "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, un propietario tiene que reabrir el período en Configuración.");
   }
 }
 

@@ -12,7 +12,8 @@ export function useCategoryChange({ item, categories, onDone }: CategoryChangeFo
   const form = useForm<CategoryChangeValues, string>({
     schema: formSchema<CategoryChangeValues, string>((values, check) => check.choice("categoryId", values.categoryId, ids, "Elija una categoría.")),
     initial: { categoryId: item.category?.id ?? null },
-    onSubmit: assignCategory,
+    // Saved as it was, nothing changes: nothing is sent, and nothing is said.
+    onSubmit: (categoryId) => (categoryId === item.category?.id ? onDone() : assignCategory(categoryId)),
   });
   return { form, options, readOnlyReason };
 }

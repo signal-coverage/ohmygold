@@ -1,7 +1,7 @@
 "use client";
 
 import { Form } from "@/components/Form";
-import { NO_CATEGORIES } from "@/components/OperationForm";
+import { NoCategories } from "@/components/OperationForm";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { useCategoryChange } from "./hooks";
@@ -29,7 +29,7 @@ export function CategoryChangeForm({ item, categories, onDone }: CategoryChangeF
         options={options}
         value={form.values.categoryId}
         onChange={(id) => form.setField("categoryId", id)}
-        description={options.length === 0 ? NO_CATEGORIES : undefined}
+        description={options.length === 0 ? <NoCategories /> : undefined}
         errorMessage={form.errors.categoryId}
         isRequired
       />

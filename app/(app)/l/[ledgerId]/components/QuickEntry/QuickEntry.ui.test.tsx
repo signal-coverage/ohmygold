@@ -889,6 +889,22 @@ describe("editing a movement", () => {
     expect(screen.getByText(`editando ${EXPENSE.operationId}`)).toBeInTheDocument();
   });
 
+  it("says why an edited transfer cannot be saved from an account with nowhere to send it", async () => {
+    const transfer = movement({
+      type: "TRANSFER",
+      direction: "MOVE",
+      draft: { kind: "MOVE", accountId: BANCO.accountId, toAccountId: EFECTIVO.accountId, categoryId: AHORRO_ID, amount: "100", received: "", note: "" },
+    });
+    const { sent, inputsOf } = await setupEdit(transfer);
+    await press("Editar este");
+    await pick("Desde", "Dólares (USD)");
+    expect(panel().getByText("No tiene otra cuenta en USD para recibir la transferencia.")).toBeInTheDocument();
+    await save();
+    expect(await panel().findByText("Elija la cuenta de destino.")).toBeInTheDocument();
+    expect(sent()).toHaveLength(0);
+    expect(inputsOf("category.assign")).toHaveLength(0);
+  });
+
   it("does nothing for a movement the panel cannot hold", async () => {
     await setupEdit(movement({ draft: undefined }));
     await press("Editar este");
@@ -1045,6 +1061,19 @@ describe("editing a movement", () => {
       expect(inputsOf("category.assign")).toHaveLength(0);
     });
 
+    it("records a transfer when a conversion is moved to that tab", async () => {
+      const target = conversion("100");
+      const { sent, inputsOf } = await relabelling(target);
+      await openTab("Transferir");
+      await pick("Hacia", "Efectivo (ARS)");
+      await quickUser().click(radio("Reserva"));
+      await save();
+      await saved();
+      expect(sent()).toEqual([expect.objectContaining({ kind: "MOVE", toAccountId: EFECTIVO.accountId, categoryId: RESERVA_ID, replaces: target.operationId })]);
+      expect(sent()[0]).not.toHaveProperty("received");
+      expect(inputsOf("category.assign")).toHaveLength(0);
+    });
+
     it("records an edit when the movement turns into another kind", async () => {
       const { sent, inputsOf } = await relabelling();
       await openTab("Ingreso");
@@ -1056,14 +1085,15 @@ describe("editing a movement", () => {
     });
 
     it("shows the refusal of a locked period", async () => {
+      const refusal = "Este movimiento está en un período bloqueado, así que su categoría no se puede cambiar. Para cambiarla, un propietario tiene que reabrir el período en Configuración.";
       const { sent } = await relabelling(EXPENSE, {
         "category.assign": () => {
-          throw apiError("2026-12-22 is on or before the lock date 2026-12-22", { code: "UNPROCESSABLE_CONTENT", appCode: "PERIOD_LOCKED" });
+          throw apiError(refusal, { code: "UNPROCESSABLE_CONTENT", appCode: "CATEGORY_LOCKED" });
         },
       });
       await userEvent.click(radio("Hogar"));
       await save();
-      expect(await panel().findByRole("alert")).toHaveTextContent("Esa fecha está en un período bloqueado");
+      expect(await panel().findByRole("alert")).toHaveTextContent(refusal);
       expect(screen.getByText(`editando ${EXPENSE.operationId}`)).toBeInTheDocument();
       expect(radio("Hogar")).toBeChecked();
       expect(sent()).toHaveLength(0);
