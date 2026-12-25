@@ -19,7 +19,7 @@ const currencies = new Map([ARS, USD, USDC, BTC].map((c) => [c.code, c]));
 
 /** Everything observable about a plan, as text, so two plans can be compared exactly. */
 const summary = (plan: PlannedEntry) => ({
-  postings: plan.postings.map((p) => [p.accountId, p.currency.code, p.amount.toFixed(), p.functionalAmount.toFixed(), p.rate.rate.toFixed(), p.rate.origin]),
+  postings: plan.postings.map((p) => [p.accountId, p.currency.code, p.amount.toFixed()]),
 });
 
 const usdc = (v: string) => Money.of(v, USDC);
@@ -100,32 +100,6 @@ describe("planOperation", () => {
     });
     const expected = planAdjustment(context(), { accountId: "bank-ars", direction: "INCREASE", amount: ars("50"), reason: "cash count" });
     expect(summary(planOperation(context(), command, currencies))).toEqual(summary(expected));
-  });
-
-  it("ignores a cost, an executed value and a rate override", () => {
-    const override = { rateOverrides: [{ base: "USDC", quote: "ARS", rate: "1300", reason: "receipt" }] };
-    const opening = parsePostCommand({
-      ...META,
-      ...override,
-      type: "OPENING_BALANCE",
-      accountId: "bank-usdc",
-      amount: { currency: "USDC", amount: "100" },
-      cost: { kind: "EXPLICIT", functional: { currency: "ARS", amount: "120000" } },
-    });
-    expect(summary(planOperation(context(), opening, currencies))).toEqual(summary(planOpeningBalance(context(), { accountId: "bank-usdc", amount: usdc("100") })));
-
-    const conversion = parsePostCommand({
-      ...META,
-      ...override,
-      type: "CONVERSION",
-      fromAccountId: "bank-usdc",
-      toAccountId: "bank-usd",
-      from: { currency: "USDC", amount: "1000" },
-      to: { currency: "USD", amount: "998" },
-      executedFunctional: { currency: "ARS", amount: "1250000" },
-    });
-    const planned = planConversion(context(), { fromAccountId: "bank-usdc", toAccountId: "bank-usd", from: usdc("1000"), to: Money.of("998", USD) });
-    expect(summary(planOperation(context(), conversion, currencies))).toEqual(summary(planned));
   });
 
   it("rejects a currency the ledger does not know", () => {

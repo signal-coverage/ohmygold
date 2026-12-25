@@ -16,7 +16,6 @@ export interface PostingContext {
   currencies: ReadonlyMap<string, Currency>;
   accounts: ReadonlyMap<string, Account>;
   system: SystemAccounts;
-  effectiveAt: Date;
 }
 
 export interface PlannedEntry {

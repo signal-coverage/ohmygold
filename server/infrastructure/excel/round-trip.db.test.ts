@@ -90,7 +90,7 @@ const booksOf = (tx: LedgerTx) =>
       categories: categories.map((c) => [c.name, c.type, c.icon, c.colour, c.status]).sort(),
       labels: entries.map((e) => [e.seq, categoryNames.get(labels.get(e.operationId) ?? "")] as const).sort((a, b) => a[0] - b[0]),
       accounts: info.map((a) => [a.name, a.kind, a.subtype, a.currency, a.status, a.openedAt, a.systemKey, a.parentId && names.get(a.parentId)]),
-      balances: Object.fromEntries([...computeBalances(entries)].map(([id, b]) => [names.get(id), [b.native.toFixed(), b.functional.toFixed()]])),
+      balances: Object.fromEntries([...computeBalances(entries)].map(([id, b]) => [names.get(id), b.native.toFixed()])),
       operations: operations
         .map((o) => [seqs.get(o.id), o.type, o.effectiveAt, o.effectiveDate, o.description, o.externalRef, o.reversesOperationId && seqs.get(o.reversesOperationId), o.supersedesOperationId && seqs.get(o.supersedesOperationId)])
         .sort((a, b) => Number(a[0]) - Number(b[0])),
@@ -144,7 +144,7 @@ describe("export, write, read and import on the real database", () => {
 
     const balances = (ledgerId: string) => deps.uow.run({ ledgerId, actor: OWNER, mode: "read" }, async (tx) => (await booksOf(tx)).balances);
     const original = await balances(source);
-    expect(original).toMatchObject({ "Cash ARS": ["75000", expect.any(String)], "Bank USD": ["100", expect.any(String)] });
+    expect(original).toMatchObject({ "Cash ARS": "75000", "Bank USD": "100" });
     expect(await balances(copy)).toEqual(original);
   });
 

@@ -14,7 +14,7 @@ export interface GetBalancesInput {
   recordedUpTo?: Date;
 }
 
-/** Native and functional balance of every account that has postings, as of an instant. */
+/** The balance of every account that has postings, as of an instant. */
 export async function getBalances(deps: UseCaseDeps, input: GetBalancesInput): Promise<{ asOf: string; lines: BalanceLine[] }> {
   const parsed = parseInput(schema, input);
   return readReport(deps, parsed, (ctx) => {

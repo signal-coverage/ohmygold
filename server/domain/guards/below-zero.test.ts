@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { accountsGoingBelowZero } from "@/server/domain/guards/below-zero";
 import { d } from "@/server/domain/money/decimal";
-import { identityRate } from "@/server/domain/rates/rates";
 import type { PostedEntry } from "@/server/domain/ledger/types";
 import { ARS, LEDGER_ID, at, makeAccounts } from "@/server/domain/testing/fixtures";
 
@@ -25,8 +24,6 @@ function entry(date: string, moves: Record<string, string>): PostedEntry {
       accountId,
       currency: ARS,
       amount: d(amount),
-      functionalAmount: d(amount),
-      rate: identityRate(effectiveAt),
     })),
   };
 }

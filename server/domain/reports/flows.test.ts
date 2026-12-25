@@ -17,7 +17,7 @@ const accounts = [
 ];
 
 /** A posting of `amount` of `currency`, debit positive. */
-const line = (account: string, currency: string, amount: string) => [account, currency, amount, amount] as const;
+const line = (account: string, currency: string, amount: string) => [account, currency, amount] as const;
 
 const salary = entry({ id: "e1", seq: 1, at: "2026-02-10T15:00:00Z", lines: [line("bank", "ARS", "1000"), line("salary", "ARS", "-1000")] });
 const lunch = entry({ id: "e2", seq: 2, at: "2026-03-05T15:00:00Z", lines: [line("food", "ARS", "300"), line("bank", "ARS", "-300")] });

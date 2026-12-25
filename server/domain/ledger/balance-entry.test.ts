@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { d } from "@/server/domain/money/decimal";
-import { identityRate } from "@/server/domain/rates/rates";
 import { AccountCurrencyMismatchError, CurrencyNettingError, UnknownAccountError, balanceEntry } from "@/server/domain/ledger/balance-entry";
 import type { PlannedPosting } from "@/server/domain/ledger/types";
-import { ARS, USD, USDC, at, makeAccounts } from "@/server/domain/testing/fixtures";
+import { ARS, USD, USDC, makeAccounts } from "@/server/domain/testing/fixtures";
 import type { Currency } from "@/server/domain/money/money";
 
-const when = at("2026-03-10T12:00:00Z");
 const accounts = makeAccounts();
 
 function p(accountId: string, currency: Currency, amount: string): PlannedPosting {
-  return { accountId, currency, amount: d(amount), functionalAmount: d(amount), rate: identityRate(when) };
+  return { accountId, currency, amount: d(amount) };
 }
 
 describe("balanceEntry", () => {

@@ -122,16 +122,35 @@ describe("prisma store, part 2", () => {
           operationId: operation.id,
           seq: await tx.ledgers.bumpSeq(),
           postings: [
-            { accountId: wallet, currency: eth, amount: smallest, functionalAmount: "0", rate: "1" },
-            { accountId: salary, currency: eth, amount: `-${smallest}`, functionalAmount: "0", rate: "1" },
-            { accountId: wallet, currency: eth, amount: widest, functionalAmount: "99999999999999999999.99", rate: "1" },
-            { accountId: salary, currency: eth, amount: `-${widest}`, functionalAmount: "-99999999999999999999.99", rate: "1" },
+            { accountId: wallet, currency: eth, amount: smallest },
+            { accountId: salary, currency: eth, amount: `-${smallest}` },
+            { accountId: wallet, currency: eth, amount: widest },
+            { accountId: salary, currency: eth, amount: `-${widest}` },
           ],
         }),
       );
     });
     const stored = await unitOfWork.run({ ledgerId, actor, mode: "read" }, (tx) => tx.entries.forOperation(operation.id));
     expect(stored?.postings.map((p) => p.amount.toFixed())).toEqual([smallest, `-${smallest}`, widest, `-${widest}`]);
+  });
+
+  // The table still requires the columns of the old valuation until they are dropped.
+  it("fills the old valuation columns with the amount itself, at rate 1", async () => {
+    const unitOfWork = applicationUnitOfWork();
+    const { ledgerId } = await seedLedgerVia(unitOfWork, actor);
+    const { cash, salary } = await accountsOf(unitOfWork, ledgerId);
+    const effectiveAt = new Date("2026-03-04T05:06:07.000Z");
+    await unitOfWork.run({ ledgerId, actor, mode: "write" }, async (tx) => {
+      const operation = newOperation();
+      await tx.operations.insert(operation);
+      await tx.entries.insert(newEntry({ operationId: operation.id, seq: await tx.ledgers.bumpSeq(), effectiveAt, postings: [{ accountId: cash, amount: "5.25" }, { accountId: salary, amount: "-5.25" }] }));
+    });
+    const { rows } = await database.query(
+      `SELECT "functionalAmount" = amount AS "sameAmount", rate = 1 AS "rateOne", "rateSource", "rateEffectiveAt", "rateOrigin", "rateId" FROM posting WHERE "ledgerId" = $1 ORDER BY position`,
+      [ledgerId],
+    );
+    const neutral = { sameAmount: true, rateOne: true, rateSource: "identity", rateEffectiveAt: effectiveAt, rateOrigin: "DERIVED", rateId: null };
+    expect(rows).toEqual([neutral, neutral]);
   });
 
   it("gives two entries of one transaction consecutive seqs", async () => {

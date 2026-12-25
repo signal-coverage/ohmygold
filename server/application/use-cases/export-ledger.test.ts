@@ -116,12 +116,6 @@ describe("exportLedger", () => {
     expect(data.operations.at(-1)).toMatchObject({ type: "REVERSAL", reverses: "OP-11" });
   });
 
-  it("leaves the rates a ledger holds out of the file", async () => {
-    const { doExport, run } = await setup();
-    expect(await run("read", (tx) => tx.rates.all())).toHaveLength(1);
-    expect((await doExport()).data).not.toHaveProperty("rates");
-  });
-
   it("exports reversals and corrections as pairs, in the order they were posted, never netted", async () => {
     const { doExport } = await setup();
     const { operations } = (await doExport()).data;
@@ -163,13 +157,6 @@ describe("exportLedger", () => {
       });
     }
     for (const row of data.journal) expect(accountKeys).toContain(row.accountKey);
-  });
-
-  it("writes no override, since no rate is read", async () => {
-    const { doExport, post, commands } = await setup();
-    const override = { base: "USDC", quote: "ARS", rate: "1300.25", reason: "agreed with employer" };
-    await post(commands.income({ effectiveAt: "2026-03-11T12:00:00.000Z", rateOverrides: [override] }));
-    expect((await doExport()).data.operations.at(-1)!.payload).not.toHaveProperty("rateOverrides");
   });
 
   it("totals the journal per account and currency, equal to the computed balances", async () => {

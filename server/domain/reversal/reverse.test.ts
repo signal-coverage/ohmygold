@@ -22,17 +22,10 @@ function inputFor(over: Partial<ReversalInput> = {}): ReversalInput {
 }
 
 describe("planReversal", () => {
-  it("mirrors every posting exactly, keeping the original rate snapshots", () => {
+  it("mirrors every posting exactly: same account and currency, the opposite amount", () => {
     const input = inputFor();
     const plan = planReversal(input);
-    expect(plan.mirror).toHaveLength(input.original.postings.length);
-    plan.mirror.forEach((m, i) => {
-      const o = input.original.postings[i];
-      expect(m.accountId).toBe(o.accountId);
-      expect(m.amount.plus(o.amount).isZero()).toBe(true);
-      expect(m.functionalAmount.plus(o.functionalAmount).isZero()).toBe(true);
-      expect(m.rate).toBe(o.rate);
-    });
+    expect(plan.mirror).toEqual(input.original.postings.map((o) => ({ accountId: o.accountId, currency: o.currency, amount: o.amount.negated() })));
   });
 
   it("dates the mirror today by default, not at the original date", () => {

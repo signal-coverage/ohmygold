@@ -22,5 +22,5 @@ export function planExpense(
     p.lines.reduce((sum, l) => sum.plus(l.amount.amount), d("0")),
     currencyOf(ctx, asset),
   );
-  return finishEntry(ctx, [...p.lines.map((l) => posting(ctx, l.accountId, l.amount)), posting(ctx, asset.id, total.negate())]);
+  return finishEntry(ctx, [...p.lines.map((l) => posting(l.accountId, l.amount)), posting(asset.id, total.negate())]);
 }

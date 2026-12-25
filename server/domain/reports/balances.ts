@@ -7,10 +7,8 @@ export interface BalanceLine {
   name: string;
   kind: AccountKind;
   currency?: string;
-  /** Native balance, debit positive. */
+  /** Balance in the account's currency, debit positive. */
   native: string;
-  /** Functional balance at the rates the postings carry, debit positive. */
-  functional: string;
 }
 
 /**
@@ -24,6 +22,6 @@ export function nativeBalances(entries: readonly PostedEntry[], accounts: readon
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || compareText(a.name, b.name) || compareText(a.id, b.id))
     .map((a) => {
       const b = balances.get(a.id)!;
-      return { accountId: a.id, name: a.name, kind: a.kind, ...(a.currency !== undefined && { currency: a.currency }), native: b.native.toFixed(), functional: b.functional.toFixed() };
+      return { accountId: a.id, name: a.name, kind: a.kind, ...(a.currency !== undefined && { currency: a.currency }), native: b.native.toFixed() };
     });
 }

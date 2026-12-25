@@ -19,9 +19,9 @@ export function planConversion(
   requirePositive(p.to, "El importe recibido");
 
   return finishEntry(ctx, [
-    posting(ctx, from.id, p.from.negate()),
-    posting(ctx, ctx.system.fxClearing(p.from.currency.code), p.from),
-    posting(ctx, to.id, p.to),
-    posting(ctx, ctx.system.fxClearing(p.to.currency.code), p.to.negate()),
+    posting(from.id, p.from.negate()),
+    posting(ctx.system.fxClearing(p.from.currency.code), p.from),
+    posting(to.id, p.to),
+    posting(ctx.system.fxClearing(p.to.currency.code), p.to.negate()),
   ]);
 }

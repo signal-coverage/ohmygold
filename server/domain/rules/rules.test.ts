@@ -3,7 +3,6 @@ import { CurrencyNettingError, balanceEntry } from "@/server/domain/ledger/balan
 import type { PlannedPosting } from "@/server/domain/ledger/types";
 import { d } from "@/server/domain/money/decimal";
 import { Money, type Currency } from "@/server/domain/money/money";
-import { identityRate } from "@/server/domain/rates/rates";
 import { planReversal } from "@/server/domain/reversal/reverse";
 import { planAdjustment } from "@/server/domain/rules/adjustment";
 import { planConversion } from "@/server/domain/rules/conversion";
@@ -15,15 +14,12 @@ import { InvalidOperationError, type PlannedEntry } from "@/server/domain/rules/
 import { ARS, BTC, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/server/domain/testing/fixtures";
 
 const NOW = at("2026-03-10T12:00:00Z");
-const ctx = () => makeContext({ effectiveAt: NOW });
+const ctx = () => makeContext();
 
-/** The planned postings as `account amount currency`. Each is also worth its own amount: see `posting` in `helpers.ts`. */
+/** The planned postings as `account amount currency`. */
 function rows(plan: PlannedEntry): string[] {
   expect(Object.keys(plan)).toEqual(["postings"]);
-  for (const p of plan.postings) {
-    expect(p.functionalAmount.toFixed()).toBe(p.amount.toFixed());
-    expect(p.rate).toEqual(identityRate(NOW));
-  }
+  for (const p of plan.postings) expect(Object.keys(p).sort()).toEqual(["accountId", "amount", "currency"]);
   return plan.postings.map((p) => `${p.accountId} ${p.amount.toFixed()} ${p.currency.code}`);
 }
 
@@ -141,13 +137,7 @@ describe("what a movement refuses", () => {
 });
 
 describe("balanceEntry", () => {
-  const posting = (accountId: string, currency: Currency, amount: string): PlannedPosting => ({
-    accountId,
-    currency,
-    amount: d(amount),
-    functionalAmount: d(amount),
-    rate: identityRate(NOW),
-  });
+  const posting = (accountId: string, currency: Currency, amount: string): PlannedPosting => ({ accountId, currency, amount: d(amount) });
 
   it("refuses amounts that only net across currencies", () => {
     const entry = [posting("bank-ars", ARS, "-100"), posting("bank-usd", USD, "100")];

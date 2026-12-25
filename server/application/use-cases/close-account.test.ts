@@ -49,7 +49,7 @@ describe("closeAccount", () => {
     expect(await statusOf(ids.cash)).toBe("CLOSED");
   });
 
-  it("names every currency still held, even when their functional values add to zero", async () => {
+  it("names every currency still held, even when the amounts add to zero", async () => {
     const { close, post, commands, ids, run, statusOf } = await setup();
     await post(commands.income());
     await run("write", async (tx) => {

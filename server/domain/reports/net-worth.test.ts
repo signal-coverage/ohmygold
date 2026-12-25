@@ -21,7 +21,7 @@ describe("netWorth", () => {
   /** `amount` into the account, out of the equity account, so the entry adds to zero. */
   const put = (accountId: string, currency: string, amount: string, at = "2026-03-01T00:00:00Z") => {
     const other = d(amount).negated().toFixed();
-    return entry({ id: `e${++seq}`, seq, at, lines: [[accountId, currency, amount, amount], ["open", currency, other, other]] });
+    return entry({ id: `e${++seq}`, seq, at, lines: [[accountId, currency, amount], ["open", currency, other]] });
   };
   const HELD = [
     put("bank", "ARS", "150000"),

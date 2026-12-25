@@ -96,7 +96,7 @@ export async function postInTx(
   else if (label === undefined && isCategoryType(command.type)) throw new ValidationError(["categoryId: elija una categoría"]);
 
   await ensureFxClearing(tx, fxClearingCodes(command), ids);
-  const ctx = await loadPostingContext(tx, command.effectiveAt);
+  const ctx = await loadPostingContext(tx);
   const planned = planOperation(ctx, command, ctx.currencies);
 
   const touched = [...new Set(planned.postings.map((p) => p.accountId))].map((id) => {

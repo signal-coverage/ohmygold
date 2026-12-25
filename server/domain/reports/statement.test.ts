@@ -10,9 +10,9 @@ const operations = new Map([
   ["op-e4", { description: "Split", type: "ADJUSTMENT" }],
 ]);
 
-const e1 = entry({ id: "e1", seq: 1, at: "2026-02-10T15:00:00Z", lines: [["bank", "ARS", "1000", "1000"], ["salary", "ARS", "-1000", "-1000"]] });
-const e2 = entry({ id: "e2", seq: 2, at: "2026-03-05T15:00:00Z", lines: [["food", "ARS", "300", "300"], ["bank", "ARS", "-300", "-300"]] });
-const e3 = entry({ id: "e3", seq: 3, at: "2026-03-06T15:00:00Z", kind: "REVERSAL", reverses: "e2", lines: [["food", "ARS", "-300", "-300"], ["bank", "ARS", "300", "300"]] });
+const e1 = entry({ id: "e1", seq: 1, at: "2026-02-10T15:00:00Z", lines: [["bank", "ARS", "1000"], ["salary", "ARS", "-1000"]] });
+const e2 = entry({ id: "e2", seq: 2, at: "2026-03-05T15:00:00Z", lines: [["food", "ARS", "300"], ["bank", "ARS", "-300"]] });
+const e3 = entry({ id: "e3", seq: 3, at: "2026-03-06T15:00:00Z", kind: "REVERSAL", reverses: "e2", lines: [["food", "ARS", "-300"], ["bank", "ARS", "300"]] });
 
 describe("accountStatement", () => {
   it("lists lines in seq order with the running balance after each", () => {
@@ -33,9 +33,9 @@ describe("accountStatement", () => {
       operations,
       from: "2026-03-01",
       entries: [
-        entry({ id: "u1", seq: 1, at: "2026-02-01T15:00:00Z", lines: [["dollars", "USD", "1000", "1250000"], ["opening", "USD", "-1000", "-1250000"]] }),
-        entry({ id: "u2", seq: 2, at: "2026-03-02T15:00:00Z", lines: [["food", "USD", "250", "312500"], ["dollars", "USD", "-250", "-312500"]] }),
-        entry({ id: "u3", seq: 3, at: "2026-03-03T15:00:00Z", lines: [["dollars", "USD", "100", "125000"], ["salary", "USD", "-100", "-125000"]] }),
+        entry({ id: "u1", seq: 1, at: "2026-02-01T15:00:00Z", lines: [["dollars", "USD", "1000"], ["opening", "USD", "-1000"]] }),
+        entry({ id: "u2", seq: 2, at: "2026-03-02T15:00:00Z", lines: [["food", "USD", "250"], ["dollars", "USD", "-250"]] }),
+        entry({ id: "u3", seq: 3, at: "2026-03-03T15:00:00Z", lines: [["dollars", "USD", "100"], ["salary", "USD", "-100"]] }),
       ],
     });
     expect(s).toStrictEqual({
@@ -58,7 +58,7 @@ describe("accountStatement", () => {
   });
 
   it("keeps a backdated entry recorded later in the opening balance", () => {
-    const backdated = entry({ id: "e6", seq: 6, at: "2026-02-20T15:00:00Z", lines: [["bank", "ARS", "50", "50"], ["salary", "ARS", "-50", "-50"]] });
+    const backdated = entry({ id: "e6", seq: 6, at: "2026-02-20T15:00:00Z", lines: [["bank", "ARS", "50"], ["salary", "ARS", "-50"]] });
     const s = accountStatement({ entries: [e1, e2, backdated], operations, account: bank, from: "2026-03-01" });
     expect(s.opening).toBe("1050");
     expect(s.lines.map((l) => l.running)).toEqual(["750"]);
@@ -71,7 +71,7 @@ describe("accountStatement", () => {
   });
 
   it("lists every posting of one entry on the account, in posting order", () => {
-    const split = entry({ id: "e4", seq: 4, at: "2026-03-07T15:00:00Z", lines: [["bank", "ARS", "-10", "-10"], ["food", "ARS", "30", "30"], ["bank", "ARS", "-20", "-20"]] });
+    const split = entry({ id: "e4", seq: 4, at: "2026-03-07T15:00:00Z", lines: [["bank", "ARS", "-10"], ["food", "ARS", "30"], ["bank", "ARS", "-20"]] });
     const s = accountStatement({ entries: [split], operations, account: bank });
     expect(s.lines.map((l) => [l.amount, l.running])).toEqual([["-10", "-10"], ["-20", "-30"]]);
   });
@@ -82,7 +82,7 @@ describe("accountStatement", () => {
   });
 
   it("keeps the day of an entry typed at 22:00", () => {
-    const late = entry({ id: "e5", seq: 5, at: "2026-02-28T22:00:00Z", lines: [["bank", "ARS", "5", "5"], ["salary", "ARS", "-5", "-5"]] });
+    const late = entry({ id: "e5", seq: 5, at: "2026-02-28T22:00:00Z", lines: [["bank", "ARS", "5"], ["salary", "ARS", "-5"]] });
     expect(accountStatement({ entries: [late], operations, account: bank }).lines[0]?.date).toBe("2026-02-28");
   });
 });

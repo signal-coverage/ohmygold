@@ -12,5 +12,5 @@ export function planAdjustment(
   if (p.reason.trim() === "") throw new InvalidOperationError("Un ajuste necesita un motivo");
 
   const change = p.direction === "INCREASE" ? p.amount : p.amount.negate();
-  return finishEntry(ctx, [posting(ctx, account.id, change), posting(ctx, ctx.system.unreconciledDifference, change.negate())]);
+  return finishEntry(ctx, [posting(account.id, change), posting(ctx.system.unreconciledDifference, change.negate())]);
 }

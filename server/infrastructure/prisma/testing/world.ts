@@ -7,7 +7,6 @@ import { createLedger } from "@/server/application/use-cases/create-ledger";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { postOperation } from "@/server/application/use-cases/post-operation";
 import type { Db } from "@/server/db/client";
-import { d } from "@/server/domain";
 import { createUnitOfWork } from "@/server/infrastructure/prisma/unit-of-work";
 
 export const OWNER: Actor = { userId: "u1" };
@@ -27,14 +26,7 @@ export async function openResultAccount(deps: UseCaseDeps, ledgerId: string, act
   return id;
 }
 
-/** A rate put straight into the store: no use case adds one any more, but a ledger can still hold them. */
-export async function storeRate(deps: UseCaseDeps, ledgerId: string, actor: Actor, { base, quote, rate }: { base: string; quote: string; rate: string }) {
-  await deps.uow.run({ ledgerId, actor, mode: "write" }, (tx) =>
-    tx.rates.add({ id: randomUUID(), base, quote, rate: d(rate), effectiveAt: new Date("2026-03-09T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" }),
-  );
-}
-
-/** A ledger created through `createLedger` (ARS), with USDC accounts, ARS cash, salary and food, and a USDC/ARS rate of 1200. */
+/** A ledger created through `createLedger` (ARS), with USDC accounts, ARS cash, salary and food. */
 export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
   const ledgerId = randomUUID();
   await createLedger(deps, { ledgerId, name: "End to end", functionalCurrency: "ARS", actor });
@@ -47,7 +39,6 @@ export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
     salary: await openResultAccount(deps, ledgerId, actor, { kind: "INCOME", name: "Salary", subtype: "SALARY" }),
     food: await openResultAccount(deps, ledgerId, actor, { kind: "EXPENSE", name: "Food", subtype: "FOOD" }),
   };
-  await storeRate(deps, ledgerId, actor, { base: "USDC", quote: "ARS", rate: "1200" });
 
   let counter = 0;
   const common = (over: Record<string, unknown>) => ({ idempotencyKey: `key-${randomUUID()}`, effectiveAt: NOON, description: `operation ${++counter}`, ...over });

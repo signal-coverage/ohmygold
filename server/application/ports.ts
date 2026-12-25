@@ -1,5 +1,5 @@
 import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
-import type { Account, AccountKind, Currency, Decimal, ExchangeRate, PostedEntry } from "@/server/domain";
+import type { Account, AccountKind, Currency, Decimal, PostedEntry } from "@/server/domain";
 
 // The write side's boundary with persistence. Use cases depend on these types only; `server/infrastructure`
 // implements them with Prisma and `testing/memory-store.ts` with plain arrays. Both must pass `runStoreContract`.
@@ -137,17 +137,6 @@ export interface NewAccount {
   openedAt: string;
 }
 
-export interface NewRate {
-  id: string;
-  base: string;
-  quote: string;
-  rate: Decimal;
-  effectiveAt: Date;
-  source: string;
-  sourceType: ExchangeRate["sourceType"];
-  supersedesId?: string;
-}
-
 export interface NewOperation {
   id: string;
   /** An `OperationType` or `REVERSAL`. */
@@ -268,13 +257,6 @@ export interface LedgerTx {
     update(id: string, patch: { status?: "OPEN" | "CLOSED"; name?: string }): Promise<void>;
     /** `systemKey -> accountId`. */
     systemKeys(): Promise<ReadonlyMap<string, string>>;
-  };
-  rates: {
-    /** Every rate of the pair, in either direction, effective at or before `at` (superseded ones included, R5). */
-    candidates(base: string, quote: string, at: Date): Promise<ExchangeRate[]>;
-    add(rate: NewRate): Promise<ExchangeRate>;
-    /** Every rate of the ledger, superseded ones included, ordered by `effectiveAt` then id. */
-    all(): Promise<ExchangeRate[]>;
   };
   operations: {
     byIdempotencyKey(key: string): Promise<OperationRecord | null>;

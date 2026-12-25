@@ -12,7 +12,6 @@ export function currencyCodesOf(command: PostCommand): string[] {
   switch (command.type) {
     case "OPENING_BALANCE":
       add(command.amount);
-      if (command.cost?.kind === "EXPLICIT") add(command.cost.functional);
       break;
     case "INCOME":
       for (const line of command.incomeLines) add(line.amount);
@@ -26,7 +25,6 @@ export function currencyCodesOf(command: PostCommand): string[] {
     case "CONVERSION":
       add(command.from);
       add(command.to);
-      add(command.executedFunctional);
       break;
     case "ADJUSTMENT":
       add(command.amount);
@@ -60,12 +58,11 @@ export async function ensureFxClearing(tx: LedgerTx, codes: readonly string[], i
 }
 
 /** Builds the context the domain planners run in. */
-export async function loadPostingContext(tx: LedgerTx, effectiveAt: Date): Promise<PostingContext> {
+export async function loadPostingContext(tx: LedgerTx): Promise<PostingContext> {
   return {
     currencies: new Map((await tx.currencies.all()).map((c) => [c.code, c])),
     accounts: new Map((await tx.accounts.all()).map((a) => [a.id, a])),
     system: systemAccountsFor(await tx.accounts.systemKeys()),
-    effectiveAt,
   };
 }
 

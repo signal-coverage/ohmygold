@@ -25,7 +25,7 @@ export function acct(
   };
 }
 
-/** `lines` are `[accountId, currencyCode, native, functional]`, debit positive. The functional currency of the fixtures is ARS. */
+/** `lines` are `[accountId, currencyCode, amount]`, debit positive. */
 export function entry(o: {
   id: string;
   seq: number;
@@ -33,7 +33,7 @@ export function entry(o: {
   op?: string;
   kind?: "POSTING" | "REVERSAL";
   reverses?: string;
-  lines: readonly (readonly [string, string, string, string])[];
+  lines: readonly (readonly [string, string, string])[];
 }): PostedEntry {
   const effectiveAt = new Date(o.at);
   return {
@@ -44,14 +44,7 @@ export function entry(o: {
     effectiveAt,
     kind: o.kind ?? "POSTING",
     ...(o.reverses !== undefined && { reversesEntryId: o.reverses }),
-    postings: o.lines.map(([accountId, code, native, functional], i) => ({
-      id: `${o.id}-p${i}`,
-      accountId,
-      currency: CURRENCIES[code] ?? ARS,
-      amount: d(native),
-      functionalAmount: d(functional),
-      rate: { rate: d("1"), source: "MANUAL", effectiveAt, origin: "TABLE" as const },
-    })),
+    postings: o.lines.map(([accountId, code, amount], i) => ({ id: `${o.id}-p${i}`, accountId, currency: CURRENCIES[code] ?? ARS, amount: d(amount) })),
   };
 }
 

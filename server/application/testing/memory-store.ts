@@ -14,7 +14,7 @@ import type {
   UnitOfWork,
 } from "@/server/application/ports";
 import { SYSTEM_CURRENCIES as CATALOG } from "@/server/application/system-currencies";
-import { d, type Account, type Currency, type Decimal, type ExchangeRate, type PostedEntry, type PostedPosting } from "@/server/domain";
+import { d, type Account, type Currency, type Decimal, type PostedEntry, type PostedPosting } from "@/server/domain";
 
 /** The store returns currencies as the domain knows them: no display name. */
 const SYSTEM_CURRENCIES: readonly Currency[] = CATALOG.map(({ code, kind, scale }) => ({ code, kind, scale }));
@@ -34,7 +34,6 @@ export interface LedgerData {
   members: readonly { userId: string; role: Role; displayCurrency?: string }[];
   currencies: readonly Currency[];
   accounts: readonly AccountRow[];
-  rates: readonly ExchangeRate[];
   operations: readonly OperationRecord[];
   entries: readonly PostedEntry[];
   audit: readonly AuditRecord[];
@@ -104,11 +103,10 @@ export function createMemoryStore(seed: Partial<MemoryState> = {}, opts: { clock
           if (mode === "write" && member.role === "VIEWER") throw new ForbiddenError("los lectores no pueden modificar el libro");
         }
         const holder: { data: LedgerData | undefined } = { data: committed };
-        const idTaken = (table: "account" | "rate", id: string) =>
-          [...state.ledgers.values()].some((l) => (table === "account" ? l.accounts : l.rates).some((row) => row.id === id));
+        const accountIdTaken = (id: string) => [...state.ledgers.values()].some((l) => l.accounts.some((row) => row.id === id));
         const memberImports = () =>
           [...state.ledgers.values()].filter((l) => l.ledger.id !== ledgerId && l.members.some((m) => m.userId === actor.userId)).flatMap((l) => l.imports);
-        const result = await fn(createTx(holder, { ledgerId, actorId: actor.userId, writable, clock, idTaken, memberImports }));
+        const result = await fn(createTx(holder, { ledgerId, actorId: actor.userId, writable, clock, accountIdTaken, memberImports }));
         if (writable && holder.data && !runOpts?.dryRun) state.ledgers.set(ledgerId, holder.data);
         return result;
       };
@@ -125,12 +123,12 @@ function createTx(
     actorId: string;
     writable: boolean;
     clock: Clock;
-    idTaken: (table: "account" | "rate", id: string) => boolean;
+    accountIdTaken: (id: string) => boolean;
     /** Imports into the actor's other ledgers. */
     memberImports: () => readonly ImportRecord[];
   },
 ): LedgerTx {
-  const { ledgerId, actorId, writable, clock, idTaken, memberImports } = env;
+  const { ledgerId, actorId, writable, clock, accountIdTaken, memberImports } = env;
   const data = (): LedgerData => {
     invariant(holder.data, `ledger ${ledgerId} does not exist`);
     return holder.data;
@@ -176,7 +174,6 @@ function createTx(
           members: [],
           currencies: [],
           accounts: [],
-          rates: [],
           operations: [],
           entries: [],
           audit: [],
@@ -260,7 +257,7 @@ function createTx(
         const { accounts } = data();
         invariant(a.kind !== "ASSET" && a.kind !== "LIABILITY" ? true : a.currency, `a ${a.kind} account needs a currency`);
         invariant(a.currency === undefined || hasCurrency(a.currency), `unknown currency ${a.currency}`);
-        if (idTaken("account", a.id)) throw new IdempotencyConflictError(a.id);
+        if (accountIdTaken(a.id)) throw new IdempotencyConflictError(a.id);
         invariant(a.systemKey === undefined || !accounts.some((x) => x.systemKey === a.systemKey), `system key ${a.systemKey} is already taken`);
         invariant(a.parentId === undefined || accounts.some((x) => x.id === a.parentId), `parent ${a.parentId} does not exist`);
         const row: AccountRow = {
@@ -290,26 +287,6 @@ function createTx(
       },
       async systemKeys() {
         return new Map(data().accounts.flatMap((a) => (a.systemKey === undefined ? [] : [[a.systemKey, a.id] as const])));
-      },
-    },
-
-    rates: {
-      async candidates(base, quote, at) {
-        return data().rates.filter(
-          (r) => ((r.base === base && r.quote === quote) || (r.base === quote && r.quote === base)) && r.effectiveAt.getTime() <= at.getTime(),
-        );
-      },
-      async add(r) {
-        const { rates } = data();
-        invariant(hasCurrency(r.base) && hasCurrency(r.quote), `unknown currency in ${r.base}/${r.quote}`);
-        invariant(r.supersedesId === undefined || rates.some((x) => x.id === r.supersedesId), `rate ${r.supersedesId} does not exist`);
-        if (idTaken("rate", r.id)) throw new IdempotencyConflictError(r.id);
-        const stored: ExchangeRate = { ...r, createdAt: clock.now() };
-        edit({ rates: [...rates, stored] });
-        return stored;
-      },
-      async all() {
-        return [...data().rates].sort((a, b) => a.effectiveAt.getTime() - b.effectiveAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       },
     },
 

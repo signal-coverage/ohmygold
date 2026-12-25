@@ -23,9 +23,8 @@ describe("loadPostingContext", () => {
   it("assembles the ledger's currencies, accounts and system accounts", async () => {
     await withLedger(async (tx) => {
       const keys = await tx.accounts.systemKeys();
-      const ctx = await loadPostingContext(tx, NOW);
+      const ctx = await loadPostingContext(tx);
       expect(ctx.currencies.get("USDC")?.scale).toBe(6);
-      expect(ctx.effectiveAt).toEqual(NOW);
       expect(ctx.system.openingBalances).toBe(keys.get(SYSTEM_KEYS.openingBalances));
       expect(ctx.system.unreconciledDifference).toBe(keys.get(SYSTEM_KEYS.unreconciledDifference));
       expect([...ctx.accounts.values()].some((a) => a.name === SEEDED.cashArs)).toBe(true);
@@ -46,7 +45,7 @@ describe("ensureFxClearing", () => {
       await ensureFxClearing(tx, ["USDC", "ARS"], ids);
       expect((await tx.accounts.all()).filter((a) => a.name.startsWith("Cambio de moneda"))).toHaveLength(2);
       const keys = await tx.accounts.systemKeys();
-      const ctx = await loadPostingContext(tx, NOW);
+      const ctx = await loadPostingContext(tx);
       expect(ctx.system.fxClearing("USDC")).toBe(keys.get("FX_CLEARING:USDC"));
     });
   });
@@ -65,14 +64,14 @@ describe("what a command needs", () => {
   const money = (currency: string) => ({ currency, amount: "1" });
 
   it("lists the distinct currencies a command mentions", () => {
-    const conversion = parsePostCommand({ ...META, type: "CONVERSION", fromAccountId: "a", toAccountId: "b", from: money("USDC"), to: money("USD"), executedFunctional: money("ARS") });
-    expect(currencyCodesOf(conversion).sort()).toEqual(["ARS", "USD", "USDC"]);
+    const conversion = parsePostCommand({ ...META, type: "CONVERSION", fromAccountId: "a", toAccountId: "b", from: money("USDC"), to: money("USD") });
+    expect(currencyCodesOf(conversion).sort()).toEqual(["USD", "USDC"]);
     const transfer = parsePostCommand({ ...META, type: "TRANSFER", fromAccountId: "a", toAccountId: "b", amount: money("USDC") });
     expect(currencyCodesOf(transfer)).toEqual(["USDC"]);
     const income = parsePostCommand({ ...META, type: "INCOME", assetAccountId: "a", incomeLines: [{ accountId: "i", amount: money("USDC") }] });
     expect(currencyCodesOf(income)).toEqual(["USDC"]);
-    const opening = parsePostCommand({ ...META, type: "OPENING_BALANCE", accountId: "a", amount: money("BTC"), cost: { kind: "EXPLICIT", functional: money("ARS") } });
-    expect(currencyCodesOf(opening).sort()).toEqual(["ARS", "BTC"]);
+    const opening = parsePostCommand({ ...META, type: "OPENING_BALANCE", accountId: "a", amount: money("BTC") });
+    expect(currencyCodesOf(opening)).toEqual(["BTC"]);
   });
 
   it("needs FX clearing accounts only for a conversion, in its two currencies", () => {

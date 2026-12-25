@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
 import type { Actor, LedgerScope, NewEntry, NewOperation, UnitOfWork } from "@/server/application/ports";
-import { RULE_VERSION, d, identityRate, type Currency, type DecimalInput } from "@/server/domain";
+import { RULE_VERSION, d, type Currency, type DecimalInput } from "@/server/domain";
 import { ARS } from "@/server/domain/testing/fixtures";
 
 export const OWNER: Actor = { userId: "u1" };
@@ -56,13 +56,11 @@ export function newOperation(over: Partial<NewOperation> = {}): NewOperation {
 export interface PostingSpec {
   accountId: string;
   amount: DecimalInput;
-  /** Defaults to ARS at rate 1, so `functionalAmount` equals `amount`. */
+  /** Defaults to ARS. */
   currency?: Currency;
-  functionalAmount?: DecimalInput;
-  rate?: DecimalInput;
 }
 
-/** A balanced-by-construction entry: callers pass the postings, this fills ids and rate snapshots. */
+/** A balanced-by-construction entry: callers pass the postings, this fills the ids. */
 export function newEntry(o: {
   operationId: string;
   seq: number;
@@ -80,13 +78,6 @@ export function newEntry(o: {
     effectiveAt,
     kind: o.kind ?? "POSTING",
     ...(o.reversesEntryId && { reversesEntryId: o.reversesEntryId }),
-    postings: o.postings.map((p) => ({
-      id: randomUUID(),
-      accountId: p.accountId,
-      currency: p.currency ?? ARS,
-      amount: d(p.amount),
-      functionalAmount: d(p.functionalAmount ?? p.amount),
-      rate: p.rate === undefined ? identityRate(effectiveAt) : { rate: d(p.rate), source: "MANUAL", effectiveAt, origin: "TABLE" },
-    })),
+    postings: o.postings.map((p) => ({ id: randomUUID(), accountId: p.accountId, currency: p.currency ?? ARS, amount: d(p.amount) })),
   };
 }

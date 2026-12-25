@@ -34,8 +34,8 @@ export function planIncome(
   if (!net.greaterThan(0)) throw new InvalidOperationError("Los descuentos deben ser menores que el ingreso");
 
   return finishEntry(ctx, [
-    posting(ctx, asset.id, Money.of(net, currencyOf(ctx, asset))),
-    ...p.incomeLines.map((l) => posting(ctx, l.accountId, l.amount.negate())),
-    ...deductions.map((l) => posting(ctx, l.accountId, l.amount)),
+    posting(asset.id, Money.of(net, currencyOf(ctx, asset))),
+    ...p.incomeLines.map((l) => posting(l.accountId, l.amount.negate())),
+    ...deductions.map((l) => posting(l.accountId, l.amount)),
   ]);
 }

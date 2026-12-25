@@ -20,7 +20,6 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
   const start = Date.parse("2026-03-01T12:00:00.000Z");
   const usdc = (amount: string) => ({ currency: "USDC", amount });
   const ars = (amount: string) => ({ currency: "ARS", amount });
-  const rate = (n: number) => ({ rateOverrides: [{ base: "USDC", quote: "ARS", rate: `${1000 + (n % 97)}.${10 + (n % 89)}`, reason: "bank rate" }] });
 
   const categories = CATEGORY_TYPES.map((type, i): CategoryRow => ({ at: { sheet: "Categories", row: i + 2 }, key: `CAT-${type}`, type, name: `Any ${type}`, icon: "other", colour: "neutral", status: "ACTIVE" }));
 
@@ -41,12 +40,12 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
     switch (i % 8) {
       case 1:
       case 4:
-        return post({ type: "INCOME", assetAccountId: bank, incomeLines: [{ accountId: salary, amount: usdc(`${20 + (i % 7)}.123456`) }], ...rate(i) });
+        return post({ type: "INCOME", assetAccountId: bank, incomeLines: [{ accountId: salary, amount: usdc(`${20 + (i % 7)}.123456`) }] });
       case 2:
         return post({ type: "CONVERSION", fromAccountId: cash, toAccountId: bank, from: ars("12345.67"), to: usdc("10.5") });
       case 3:
       case 5:
-        return post({ type: "EXPENSE", assetAccountId: bank, lines: [{ accountId: food, amount: usdc("23.9") }], ...rate(i) });
+        return post({ type: "EXPENSE", assetAccountId: bank, lines: [{ accountId: food, amount: usdc("23.9") }] });
       case 6:
         return post({ type: "TRANSFER", fromAccountId: cash, toAccountId: savings, amount: ars("100.01") });
       case 7:

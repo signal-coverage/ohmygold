@@ -40,7 +40,7 @@ export function makeAccounts(): Map<string, Account> {
 }
 
 /** A PostingContext for tests. */
-export function makeContext(opts: { effectiveAt?: Date } = {}): PostingContext {
+export function makeContext(): PostingContext {
   return {
     currencies: new Map([ARS, USD, USDC, BTC].map((c) => [c.code, c])),
     accounts: makeAccounts(),
@@ -49,7 +49,6 @@ export function makeContext(opts: { effectiveAt?: Date } = {}): PostingContext {
       unreconciledDifference: "sys-unreconciled",
       fxClearing: (code) => `sys-fxclr-${code.toLowerCase()}`,
     },
-    effectiveAt: opts.effectiveAt ?? at("2026-03-10T12:00:00Z"),
   };
 }
 

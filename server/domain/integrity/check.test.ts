@@ -42,7 +42,6 @@ function cleanSnapshot(): IntegritySnapshot {
   const e3 = postEntry({ postings: reversal.mirror }, { id: "E3", seq: 3, effectiveAt: reversal.effectiveAt, kind: "REVERSAL", reversesEntryId: "E2" });
   return {
     ledgerId: LEDGER_ID,
-    functional: ARS,
     accounts: [...makeAccounts().values()],
     entries: [e1, e2, e3],
     assertions: [{ accountId: "bank-usdc", asOf: at("2026-03-10T12:30:00Z"), nativeAmount: d("1000") }],
@@ -57,7 +56,6 @@ function transferSnapshot(moveQty = "400"): IntegritySnapshot {
   const spent = planExpense(makeContext(), { assetAccountId: "wallet-usdc-2", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] });
   return {
     ledgerId: LEDGER_ID,
-    functional: ARS,
     accounts: [...makeAccounts().values()],
     entries: [
       postEntry(salary, { id: "E1", seq: 1, effectiveAt: at("2026-03-10T12:00:00Z") }),
@@ -83,10 +81,9 @@ function withAccount(s: IntegritySnapshot, id: string, patch: Partial<Account>):
 }
 
 describe("computeBalances", () => {
-  it("sums native and functional per account", () => {
+  it("sums per account", () => {
     const balances = computeBalances(cleanSnapshot().entries);
     expect(balances.get("bank-usdc")?.native.toString()).toBe("1000");
-    expect(balances.get("bank-usdc")?.functional.toString()).toBe("1000");
     expect(balances.get("bank-usd")?.native.toString()).toBe("0");
   });
 });
@@ -94,12 +91,6 @@ describe("computeBalances", () => {
 describe("checkIntegrity", () => {
   it("finds nothing wrong in a consistent ledger", () => {
     expect(checkIntegrity(cleanSnapshot())).toEqual([]);
-  });
-
-  it("does not check a functional amount against its rate", () => {
-    const base = cleanSnapshot();
-    const { rate } = base.entries[0].postings[0];
-    expect(checkIntegrity(withPosting(base, "E1", 0, { rate: { ...rate, rate: d("999") } }))).toEqual([]);
   });
 
   it("flags native amounts that do not net to zero per currency", () => {
@@ -111,7 +102,6 @@ describe("checkIntegrity", () => {
     const opening = planOpeningBalance(makeContext(), { accountId: "bank-ars", amount: Money.of("100", ARS) });
     const s: IntegritySnapshot = {
       ledgerId: LEDGER_ID,
-      functional: ARS,
       accounts: [...makeAccounts().values()],
       entries: [postEntry(opening, { id: "E1", seq: 1, effectiveAt: at("2026-03-10T12:00:00Z") })],
       assertions: [],
@@ -142,11 +132,19 @@ describe("checkIntegrity", () => {
     expect(codes(withAccount(cleanSnapshot(), "bank-usdc", { status: "CLOSED" }))).toContain("CLOSED_ACCOUNT_NONZERO");
   });
 
-  it("flags a closed foreign account with zero native but leftover functional value", () => {
-    const base = cleanSnapshot();
-    const e1 = base.entries[0].postings[0];
-    const drifted = withPosting({ ...base, entries: base.entries.slice(0, 2) }, "E1", 0, { functionalAmount: e1.functionalAmount.plus("100000") });
-    expect(codes(withAccount(drifted, "bank-usdc", { status: "CLOSED" }))).toContain("CLOSED_ACCOUNT_NONZERO");
+  it("flags a closed account whose currencies only cancel each other out, checking each on its own", () => {
+    const spent = planExpense(makeContext(), { assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: Money.of("10", USDC) }] });
+    const pesos = planExpense(makeContext(), { assetAccountId: "bank-ars", lines: [{ accountId: "expense-food", amount: Money.of("10", ARS) }] });
+    const refunded = pesos.postings.map((p) => ({ ...p, amount: p.amount.negated() }));
+    const s: IntegritySnapshot = {
+      ledgerId: LEDGER_ID,
+      accounts: [...makeAccounts().values()],
+      entries: [postEntry({ postings: [...spent.postings, ...refunded] }, { id: "E1", seq: 1, effectiveAt: at("2026-03-10T12:00:00Z") })],
+      assertions: [],
+    };
+    expect(checkIntegrity(s)).toEqual([]);
+    const closed = checkIntegrity(withAccount(s, "expense-food", { status: "CLOSED" }));
+    expect(closed.map((f) => [f.code, f.accountId])).toEqual([["CLOSED_ACCOUNT_NONZERO", "expense-food"]]);
   });
 
   it("flags a balance assertion that disagrees with the derived balance as of its date", () => {
@@ -167,13 +165,6 @@ describe("checkIntegrity", () => {
     expect(checkIntegrity(drifted).find((f) => f.code === "CURRENCY_NOT_NETTED")?.message).toBe("El asiento E1 tiene un neto de 1.000,5 USDC");
   });
 
-  it("flags a currency with zero native balance but non-zero functional balance (R20)", () => {
-    const base = cleanSnapshot();
-    const withoutReversal = { ...base, entries: base.entries.slice(0, 2) };
-    const s = withPosting(withoutReversal, "E2", 0, { functionalAmount: d("-950") });
-    expect(codes(s)).toContain("CURRENCY_INVARIANT");
-  });
-
   it("flags a broken audit chain", () => {
     const s = cleanSnapshot();
     const audit = (s.audit ?? []).map((row, i) => (i === 1 ? { ...row, payload: { entry: "FORGED" } } : row));
@@ -184,11 +175,5 @@ describe("checkIntegrity", () => {
     expect(checkIntegrity(transferSnapshot())).toEqual([]);
   });
 
-  it("applies the R20 invariant per account, even when another account holds the currency", () => {
-    const base = transferSnapshot("1000");
-    const source = base.entries[1].postings[0];
-    const tampered = withPosting(base, "E2", 0, { functionalAmount: source.functionalAmount.plus("1") });
-    const found = checkIntegrity(tampered).filter((f) => f.code === "CURRENCY_INVARIANT");
-    expect(found.map((f) => f.accountId)).toEqual(["bank-usdc"]);
-  });
+
 });

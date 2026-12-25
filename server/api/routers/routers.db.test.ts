@@ -5,7 +5,7 @@ import { appRouter, createCaller } from "@/server/api/root";
 import { createDb, type Db } from "@/server/db/client";
 import { migratedDatabase, newId } from "@/server/db/testing/database";
 import { defaultCategories } from "@/server/application/testing/default-categories";
-import { openResultAccount, realDeps, storeRate } from "@/server/infrastructure/prisma/testing/world";
+import { openResultAccount, realDeps } from "@/server/infrastructure/prisma/testing/world";
 
 const database = migratedDatabase();
 let db: Db;
@@ -29,9 +29,8 @@ async function addMember(ledgerId: string, userId: string, role: "VIEWER" | "EDI
 }
 
 /**
- * A ledger with ARS functional, USDC bank, ARS cash, salary, food and a USDC/ARS rate. All built through the API but the
- * salary and food accounts, which it refuses to open (books made before categories hold such accounts), and the rate,
- * which it has no procedure for.
+ * A ledger with ARS functional, USDC bank, ARS cash, salary and food. All built through the API but the
+ * salary and food accounts, which it refuses to open (books made before categories hold such accounts).
  */
 async function bootstrap(userId = `owner-${randomUUID()}`) {
   const w = world();
@@ -46,7 +45,6 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
     salary: await openResultAccount(w.deps, ledgerId, { userId }, { kind: "INCOME", name: "Salary", subtype: "SALARY" }),
     food: await openResultAccount(w.deps, ledgerId, { userId }, { kind: "EXPENSE", name: "Food", subtype: "FOOD" }),
   };
-  await storeRate(w.deps, ledgerId, { userId }, { base: "USDC", quote: "ARS", rate: "1200" });
   const command = (over: Record<string, unknown>) => ({ idempotencyKey: `key-${randomUUID()}`, effectiveAt: NOON, description: "an operation", ...over });
   const commands = {
     income: (amount: string, over: Record<string, unknown> = {}) => command({ type: "INCOME", assetAccountId: ids.bank, incomeLines: [{ accountId: ids.salary, amount: { currency: "USDC", amount } }], ...over }),
@@ -54,7 +52,7 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
     sell: (usdc: string, ars: string, over: Record<string, unknown> = {}) =>
       command({ type: "CONVERSION", fromAccountId: ids.bank, toAccountId: ids.cash, from: { currency: "USDC", amount: usdc }, to: { currency: "ARS", amount: ars }, ...over }),
     /** USDC to spend, without a movement that would need a category. */
-    funds: (amount: string, over: Record<string, unknown> = {}) => command({ type: "OPENING_BALANCE", accountId: ids.bank, amount: { currency: "USDC", amount }, cost: { kind: "ASSUMED_AT_MARKET" }, ...over }),
+    funds: (amount: string, over: Record<string, unknown> = {}) => command({ type: "OPENING_BALANCE", accountId: ids.bank, amount: { currency: "USDC", amount }, ...over }),
   };
   const filed = defaultCategories(w.deps.uow, ledgerId, { userId });
   /** Posts through the API under a category of the command's type. */
@@ -249,9 +247,8 @@ describe("wallet router", () => {
       api.operation.post({ ledgerId, command: { idempotencyKey: randomUUID(), effectiveAt: NOON, ...command }, categoryId });
     const leisure = await newCategory(api, ledgerId, "EXPENSE", "Ocio");
     const usd = (amount: string) => ({ currency: "USD", amount });
-    await post({ type: "OPENING_BALANCE", accountId: id("Dólares"), amount: usd("100"), cost: { kind: "EXPLICIT", functional: { currency: "ARS", amount: "100000" } }, effectiveAt: "2000-01-01T00:00:00.000Z", description: "Saldo inicial" });
-    const rateOverrides = [{ base: "USD", quote: "ARS", rate: "1000", reason: "test rate" }];
-    await post({ type: "EXPENSE", assetAccountId: id("Dólares"), lines: [{ accountId: id("Gastos"), amount: usd("10") }], description: "Ocio", rateOverrides }, leisure);
+    await post({ type: "OPENING_BALANCE", accountId: id("Dólares"), amount: usd("100"), effectiveAt: "2000-01-01T00:00:00.000Z", description: "Saldo inicial" });
+    await post({ type: "EXPENSE", assetAccountId: id("Dólares"), lines: [{ accountId: id("Gastos"), amount: usd("10") }], description: "Ocio" }, leisure);
 
     // Dollars have the movements, so they come before the pesos the book was made with.
     expect((await api.wallet.overview({ ledgerId })).available).toEqual([
@@ -304,7 +301,6 @@ describe("wallet router", () => {
         type: "INCOME",
         assetAccountId: id("Dólares"),
         incomeLines: [{ accountId: id("Ingresos"), amount: { currency: "USD", amount: "10" } }],
-        rateOverrides: [{ base: "USD", quote: "ARS", rate: "1100", reason: "test rate" }],
         effectiveAt: NOON,
         description: "Sueldo",
         externalRef: "bank-1",

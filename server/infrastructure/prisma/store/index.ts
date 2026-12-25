@@ -9,7 +9,6 @@ import { createImports } from "@/server/infrastructure/prisma/store/imports";
 import { createLedgers } from "@/server/infrastructure/prisma/store/ledgers";
 import { createMembers } from "@/server/infrastructure/prisma/store/members";
 import { createOperations } from "@/server/infrastructure/prisma/store/operations";
-import { createRates } from "@/server/infrastructure/prisma/store/rates";
 import type { DbTx, StoreEnv } from "@/server/infrastructure/prisma/types";
 
 /** Composes the repositories over one transaction. */
@@ -20,7 +19,6 @@ export function createLedgerTx(tx: DbTx, env: StoreEnv): LedgerTx {
     members: createMembers(tx, env, currencies),
     currencies: currencies.repo,
     accounts: createAccounts(tx, env, currencies),
-    rates: createRates(tx, env, currencies),
     operations: createOperations(tx, env),
     entries: createEntries(tx, env, currencies),
     audit: createAudit(tx, env),

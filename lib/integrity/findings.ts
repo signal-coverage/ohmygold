@@ -16,7 +16,6 @@ export const FINDING_LABELS: Readonly<Record<Finding["code"], string>> = {
   SEQ_GAP: "Falta un asiento en la secuencia",
   CLOSED_ACCOUNT_NONZERO: "Una cuenta cerrada tiene saldo",
   ASSERTION_MISMATCH: "El saldo declarado no coincide",
-  CURRENCY_INVARIANT: "Una cuenta vacía todavía tiene valor",
   AUDIT_CHAIN_BROKEN: "El registro de auditoría no se verifica",
 };
 

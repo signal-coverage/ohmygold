@@ -8,5 +8,5 @@ export function planOpeningBalance(ctx: PostingContext, p: { accountId: string; 
   requirePositive(p.amount, "El saldo inicial");
 
   const held = account.kind === "ASSET" ? p.amount : p.amount.negate();
-  return finishEntry(ctx, [posting(ctx, account.id, held), posting(ctx, ctx.system.openingBalances, held.negate())]);
+  return finishEntry(ctx, [posting(account.id, held), posting(ctx.system.openingBalances, held.negate())]);
 }

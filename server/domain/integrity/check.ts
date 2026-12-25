@@ -2,7 +2,6 @@ import { type AuditRow, verifyChain } from "@/server/domain/audit/chain";
 import { computeBalances } from "@/server/domain/integrity/balances";
 import type { Account, PostedEntry, PostedPosting } from "@/server/domain/ledger/types";
 import { Decimal, d } from "@/server/domain/money/decimal";
-import type { Currency } from "@/server/domain/money/money";
 import { figureText } from "@/server/domain/money/number-format";
 
 export type IntegrityCode =
@@ -13,7 +12,6 @@ export type IntegrityCode =
   | "SEQ_GAP"
   | "CLOSED_ACCOUNT_NONZERO"
   | "ASSERTION_MISMATCH"
-  | "CURRENCY_INVARIANT"
   | "AUDIT_CHAIN_BROKEN";
 
 export interface IntegrityFinding {
@@ -25,7 +23,6 @@ export interface IntegrityFinding {
 
 export interface IntegritySnapshot {
   ledgerId: string;
-  functional: Currency;
   accounts: readonly Account[];
   entries: readonly PostedEntry[];
   assertions: readonly { accountId: string; asOf: Date; nativeAmount: Decimal }[];
@@ -55,11 +52,9 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
       if (seq !== index + 1) add({ code: "SEQ_GAP", message: `Se esperaba el asiento número ${index + 1} y se encontró el ${seq}` });
     });
 
-  const balances = computeBalances(s.entries);
+  const holding = accountsHolding(s.entries);
   for (const account of s.accounts) {
-    const balance = balances.get(account.id);
-    const leftover = balance && (!balance.native.isZero() || !balance.functional.isZero());
-    if (account.status === "CLOSED" && leftover) {
+    if (account.status === "CLOSED" && holding.has(account.id)) {
       add({ code: "CLOSED_ACCOUNT_NONZERO", accountId: account.id, message: `La cuenta cerrada ${account.id} todavía tiene saldo` });
     }
   }
@@ -76,8 +71,6 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
     }
   }
 
-  checkCurrencyInvariant(s, balances, add);
-
   if (s.audit && !verifyChain(s.audit).ok) {
     add({ code: "AUDIT_CHAIN_BROKEN", message: "La cadena de hashes de auditoría no se verifica" });
   }
@@ -85,6 +78,16 @@ export function checkIntegrity(s: IntegritySnapshot): IntegrityFinding[] {
 }
 
 const figure = (value: Decimal) => figureText(value.toFixed());
+
+/** The accounts with something left in any currency. Each currency is judged on its own, as closing an account does. */
+function accountsHolding(entries: readonly PostedEntry[]): ReadonlySet<string> {
+  const totals = new Map<string, { accountId: string; total: Decimal }>();
+  for (const { accountId, currency, amount } of entries.flatMap((e) => e.postings)) {
+    const key = JSON.stringify([accountId, currency.code]);
+    totals.set(key, { accountId, total: amount.plus(totals.get(key)?.total ?? d("0")) });
+  }
+  return new Set([...totals.values()].filter((t) => !t.total.isZero()).map((t) => t.accountId));
+}
 
 function checkBalance(entry: PostedEntry, add: (f: IntegrityFinding) => void): void {
   const native = new Map<string, Decimal>();
@@ -118,35 +121,8 @@ function checkMirror(entry: PostedEntry, original: PostedEntry | undefined, add:
       return (
         p.accountId === o.accountId &&
         p.currency.code === o.currency.code &&
-        p.amount.plus(o.amount).isZero() &&
-        p.functionalAmount.plus(o.functionalAmount).isZero() &&
-        p.rate.rate.equals(o.rate.rate) &&
-        p.rate.source === o.rate.source
+        p.amount.plus(o.amount).isZero()
       );
     });
   if (!mirrors) add({ code: "REVERSAL_NOT_MIRROR", entryId: entry.id, message: `La anulación ${entry.id} no es el reflejo exacto de ${entry.reversesEntryId}` });
-}
-
-/** A non-system asset account in a currency other than the functional one. */
-function isForeignAsset(account: Account, functional: Currency): boolean {
-  return account.kind === "ASSET" && !account.isSystem && !!account.currency && account.currency !== functional.code;
-}
-
-/** R20, per account: zero native balance implies zero functional balance. */
-function checkCurrencyInvariant(
-  s: IntegritySnapshot,
-  balances: ReturnType<typeof computeBalances>,
-  add: (f: IntegrityFinding) => void,
-): void {
-  for (const account of s.accounts) {
-    if (!isForeignAsset(account, s.functional)) continue;
-    const balance = balances.get(account.id);
-    if (balance && balance.native.isZero() && !balance.functional.isZero()) {
-      add({
-        code: "CURRENCY_INVARIANT",
-        accountId: account.id,
-        message: `La cuenta ${account.id} tiene saldo cero pero le queda un valor funcional de ${figure(balance.functional)}`,
-      });
-    }
-  }
 }

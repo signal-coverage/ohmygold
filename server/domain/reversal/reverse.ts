@@ -44,7 +44,7 @@ export interface ReversalPlan {
 /**
  * R2, R9, R12: the exact mirror of an entry, dated `requestedEffectiveAt`, in an open period. Without one it takes now, or
  * the original's own instant when that is later; callers ask for the original's date unless it is locked
- * (`reversalDateFor`). It copies amounts and the original rate snapshot (never looks a rate up).
+ * (`reversalDateFor`).
  */
 export function planReversal(input: ReversalInput): ReversalPlan {
   const { original } = input;
@@ -74,12 +74,6 @@ export function planReversal(input: ReversalInput): ReversalPlan {
     isReversalMirror: true,
   });
 
-  const mirror = original.postings.map((p) => ({
-    accountId: p.accountId,
-    currency: p.currency,
-    amount: p.amount.negated(),
-    functionalAmount: p.functionalAmount.negated(),
-    rate: p.rate,
-  }));
+  const mirror = original.postings.map((p) => ({ accountId: p.accountId, currency: p.currency, amount: p.amount.negated() }));
   return { mirror, effectiveAt, effectiveDate };
 }

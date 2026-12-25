@@ -237,8 +237,7 @@ describe("recordWalletMovement", () => {
 
   describe("dollars need no rate", () => {
     it("saves an expense in a book with no rate, as its amounts alone", async () => {
-      const { record, movement, amountsOf, operationOf, run } = await setup();
-      expect(await run("read", (tx) => tx.rates.all())).toEqual([]);
+      const { record, movement, amountsOf, operationOf } = await setup();
       const lunch = await record(movement.expense("Dólares", "10", "2026-03-05"));
       expect(await amountsOf(lunch.operationId)).toEqual(["-10 USD", "10 USD"]);
       expect((await operationOf(lunch.operationId)).payload).not.toHaveProperty("rateOverrides");

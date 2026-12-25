@@ -50,15 +50,14 @@ describe("write side, end to end on the real database", () => {
 
     const sql = (
       await database.query(
-        `SELECT "accountId"::text AS id, sum(amount)::text AS native, sum("functionalAmount")::text AS functional FROM posting WHERE "ledgerId" = $1 GROUP BY "accountId"`,
+        `SELECT "accountId"::text AS id, sum(amount)::text AS native FROM posting WHERE "ledgerId" = $1 GROUP BY "accountId"`,
         [ledgerId],
       )
-    ).rows as { id: string; native: string; functional: string }[];
+    ).rows as { id: string; native: string }[];
     const derived = computeBalances(entries);
     expect(sql.length).toBeGreaterThan(0);
     for (const row of sql) {
       expect(d(row.native).equals(derived.get(row.id)?.native ?? d("0")), `native balance of ${row.id}`).toBe(true);
-      expect(d(row.functional).equals(derived.get(row.id)?.functional ?? d("0")), `functional balance of ${row.id}`).toBe(true);
     }
     // 1000 earned, 10 and 6 spent, 100 sitting in the wallet: the sale was reversed, so nothing left the bank for pesos.
     expect(d(sql.find((r) => r.id === ids.bank)?.native ?? "0").toFixed()).toBe("890");

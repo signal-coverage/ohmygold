@@ -33,7 +33,6 @@ export async function runIntegrityCheck(deps: UseCaseDeps, input: RunIntegrityCh
 
       const findings = checkIntegrity({
         ledgerId: input.ledgerId,
-        functional: ledger.functional,
         accounts,
         entries,
         assertions: assertions.map((a) => ({ accountId: a.accountId, asOf: a.asOf, nativeAmount: a.nativeAmount })),

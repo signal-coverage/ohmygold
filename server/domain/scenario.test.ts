@@ -10,7 +10,7 @@ import {
   type PlannedEntry,
   type PostedEntry,
 } from "@/server/domain";
-import { ARS, LEDGER_ID, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/server/domain/testing/fixtures";
+import { LEDGER_ID, USD, USDC, at, makeAccounts, makeContext, postEntry } from "@/server/domain/testing/fixtures";
 
 
 /** A tiny in-memory ledger that applies planned entries the way the persistence layer will. */
@@ -59,7 +59,7 @@ class Harness {
   }
 
   integrity() {
-    return checkIntegrity({ ledgerId: LEDGER_ID, functional: ARS, accounts: [...makeAccounts().values()], entries: this.entries, assertions: [] });
+    return checkIntegrity({ ledgerId: LEDGER_ID, accounts: [...makeAccounts().values()], entries: this.entries, assertions: [] });
   }
 
   balance(accountId: string) {

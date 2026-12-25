@@ -20,5 +20,5 @@ export function planTransfer(
   }
   requirePositive(p.amount, "El importe de la transferencia");
 
-  return finishEntry(ctx, [posting(ctx, from.id, p.amount.negate()), posting(ctx, to.id, p.amount)]);
+  return finishEntry(ctx, [posting(from.id, p.amount.negate()), posting(to.id, p.amount)]);
 }

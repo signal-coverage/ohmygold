@@ -15,19 +15,6 @@ export {
 } from "@/server/domain/guards/postable";
 export { accountsGoingBelowZero, type BelowZeroAccount } from "@/server/domain/guards/below-zero";
 
-export {
-  InvalidRateError,
-  RateNotFoundError,
-  StaleRateError,
-  identityRate,
-  lookupRate,
-  overrideRate,
-  type ExchangeRate,
-  type RateOrigin,
-  type RateQuery,
-  type RateSnapshot,
-} from "@/server/domain/rates/rates";
-
 export type { Account, AccountKind, PlannedPosting, PostedEntry, PostedPosting } from "@/server/domain/ledger/types";
 export {
   AccountCurrencyMismatchError,

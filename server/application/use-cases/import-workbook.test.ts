@@ -121,12 +121,6 @@ describe("importWorkbook", () => {
     expect(records).toMatchObject([{ exportCode: data.meta.exportCode, fileHash: FILE_HASH, importedAt: world.clock.now(), resultingLedgerId: ledgerId, createdBy: "u1" }]);
   });
 
-  it("stores no rate", async () => {
-    const { doImport, inCopy } = await setup();
-    const { ledgerId } = await doImport();
-    expect(await inCopy(ledgerId, (tx) => tx.rates.all())).toEqual([]);
-  });
-
   it("leaves one audit row with the file's hash and counts, not its cells", async () => {
     const { data, doImport, inCopy } = await setup();
     const { ledgerId } = await doImport();

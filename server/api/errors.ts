@@ -3,7 +3,7 @@ import { ApplicationError } from "@/server/application/errors";
 import { DomainError } from "@/server/domain";
 
 /** Domain errors that mean "the input is malformed", as opposed to "the request is valid but the books refuse it". */
-const MALFORMED_INPUT = new Set(["DECIMAL_INVALID", "AMOUNT_PRECISION", "QTY_INVALID", "RATE_INVALID", "OPERATION_INVALID"]);
+const MALFORMED_INPUT = new Set(["DECIMAL_INVALID", "AMOUNT_PRECISION", "QTY_INVALID", "OPERATION_INVALID"]);
 
 /** A concurrency error carries the database's own text; the caller only needs to know a retry is the answer. */
 const CONCURRENCY_MESSAGE = "El libro estaba ocupado. Inténtelo de nuevo.";
