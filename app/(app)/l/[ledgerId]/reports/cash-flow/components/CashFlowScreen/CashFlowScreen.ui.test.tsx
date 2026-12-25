@@ -41,11 +41,9 @@ describe("cash flow report", () => {
     expect(inputsOf("report.cashFlow")).toEqual([{ ledgerId: LEDGER_A, from: "2026-11-01", to: "2026-12-31", recordedUpTo: "2026-12-21T02:59:59.999Z" }]);
   });
 
-  it("says that money came in net of withholdings and that nothing is converted", async () => {
+  it("says that nothing is converted", async () => {
     await setup();
-    expect(
-      await screen.findByText("Cada moneda por separado, sin convertir. Entradas es lo que llegó a sus cuentas, ya descontadas las retenciones. Según lo registrado al final del 20 dic 2026."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Cada moneda por separado, sin convertir. Según lo registrado al final del 20 dic 2026.")).toBeInTheDocument();
   });
 
   it("says when there was no money to report", async () => {

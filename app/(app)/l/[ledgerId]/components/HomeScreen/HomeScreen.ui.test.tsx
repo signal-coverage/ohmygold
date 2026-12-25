@@ -173,6 +173,17 @@ describe("spending by category", () => {
     expect(within(region("Gasto por categoría")).getByRole("listitem", { name: /Ocio/ })).toHaveTextContent("100%");
   });
 
+  it("shows a category that ended below zero with its sign and no share, drawing no arc for it", async () => {
+    const food = { categoryId: "food", name: "Comida", icon: "food", colour: "orange", amount: "-600" } as const;
+    await setup({ "wallet.overview": () => overview({ spending: [{ currency: "ARS", total: "-600", categories: [food] }] }) });
+    await loaded();
+    const row = within(region("Gasto por categoría")).getByRole("listitem", { name: /Comida/ });
+    expect(row).toHaveTextContent("\u2212600,00 ARS");
+    expect(row).not.toHaveTextContent("%");
+    expect(row.querySelector(".chip")).toBeNull();
+    expect(region("Gasto por categoría").querySelectorAll("svg circle")[1]).toHaveAttribute("stroke-dasharray", "0 100");
+  });
+
   it("says when nothing was spent this month", async () => {
     await setup({ "wallet.overview": () => overview({ spending: [{ currency: "ARS", total: "0", categories: [] }] }) });
     await loaded();
@@ -192,6 +203,15 @@ describe("this month", () => {
       expect(tile.querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(6);
       expect(tile.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     }
+  });
+
+  it("shows a month below zero with its sign, its trend at the bottom", async () => {
+    await setup({ "wallet.overview": () => overview({ flows: [flow("ARS", "-600", "0")] }) });
+    await loaded();
+    const spent = within(region("Este mes")).getByText(/Gastos/).closest("div")!;
+    expect(spent).toHaveTextContent("\u2212600,00 ARS");
+    const heights = spent.querySelector("polyline")!.getAttribute("points")!.split(" ").map((point) => point.split(",")[1]);
+    expect(new Set(heights).size).toBe(1);
   });
 
   it("has tiles for each currency, whether or not this month's spending has it", async () => {

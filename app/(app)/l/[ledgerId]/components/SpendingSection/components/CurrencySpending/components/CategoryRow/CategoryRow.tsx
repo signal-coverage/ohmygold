@@ -19,7 +19,7 @@ export function CategoryRow({ category: { name, icon, colour, amount, percent },
         </span>
         <span className={AMOUNT}>{money(amount, currency)}</span>
       </div>
-      <Badge>{`${percent}%`}</Badge>
+      {percent !== undefined && <Badge>{`${percent}%`}</Badge>}
     </li>
   );
 }

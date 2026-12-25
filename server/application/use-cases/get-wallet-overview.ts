@@ -47,8 +47,10 @@ export interface CategorySpending {
   name: string;
   icon: CategoryIconKey;
   colour: CategoryColourKey;
+  /** Below zero when the month annulled more than it recorded. */
   amount: string;
-  percent: number;
+  /** Its share of the categories above zero; absent for one below zero. */
+  percent?: number;
 }
 
 export interface CurrencySpending {
@@ -87,8 +89,8 @@ interface CategoryPosting {
 }
 
 /**
- * The home's figures, never converted between currencies. Balances count every entry dated up to now; spending, income
- * and `hasMovements` count only live operations.
+ * The home's figures, never converted between currencies. Balances, spending and income count every entry dated up to now,
+ * so an annulment counts on its own date, as in the period reports; `hasMovements` counts only live operations.
  */
 export async function getWalletOverview(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor }): Promise<WalletOverview> {
   return readReport(deps, parseInput(schema, input), overviewOf);
@@ -96,11 +98,10 @@ export async function getWalletOverview(deps: UseCaseDeps, input: { ledgerId: st
 
 function overviewOf(ctx: ReportContext): WalletOverview {
   const month = dateOf(ctx.now).slice(0, 7);
-  const live = liveEntries(ctx.entries);
-  const accounts = walletAccounts(ctx, live);
-  const postings = categoryPostings(ctx, entriesAsOf(live, ctx.now));
+  const accounts = walletAccounts(ctx, liveEntries(ctx.entries));
+  const nets = netByCategory(categoryPostings(ctx, entriesAsOf(ctx.entries, ctx.now)));
   const months = monthsUpTo(ctx.now);
-  const inTrend = postings.filter((p) => months.includes(p.month));
+  const inTrend = nets.filter((p) => months.includes(p.month));
   const held = new Set(accounts.map((a) => a.currency));
   const shown = new Set([...held, ...inTrend.map((p) => p.currency)]);
   const order = orderByUse(
@@ -158,6 +159,17 @@ function categoryPostings(ctx: ReportContext, entries: ReportContext["entries"])
   });
 }
 
+/** One amount per month, currency, kind and category, leaving out those that add up to nothing. */
+function netByCategory(postings: readonly CategoryPosting[]): CategoryPosting[] {
+  const nets = new Map<string, CategoryPosting>();
+  for (const posting of postings) {
+    const key = [posting.month, posting.currency, posting.kind, posting.group.categoryId].join(" ");
+    const net = nets.get(key);
+    nets.set(key, net ? { ...net, amount: net.amount.plus(posting.amount) } : posting);
+  }
+  return [...nets.values()].filter((net) => !net.amount.isZero());
+}
+
 /** The `YYYY-MM` of the trend's months, oldest first, ending in the month of `now`. */
 function monthsUpTo(now: Date): string[] {
   return Array.from({ length: TREND_MONTHS }, (_, i) =>
@@ -177,19 +189,19 @@ function flowOf(currency: string, months: readonly string[], postings: readonly 
   return { currency, spent, earned, trend };
 }
 
-function spendingOf(currencies: readonly string[], postings: readonly CategoryPosting[]): CurrencySpending[] {
+/** `nets` are one month's expenses: one per category and currency. */
+function spendingOf(currencies: readonly string[], nets: readonly CategoryPosting[]): CurrencySpending[] {
   return currencies.map((currency) => {
-    const mine = postings.filter((p) => p.currency === currency);
-    const spent = total(mine.map((p) => p.amount));
-    const groups = new Map(mine.map((p) => [p.group.categoryId, p.group]));
-    const categories = [...groups.values()]
-      .map((group) => ({ group, amount: total(mine.filter((p) => p.group.categoryId === group.categoryId).map((p) => p.amount)) }))
+    const mine = nets.filter((p) => p.currency === currency);
+    // What the shares add up to, as the chart draws them: a category below zero takes no part.
+    const shared = total(mine.map((p) => p.amount).filter((amount) => amount.isPositive()));
+    const categories = mine
       .sort((a, b) => b.amount.comparedTo(a.amount) || compareText(a.group.name, b.group.name))
       .map(({ group, amount }) => ({
         ...group,
         amount: amount.toFixed(),
-        percent: roundHalfEven(amount.times(d("100")).dividedBy(spent), 0).toNumber(),
+        ...(amount.isPositive() && { percent: roundHalfEven(amount.times(d("100")).dividedBy(shared), 0).toNumber() }),
       }));
-    return { currency, total: spent.toFixed(), categories };
+    return { currency, total: total(mine.map((p) => p.amount)).toFixed(), categories };
   });
 }

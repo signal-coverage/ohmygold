@@ -24,7 +24,7 @@ export function CashFlowScreen() {
             ) : (
               data.currencies.map((block) => <CurrencyCashFlow key={block.currency} {...block} />)
             )}
-            <ReportBasis recorded={recorded}>Cada moneda por separado, sin convertir. Entradas es lo que llegó a sus cuentas, ya descontadas las retenciones.</ReportBasis>
+            <ReportBasis recorded={recorded}>Cada moneda por separado, sin convertir.</ReportBasis>
           </>
         )}
       </QueryState>

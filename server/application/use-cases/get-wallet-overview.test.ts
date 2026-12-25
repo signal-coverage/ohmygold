@@ -17,8 +17,16 @@ async function setup() {
   const wallet = await setupWalletWorld();
   const commands = walletCommands(wallet);
   const overview = () => getWalletOverview(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER });
-  const reverse = (operationId: string) =>
-    reverseOperation(wallet.world.deps, { ledgerId: wallet.ledgerId, actor: OWNER, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
+  /** Annuls the operation, dated like it unless `date` says otherwise. */
+  const reverse = (operationId: string, date?: string) =>
+    reverseOperation(wallet.world.deps, {
+      ledgerId: wallet.ledgerId,
+      actor: OWNER,
+      operationId,
+      idempotencyKey: randomUUID(),
+      reason: "wrong",
+      ...(date !== undefined && { effectiveAt: new Date(`${date}T12:00:00.000Z`) }),
+    });
   const base = { ledgerId: wallet.ledgerId, actor: OWNER };
   /** A category beyond the ones the wallet world makes. */
   const newCategory = async (name: string, type: CategoryType = "EXPENSE", icon: CategoryIconKey = "other", colour: CategoryColourKey = "neutral") =>
@@ -277,6 +285,82 @@ describe("getWalletOverview", () => {
     expect(o.flows[0]).toMatchObject({ spent: "0", earned: "500" });
     expect(o.spending[0]).toEqual({ currency: "ARS", total: "0", categories: [] });
     expect(balanceOf(o, "Banco")?.balance).toBe("1460");
+  });
+
+  it("counts an annulment on its own date, as the income and expense report does", async () => {
+    const { world, ledgerId, category, post, commands, overview, reverse } = await setup();
+    const spent = await post(commands.expense("1000", "Comida", "2026-02-20"));
+    const earned = await post(commands.income("700", "2026-02-21"));
+    await reverse(spent.operationId, "2026-03-05");
+    await reverse(earned.operationId, "2026-03-05");
+    await post(commands.expense("400", "Comida", "2026-03-06"));
+
+    const o = await overview();
+    const report = await getIncomeExpense(world.deps, { ledgerId, actor: OWNER, from: "2026-02-01", to: "2026-03-31" });
+
+    expect(o.flows[0]!.trend.slice(-2)).toEqual([
+      { month: "2026-02", spent: "1000", earned: "700" },
+      { month: "2026-03", spent: "-600", earned: "-700" },
+    ]);
+    expect(o.flows[0]!.trend.slice(-2)).toEqual(report.currencies[0]!.months.map((m) => ({ month: m.month, spent: m.expense, earned: m.income })));
+    expect(o.flows[0]).toMatchObject({ spent: "-600", earned: "-700" });
+    expect(o.spending[0]).toStrictEqual({
+      currency: "ARS",
+      total: "-600",
+      categories: [{ categoryId: category("Comida"), name: "Comida", icon: "other", colour: "neutral", amount: "-600" }],
+    });
+  });
+
+  it("gives a share only to the categories with something spent, out of what those add up to", async () => {
+    const { post, commands, overview, reverse } = await setup();
+    const health = await post(commands.expense("100", "Salud", "2026-02-20"));
+    await reverse(health.operationId, "2026-03-05");
+    await post(commands.expense("300", "Comida", "2026-03-06"));
+    await post(commands.expense("100", "Ocio", "2026-03-06"));
+
+    const [pesos] = (await overview()).spending;
+
+    expect(pesos!.total).toBe("300");
+    expect(pesos!.categories.map((c) => [c.name, c.amount, c.percent])).toEqual([
+      ["Comida", "300", 75],
+      ["Ocio", "100", 25],
+      ["Salud", "-100", undefined],
+    ]);
+  });
+
+  it("still gives the shares when the month adds up to nothing", async () => {
+    const { post, commands, overview, reverse } = await setup();
+    const health = await post(commands.expense("100", "Salud", "2026-02-20"));
+    await reverse(health.operationId, "2026-03-05");
+    await post(commands.expense("100", "Comida", "2026-03-06"));
+
+    const [pesos] = (await overview()).spending;
+
+    expect(pesos!.total).toBe("0");
+    expect(pesos!.categories.map((c) => [c.name, c.amount, c.percent])).toEqual([
+      ["Comida", "100", 100],
+      ["Salud", "-100", undefined],
+    ]);
+  });
+
+  it("leaves out a category whose month nets to nothing", async () => {
+    const { post, commands, overview, reverse } = await setup();
+    const earlier = await post(commands.expense("100", "Comida", "2026-02-20"));
+    await reverse(earlier.operationId, "2026-03-05");
+    await post(commands.expense("100", "Comida", "2026-03-06"));
+
+    const o = await overview();
+
+    expect(o.flows[0]).toMatchObject({ spent: "0" });
+    expect(o.spending[0]).toEqual({ currency: "ARS", total: "0", categories: [] });
+  });
+
+  it("does not bring back a currency no account holds for what was annulled on its own date", async () => {
+    const { world, ledgerId, id, post, commands, overview, reverse } = await setup();
+    await reverse((await post(commands.expenseUsd("10", "Ocio", "2026-03-06"))).operationId);
+    await closeAccount(world.deps, { ledgerId, actor: OWNER, accountId: id("Dólares") });
+
+    expect((await overview()).flows.map((f) => f.currency)).toEqual(["ARS"]);
   });
 
   it("offers an opening balance again once it is annulled", async () => {
