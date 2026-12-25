@@ -9,14 +9,12 @@ import type {
   LedgerRecord,
   LedgerSummary,
   LedgerTx,
-  NewConsumption,
   OperationRecord,
   Role,
-  StoredConsumption,
   UnitOfWork,
 } from "@/server/application/ports";
 import { SYSTEM_CURRENCIES as CATALOG } from "@/server/application/system-currencies";
-import { d, type Account, type Currency, type ExchangeRate, type Lot, type PostedEntry } from "@/server/domain";
+import { d, type Account, type Currency, type Decimal, type ExchangeRate, type PostedEntry, type PostedPosting } from "@/server/domain";
 
 /** The store returns currencies as the domain knows them: no display name. */
 const SYSTEM_CURRENCIES: readonly Currency[] = CATALOG.map(({ code, kind, scale }) => ({ code, kind, scale }));
@@ -39,8 +37,6 @@ export interface LedgerData {
   rates: readonly ExchangeRate[];
   operations: readonly OperationRecord[];
   entries: readonly PostedEntry[];
-  lots: readonly Lot[];
-  consumptions: readonly StoredConsumption[];
   audit: readonly AuditRecord[];
   assertions: readonly Assertion[];
   imports: readonly ImportRecord[];
@@ -58,6 +54,12 @@ const byImportDate = (a: ImportRecord, b: ImportRecord): number => a.importedAt.
 
 function invariant(condition: unknown, message: string): asserts condition {
   if (!condition) throw new StoreInvariantError(message);
+}
+
+function netsPerCurrency(postings: readonly PostedPosting[]): boolean {
+  const totals = new Map<string, Decimal>();
+  for (const { currency, amount } of postings) totals.set(currency.code, amount.plus(totals.get(currency.code) ?? d("0")));
+  return [...totals.values()].every((total) => total.isZero());
 }
 
 /**
@@ -149,13 +151,6 @@ function createTx(
     openedAt: row.openedAt,
     isSystem: row.isSystem,
   });
-  const entryById = (id: string): PostedEntry => {
-    const found = data().entries.find((e) => e.id === id);
-    invariant(found, `entry ${id} does not exist`);
-    return found;
-  };
-  const postingIds = (entryId: string): ReadonlySet<string> => new Set(entryById(entryId).postings.map((p) => p.id));
-
   return {
     ledgers: {
       async get() {
@@ -184,8 +179,6 @@ function createTx(
           rates: [],
           operations: [],
           entries: [],
-          lots: [],
-          consumptions: [],
           audit: [],
           assertions: [],
           imports: [],
@@ -360,10 +353,7 @@ function createTx(
         invariant(e.seq === ledger.lastSeq, `entry seq ${e.seq} must equal the ledger's lastSeq ${ledger.lastSeq}`);
         invariant(!entries.some((x) => x.id === e.id || x.seq === e.seq), `entry ${e.id} or seq ${e.seq} already exists`);
         invariant(e.postings.length >= 2, "an entry needs at least two postings");
-        invariant(
-          e.postings.reduce((sum, p) => sum.plus(p.functionalAmount), d("0")).isZero(),
-          "the functional amounts of an entry must sum to zero",
-        );
+        invariant(netsPerCurrency(e.postings), "the amounts of an entry must sum to zero in each currency");
         invariant(e.postings.every((p) => accounts.some((a) => a.id === p.accountId)), "a posting references an unknown account");
         invariant((e.kind === "REVERSAL") === (e.reversesEntryId !== undefined), "a REVERSAL entry, and only it, names the entry it reverses");
         invariant(e.reversesEntryId === undefined || entries.some((x) => x.id === e.reversesEntryId), `entry ${e.reversesEntryId} does not exist`);
@@ -375,69 +365,6 @@ function createTx(
       },
       async all() {
         return [...data().entries].sort((a, b) => a.seq - b.seq);
-      },
-    },
-
-    lots: {
-      async all() {
-        return [...data().lots];
-      },
-      async insert(lot, sourcePostingId) {
-        const { lots, entries, accounts } = data();
-        invariant(entries.some((e) => e.postings.some((p) => p.id === sourcePostingId)), `posting ${sourcePostingId} does not exist`);
-        invariant(accounts.some((a) => a.id === lot.accountId), `account ${lot.accountId} does not exist`);
-        invariant(!lots.some((l) => l.id === lot.id), `lot ${lot.id} already exists`);
-        edit({ lots: [...lots, { ...lot, sourcePostingRef: sourcePostingId }] });
-      },
-      async apply(after) {
-        const { lots } = data();
-        const updates = new Map<string, Lot>();
-        for (const next of after) {
-          const current = lots.find((l) => l.id === next.id);
-          invariant(current, `lot ${next.id} does not exist`);
-          invariant(!next.qtyRemaining.isNegative() && next.qtyRemaining.lessThanOrEqualTo(current.qtyInitial), `lot ${next.id}: remaining quantity is out of range`);
-          invariant(!next.costRemainingFunctional.isNegative(), `lot ${next.id}: remaining cost is negative`);
-          updates.set(next.id, { ...current, qtyRemaining: next.qtyRemaining, costRemainingFunctional: next.costRemainingFunctional, voided: next.voided });
-        }
-        edit({ lots: lots.map((l) => updates.get(l.id) ?? l) });
-      },
-      async addConsumption(c: NewConsumption) {
-        const { lots, entries, consumptions } = data();
-        invariant(lots.some((l) => l.id === c.lotId), `lot ${c.lotId} does not exist`);
-        invariant(entries.some((e) => e.postings.some((p) => p.id === c.postingId)), `posting ${c.postingId} does not exist`);
-        invariant(c.qty.greaterThan(0), "a consumption takes a positive quantity");
-        edit({ consumptions: [...consumptions, { lotId: c.lotId, postingId: c.postingId, qty: c.qty, costFunctional: c.costFunctional }] });
-      },
-      async consumptionsFor(entryId) {
-        const ids = postingIds(entryId);
-        return data()
-          .consumptions.filter((c) => ids.has(c.postingId))
-          .map(({ lotId, qty, costFunctional }) => ({ lotId, qty, costFunctional }));
-      },
-      async allConsumptions() {
-        return [...data().consumptions];
-      },
-      async createdBy(entryId) {
-        const ids = postingIds(entryId);
-        return data()
-          .lots.filter((l) => ids.has(l.sourcePostingRef))
-          .map((l) => l.id);
-      },
-      async lastActivity(accountId, currency, opts) {
-        const { lots, entries, consumptions } = data();
-        // A voided lot and the draws of an entry that was reversed no longer affect FIFO, so they are not activity.
-        // The reversal that gave those units back is: until its date they were gone.
-        const effectiveAtOfPosting = new Map(entries.flatMap((e) => e.postings.map((p) => [p.id, e.effectiveAt] as const)));
-        const entryOfPosting = new Map(entries.flatMap((e) => e.postings.map((p) => [p.id, e.id] as const)));
-        const reversedAt = new Map(entries.filter((e) => e.kind === "REVERSAL").map((e) => [e.reversesEntryId, e.effectiveAt] as const));
-        const mine = new Set(lots.filter((l) => l.accountId === accountId && l.currency === currency && !l.voided).map((l) => l.id));
-        const times = [
-          ...lots.filter((l) => mine.has(l.id)).map((l) => effectiveAtOfPosting.get(l.sourcePostingRef)),
-          ...consumptions
-            .filter((c) => mine.has(c.lotId) && entryOfPosting.get(c.postingId) !== opts?.ignoreReversalOf)
-            .map((c) => reversedAt.get(entryOfPosting.get(c.postingId)) ?? effectiveAtOfPosting.get(c.postingId)),
-        ].filter((t): t is Date => t !== undefined);
-        return times.length === 0 ? null : new Date(Math.max(...times.map((t) => t.getTime())));
       },
     },
 

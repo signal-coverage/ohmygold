@@ -140,15 +140,5 @@ export function worldBuilders(db: MigratedDatabase) {
     return { entryId, postingIds };
   }
 
-  async function insertLot(w: World, postingId: string, accountId: string, ledgerId = w.ledgerId): Promise<string> {
-    const id = newId();
-    await db.query(
-      `INSERT INTO lot (id, "ledgerId", "accountId", "currencyId", "acquiredAt", "heldSince", "qtyInitial", "qtyRemaining", "unitCostFunctional", "costRemainingFunctional", "sourcePostingId", "createdBy")
-       VALUES ($1, $2, $3, $4, '2026-03-01T12:00:00Z', '2026-03-01T12:00:00Z', 1, 1, 1, 1, $5, 'test')`,
-      [id, ledgerId, accountId, w.currencyId, postingId],
-    );
-    return id;
-  }
-
-  return { newWorld, insertOperation, bumpSeq, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot };
+  return { newWorld, insertOperation, bumpSeq, insertEntry, insertPosting, inNewEntry, insertPostedEntry };
 }

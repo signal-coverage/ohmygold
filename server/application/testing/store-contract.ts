@@ -5,7 +5,7 @@ import { ForbiddenError, IdempotencyConflictError, NotAMemberError, StoreInvaria
 import type { Actor, LedgerTx, UnitOfWork } from "@/server/application/ports";
 import { SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS } from "@/server/application/system-keys";
 import { OWNER, SEEDED, newEntry, newOperation } from "@/server/application/testing/fixtures";
-import { GENESIS_HASH, d, newLot, verifyChain } from "@/server/domain";
+import { GENESIS_HASH, d, verifyChain } from "@/server/domain";
 import { ARS, USDC } from "@/server/domain/testing/fixtures";
 
 export interface StoreHarness {
@@ -15,7 +15,7 @@ export interface StoreHarness {
   close(): Promise<void>;
 }
 
-/** `core`: ledger, members, currencies, accounts, rates. `journal`: operations, entries, lots, audit, assertions. */
+/** `core`: ledger, members, currencies, accounts, rates. `journal`: operations, entries, audit, assertions. */
 export type ContractPart = "core" | "journal";
 
 const D1 = new Date("2026-03-10T12:00:00.000Z");
@@ -596,6 +596,7 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
         it("keeps amounts, currencies and rate snapshots exactly", async () => {
           const bank = await read((tx) => accountId(tx, SEEDED.bankUsdc));
           const salary = await read((tx) => accountId(tx, SEEDED.salary));
+          const food = await read((tx) => accountId(tx, SEEDED.food));
           const operation = newOperation({ type: "INCOME" });
           const entry = newEntry({
             operationId: operation.id,
@@ -603,6 +604,8 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
             postings: [
               { accountId: bank, currency: USDC, amount: "10.500001", functionalAmount: "12601.30", rate: "1200.123456789012345678" },
               { accountId: salary, currency: ARS, amount: "-12601.30" },
+              { accountId: salary, currency: USDC, amount: "-10.500001", functionalAmount: "-12601.30", rate: "1200.123456789012345678" },
+              { accountId: food, currency: ARS, amount: "12601.30" },
             ],
           });
           await write(async (tx) => {
@@ -634,119 +637,31 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           expect(await read((tx) => tx.entries.forOperation(randomUUID()))).toBeNull();
         });
 
-        type Ids = { cash: string; salary: string; operationId: string };
+        type Ids = { cash: string; salary: string; bank: string; operationId: string };
         const rejected: Array<[string, (ids: Ids) => ReturnType<typeof newEntry>]> = [
           ["a seq that is not the ledger's lastSeq", (i) => newEntry({ operationId: i.operationId, seq: 5, postings: [{ accountId: i.cash, amount: "1" }, { accountId: i.salary, amount: "-1" }] })],
           ["an entry that does not balance", (i) => newEntry({ operationId: i.operationId, seq: 1, postings: [{ accountId: i.cash, amount: "1" }, { accountId: i.salary, amount: "-2" }] })],
           ["an entry with a single posting", (i) => newEntry({ operationId: i.operationId, seq: 1, postings: [{ accountId: i.cash, amount: "1" }] })],
           ["an entry for an unknown operation", (i) => newEntry({ operationId: randomUUID(), seq: 1, postings: [{ accountId: i.cash, amount: "1" }, { accountId: i.salary, amount: "-1" }] })],
+          ["amounts in two currencies that cancel only as functional values", (i) => newEntry({ operationId: i.operationId, seq: 1, postings: [{ accountId: i.cash, amount: "-100" }, { accountId: i.bank, currency: USDC, amount: "100" }] })],
+          ["a currency that does not net to zero beside one that does", (i) => newEntry({ operationId: i.operationId, seq: 1, postings: [{ accountId: i.cash, amount: "-25" }, { accountId: i.salary, amount: "25" }, { accountId: i.bank, currency: USDC, amount: "20" }] })],
           ["a reversal entry that reverses nothing", (i) => newEntry({ operationId: i.operationId, seq: 1, kind: "REVERSAL", postings: [{ accountId: i.cash, amount: "1" }, { accountId: i.salary, amount: "-1" }] })],
         ];
         it.each(rejected)("refuses %s and leaves nothing behind", async (_label, build) => {
           const cash = await read((tx) => accountId(tx, SEEDED.cashArs));
           const salary = await read((tx) => accountId(tx, SEEDED.salary));
+          const bank = await read((tx) => accountId(tx, SEEDED.bankUsdc));
           const operation = newOperation();
           await expect(
             write(async (tx) => {
               await tx.operations.insert(operation);
               await tx.ledgers.bumpSeq();
-              await tx.entries.insert(build({ cash, salary, operationId: operation.id }));
+              await tx.entries.insert(build({ cash, salary, bank, operationId: operation.id }));
             }),
           ).rejects.toThrow();
           expect(await read((tx) => tx.entries.all())).toEqual([]);
           expect(await read((tx) => tx.operations.get(operation.id))).toBeNull();
           expect((await read((tx) => tx.ledgers.get()))?.lastSeq).toBe(0);
-        });
-      });
-
-      describe("lots", () => {
-        /** Income of 10 USDC (lot, 12000 ARS) on D1, then an expense of 5 USDC on D2 that could consume half of it. */
-        const incomeThenExpense = async (tx: LedgerTx) => {
-          const bank = await accountId(tx, SEEDED.bankUsdc);
-          const salary = await accountId(tx, SEEDED.salary);
-          const food = await accountId(tx, SEEDED.food);
-          const income = newOperation({ type: "INCOME" });
-          await tx.operations.insert(income);
-          const incomeEntry = newEntry({
-            operationId: income.id,
-            seq: await tx.ledgers.bumpSeq(),
-            effectiveAt: D1,
-            postings: [
-              { accountId: bank, currency: USDC, amount: "10", functionalAmount: "12000", rate: "1200" },
-              { accountId: salary, amount: "-12000" },
-            ],
-          });
-          await tx.entries.insert(incomeEntry);
-          const lot = newLot({ id: randomUUID(), accountId: bank, currency: "USDC", acquiredAt: D1, qty: d("10"), costFunctional: d("12000"), sourcePostingRef: "posting#0" });
-          await tx.lots.insert(lot, incomeEntry.postings[0]!.id);
-
-          const expense = newOperation({ type: "EXPENSE" });
-          await tx.operations.insert(expense);
-          const expenseEntry = newEntry({
-            operationId: expense.id,
-            seq: await tx.ledgers.bumpSeq(),
-            effectiveAt: D2,
-            postings: [
-              { accountId: bank, currency: USDC, amount: "-5", functionalAmount: "-6000", rate: "1200" },
-              { accountId: food, amount: "6000" },
-            ],
-          });
-          await tx.entries.insert(expenseEntry);
-          return { bank, lot, incomeEntry, expenseEntry };
-        };
-
-        it("stores a lot against its source posting and reads it back", async () => {
-          const { lot, incomeEntry } = await write(incomeThenExpense);
-          const [stored] = await read((tx) => tx.lots.all());
-          expect(stored).toMatchObject({ id: lot.id, accountId: lot.accountId, currency: "USDC", sourcePostingRef: incomeEntry.postings[0]!.id, voided: false });
-          expect([stored?.qtyInitial.toFixed(), stored?.qtyRemaining.toFixed(), stored?.costRemainingFunctional.toFixed(), stored?.unitCostFunctional.toFixed()]).toEqual(["10", "10", "12000", "1200"]);
-          expect(stored?.acquiredAt.toISOString()).toBe(D1.toISOString());
-          expect(stored?.heldSince.toISOString()).toBe(D1.toISOString());
-        });
-
-        it("apply changes only the remaining quantity, the remaining cost and the void flag", async () => {
-          const { lot } = await write(incomeThenExpense);
-          await write((tx) =>
-            tx.lots.apply([{ ...lot, qtyRemaining: d("4"), costRemainingFunctional: d("4800"), qtyInitial: d("999"), acquiredAt: D2, heldSince: D2, unitCostFunctional: d("1") }]),
-          );
-          const [after] = await read((tx) => tx.lots.all());
-          expect([after?.qtyRemaining.toFixed(), after?.costRemainingFunctional.toFixed()]).toEqual(["4", "4800"]);
-          expect([after?.qtyInitial.toFixed(), after?.unitCostFunctional.toFixed()]).toEqual(["10", "1200"]);
-          expect([after?.acquiredAt.toISOString(), after?.heldSince.toISOString()]).toEqual([D1.toISOString(), D1.toISOString()]);
-          await write((tx) => tx.lots.apply([{ ...lot, qtyRemaining: d("0"), costRemainingFunctional: d("0"), voided: true }]));
-          expect((await read((tx) => tx.lots.all()))[0]?.voided).toBe(true);
-        });
-
-        it("apply rejects a lot it does not know and a remaining quantity above the initial one", async () => {
-          const { lot } = await write(incomeThenExpense);
-          await expect(write((tx) => tx.lots.apply([{ ...lot, id: randomUUID() }]))).rejects.toThrow();
-          await expect(write((tx) => tx.lots.apply([{ ...lot, qtyRemaining: d("11") }]))).rejects.toThrow();
-          expect((await read((tx) => tx.lots.all()))[0]?.qtyRemaining.toFixed()).toBe("10");
-        });
-
-        it("records consumptions per entry and lists the lots an entry created", async () => {
-          const { lot, incomeEntry, expenseEntry } = await write(async (tx) => {
-            const made = await incomeThenExpense(tx);
-            await tx.lots.addConsumption({ lotId: made.lot.id, postingId: made.expenseEntry.postings[0]!.id, qty: d("5"), costFunctional: d("6000") });
-            return made;
-          });
-          const takes = await read((tx) => tx.lots.consumptionsFor(expenseEntry.id));
-          expect(takes.map((t) => [t.lotId, t.qty.toFixed(), t.costFunctional.toFixed()])).toEqual([[lot.id, "5", "6000"]]);
-          expect(await read((tx) => tx.lots.consumptionsFor(incomeEntry.id))).toEqual([]);
-          expect(await read((tx) => tx.lots.createdBy(incomeEntry.id))).toEqual([lot.id]);
-          expect(await read((tx) => tx.lots.createdBy(expenseEntry.id))).toEqual([]);
-          const all = await read((tx) => tx.lots.allConsumptions());
-          expect(all.map((c) => [c.lotId, c.postingId, c.qty.toFixed(), c.costFunctional.toFixed()])).toEqual([[lot.id, expenseEntry.postings[0]!.id, "5", "6000"]]);
-        });
-
-        it("reports the latest creating or consuming entry as the account's lot activity", async () => {
-          const { bank, lot, expenseEntry } = await write(incomeThenExpense);
-          expect((await read((tx) => tx.lots.lastActivity(bank, "USDC")))?.toISOString()).toBe(D1.toISOString());
-          await write((tx) => tx.lots.addConsumption({ lotId: lot.id, postingId: expenseEntry.postings[0]!.id, qty: d("5"), costFunctional: d("6000") }));
-          expect((await read((tx) => tx.lots.lastActivity(bank, "USDC")))?.toISOString()).toBe(D2.toISOString());
-          expect(await read((tx) => tx.lots.lastActivity(bank, "BTC"))).toBeNull();
-          const cash = await read((tx) => accountId(tx, SEEDED.cashArs));
-          expect(await read((tx) => tx.lots.lastActivity(cash, "ARS"))).toBeNull();
         });
       });
 
@@ -811,8 +726,6 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
             write(async (tx) => {
               const posted = await postCash(tx, "10");
               operationId = posted.operation.id;
-              const lot = newLot({ id: randomUUID(), accountId: posted.cash, currency: "ARS", acquiredAt: D1, qty: d("10"), costFunctional: d("10"), sourcePostingRef: "posting#0" });
-              await tx.lots.insert(lot, posted.entry.postings[0]!.id);
               await tx.audit.append({ actorId: actor.userId, action: "TEST", entityType: "entry", entityId: posted.entry.id });
               await tx.assertions.upsert({ id: randomUUID(), accountId: posted.cash, asOf: D1, nativeAmount: d("10") });
               throw new Error("abort");
@@ -821,7 +734,6 @@ export function runStoreContract(name: string, factory: () => Promise<StoreHarne
           await read(async (tx) => {
             expect(await tx.operations.get(operationId)).toBeNull();
             expect(await tx.entries.all()).toEqual([]);
-            expect(await tx.lots.all()).toEqual([]);
             expect(await tx.audit.all()).toEqual([]);
             expect(await tx.assertions.all()).toEqual([]);
             expect((await tx.ledgers.get())?.lastSeq).toBe(0);

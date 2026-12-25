@@ -4,7 +4,7 @@ import { SQLSTATE, expectSqlError, newId, migratedDatabase } from "./testing/dat
 import { POSTING_SQL, worldBuilders } from "./testing/world";
 
 const db = migratedDatabase();
-const { newWorld, insertPostedEntry, insertLot, inNewEntry } = worldBuilders(db);
+const { newWorld } = worldBuilders(db);
 
 const APP_ROLE = "ohmygold_app";
 
@@ -74,73 +74,5 @@ describe("the sealing transaction id is stamped by the database", () => {
       const row = (await c.query(`SELECT "createdTxid" = pg_current_xact_id() AS stamped FROM journal_entry WHERE id = $1`, [entryId])).rows[0];
       expect(row.stamped).toBe(true);
     });
-  });
-});
-
-describe("lot guards: identity, currency and lifecycle", () => {
-  it("never lets a voided lot come back", async () => {
-    const w = await newWorld();
-    const { postingIds } = await insertPostedEntry(w);
-    const lotId = await insertLot(w, postingIds[0], w.accountA);
-    await db.query(`UPDATE lot SET "qtyRemaining" = 0, "costRemainingFunctional" = 0, voided = true WHERE id = $1`, [lotId]);
-    await expectSqlError(db.query(`UPDATE lot SET voided = false WHERE id = $1`, [lotId]), SQLSTATE.checkViolation);
-    await expectSqlError(db.query(`UPDATE lot SET "qtyRemaining" = 1, "costRemainingFunctional" = 1 WHERE id = $1`, [lotId]), SQLSTATE.checkViolation);
-  });
-
-  it("still lets a reversal give quantity back to a lot that was not voided", async () => {
-    const w = await newWorld();
-    const { postingIds } = await insertPostedEntry(w);
-    const lotId = await insertLot(w, postingIds[0], w.accountA);
-    await db.query(`UPDATE lot SET "qtyRemaining" = 0, "costRemainingFunctional" = 0 WHERE id = $1`, [lotId]);
-    await expect(db.query(`UPDATE lot SET "qtyRemaining" = 1, "costRemainingFunctional" = 1 WHERE id = $1`, [lotId])).resolves.toBeDefined();
-  });
-
-  it("rejects a lot whose currency differs from its account's", async () => {
-    const w = await newWorld();
-    const { postingIds } = await insertPostedEntry(w);
-    const otherCurrency = newId();
-    await db.query(`INSERT INTO currency (id, code, name, kind, scale, "createdBy") VALUES ($1, $2, 'Other', 'CRYPTO', 18, 'test')`, [otherCurrency, `O${otherCurrency.slice(0, 7)}`]);
-    await expectSqlError(insertLot({ ...w, currencyId: otherCurrency }, postingIds[0], w.accountA), SQLSTATE.checkViolation);
-  });
-
-  it("rejects a lot whose source posting belongs to another account", async () => {
-    const w = await newWorld();
-    const { postingIds } = await insertPostedEntry(w);
-    await expectSqlError(insertLot(w, postingIds[0], w.accountB), SQLSTATE.checkViolation);
-  });
-
-  it("rejects a lot held by an account that is not an asset", async () => {
-    const w = await newWorld();
-    const liability = newId();
-    await db.query(
-      `INSERT INTO account (id, "ledgerId", kind, name, "currencyId", subtype, "openedAt", "createdBy") VALUES ($1, $2, 'LIABILITY', 'Card', $3, 'CREDIT_CARD', '2026-01-01', 'test')`,
-      [liability, w.ledgerId, w.currencyId],
-    );
-    const postingId = newId();
-    await inNewEntry(w, async (c, entryId) => {
-      await c.query(POSTING_SQL, [postingId, w.ledgerId, entryId, liability, w.currencyId, "1"]);
-      await c.query(POSTING_SQL, [newId(), w.ledgerId, entryId, w.accountA, w.currencyId, "-1"]);
-    });
-    await expectSqlError(insertLot(w, postingId, liability), SQLSTATE.checkViolation);
-  });
-
-  it("rejects a lot held since before it was acquired", async () => {
-    const w = await newWorld();
-    const { postingIds } = await insertPostedEntry(w);
-    await expectSqlError(
-      db.query(
-        `INSERT INTO lot (id, "ledgerId", "accountId", "currencyId", "acquiredAt", "heldSince", "qtyInitial", "qtyRemaining", "unitCostFunctional", "costRemainingFunctional", "sourcePostingId", "createdBy")
-         VALUES (gen_random_uuid(), $1, $2, $3, '2026-03-01T12:00:00Z', '2026-02-01T12:00:00Z', 1, 1, 1, 1, $4, 'test')`,
-        [w.ledgerId, w.accountA, w.currencyId, postingIds[0]],
-      ),
-      SQLSTATE.checkViolation,
-    );
-  });
-
-  it("does not let heldSince change after creation", async () => {
-    const w = await newWorld();
-    const { postingIds } = await insertPostedEntry(w);
-    const lotId = await insertLot(w, postingIds[0], w.accountA);
-    await expectSqlError(db.query(`UPDATE lot SET "heldSince" = '2027-01-01T00:00:00Z' WHERE id = $1`, [lotId]), SQLSTATE.checkViolation);
   });
 });

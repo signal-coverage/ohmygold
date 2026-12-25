@@ -48,9 +48,8 @@ describe("runIntegrityCheck", () => {
     await expect(runIntegrityCheck(world.deps, { ledgerId, actor: OWNER })).resolves.toMatchObject({ findings: [], checkedEntries: 0 });
   });
 
-  it("reports nothing for a foreign balance with no lots", async () => {
-    const { check, tamper } = await setup();
-    tamper(() => ({ lots: [], consumptions: [] }));
+  it("reports nothing for a foreign balance", async () => {
+    const { check } = await setup();
     expect((await check()).findings).toEqual([]);
   });
 

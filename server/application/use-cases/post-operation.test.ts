@@ -54,7 +54,7 @@ describe("postOperation", () => {
     expect(stored?.payload).not.toHaveProperty("idempotencyKey");
   });
 
-  it("records an income and an expense in USDC as their amounts alone, writing no lot", async () => {
+  it("records an income and an expense in USDC as their amounts alone", async () => {
     const { post, commands, run, ids } = await setup();
     await post(commands.income());
     const { entryId } = await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
@@ -63,7 +63,6 @@ describe("postOperation", () => {
       [ids.food, "4", "USDC"],
       [ids.bank, "-4", "USDC"],
     ]);
-    expect(await run("read", (tx) => tx.lots.all())).toEqual([]);
   });
 
   it("creates the FX clearing accounts on the first conversion only", async () => {

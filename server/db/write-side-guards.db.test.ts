@@ -3,7 +3,7 @@ import { SQLSTATE, expectSqlError, migratedDatabase, newId } from "./testing/dat
 import { worldBuilders, type World } from "./testing/world";
 
 const db = migratedDatabase();
-const { newWorld, insertOperation, bumpSeq, insertEntry, inNewEntry, insertPostedEntry, insertLot } = worldBuilders(db);
+const { newWorld, insertOperation, bumpSeq, insertEntry, inNewEntry, insertPostedEntry } = worldBuilders(db);
 
 async function insertSystemCurrency(): Promise<string> {
   const id = newId();
@@ -95,30 +95,6 @@ describe("currency codes", () => {
 });
 
 describe("references never cross ledgers", () => {
-  it("lot.sourcePostingId", async () => {
-    const a = await newWorld();
-    const b = await newWorld();
-    const { postingIds } = await insertPostedEntry(a);
-    await expectSqlError(insertLot(b, postingIds[0], b.accountA), SQLSTATE.foreignKeyViolation);
-  });
-
-  it("lot_consumption.postingId", async () => {
-    const a = await newWorld();
-    const b = await newWorld();
-    const ofA = await insertPostedEntry(a);
-    const ofB = await insertPostedEntry(b);
-    const lot = await insertLot(b, ofB.postingIds[0], b.accountA);
-    await expectSqlError(
-      db.query(`INSERT INTO lot_consumption (id, "ledgerId", "lotId", "postingId", qty, "costFunctional", "createdBy") VALUES ($1, $2, $3, $4, 1, 1, 'test')`, [
-        newId(),
-        b.ledgerId,
-        lot,
-        ofA.postingIds[0],
-      ]),
-      SQLSTATE.foreignKeyViolation,
-    );
-  });
-
   it("journal_entry.operationId", async () => {
     const a = await newWorld();
     const b = await newWorld();

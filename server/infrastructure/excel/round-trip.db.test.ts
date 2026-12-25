@@ -36,7 +36,7 @@ afterAll(async () => {
 });
 
 /**
- * Lots with ties and partial draws, a conversion each way, a reversal, corrections, a nested account, a closed one, and
+ * Several incomes at one instant, a conversion each way, a reversal, corrections, a nested account, a closed one, and
  * movements under categories, one of them deleted since its only movement was reversed.
  */
 async function richLedger() {
@@ -85,11 +85,9 @@ const fileOf = async (deps: ReturnType<typeof realDeps>["deps"], ledgerId: strin
 /** The books of a ledger with names and sequence numbers instead of ids, so two ledgers can be compared. */
 const booksOf = (tx: LedgerTx) =>
   (async () => {
-    const [info, operations, entries, lots, consumptions] = [await tx.accounts.info(), await tx.operations.all(), await tx.entries.all(), await tx.lots.all(), await tx.lots.allConsumptions()];
+    const [info, operations, entries] = [await tx.accounts.info(), await tx.operations.all(), await tx.entries.all()];
     const names = new Map(info.map((a) => [a.id, a.name]));
     const seqs = new Map(entries.map((e) => [e.operationId, e.seq]));
-    const seqOfPosting = new Map(entries.flatMap((e) => e.postings.map((p) => [p.id, e.seq] as const)));
-    const place = new Map(lots.map((l, i) => [l.id, i]));
     const [categories, labels] = [await tx.categories.all(), await tx.categories.labels()];
     const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
     return {
@@ -97,8 +95,6 @@ const booksOf = (tx: LedgerTx) =>
       labels: entries.map((e) => [e.seq, categoryNames.get(labels.get(e.operationId) ?? "")] as const).sort((a, b) => a[0] - b[0]),
       accounts: info.map((a) => [a.name, a.kind, a.subtype, a.currency, a.status, a.openedAt, a.systemKey, a.parentId && names.get(a.parentId)]),
       balances: Object.fromEntries([...computeBalances(entries)].map(([id, b]) => [names.get(id), [b.native.toFixed(), b.functional.toFixed()]])),
-      lots: lots.map((l) => [names.get(l.accountId), l.acquiredAt, l.heldSince, l.qtyInitial.toFixed(), l.qtyRemaining.toFixed(), l.costRemainingFunctional.toFixed(), l.voided, seqOfPosting.get(l.sourcePostingRef)]),
-      consumptions: consumptions.map((c) => [place.get(c.lotId), seqOfPosting.get(c.postingId), c.qty.toFixed(), c.costFunctional.toFixed()]),
       operations: operations
         .map((o) => [seqs.get(o.id), o.type, o.effectiveAt, o.effectiveDate, o.description, o.externalRef, o.reversesOperationId && seqs.get(o.reversesOperationId), o.supersedesOperationId && seqs.get(o.supersedesOperationId)])
         .sort((a, b) => Number(a[0]) - Number(b[0])),

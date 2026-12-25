@@ -2,14 +2,14 @@ import { z } from "zod";
 import { CATEGORY_TYPES } from "@/server/application/categories/consts";
 import { commandPayload, parsePostCommand, type PostCommand } from "@/server/application/commands";
 import { LedgerNotFoundError, StoreInvariantError } from "@/server/application/errors";
-import type { AccountInfo, Actor, CategoryRecord, OperationRecord, StoredConsumption } from "@/server/application/ports";
+import type { AccountInfo, Actor, CategoryRecord, OperationRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { reversalPayload } from "@/server/application/use-cases/reverse-in-tx";
 import { assignKeys, mapAccountRefs } from "@/server/application/workbook/keys";
 import type { AccountRow, JournalRow, OperationRow, RowPlace, WorkbookData } from "@/server/application/workbook/model";
 import { WORKBOOK_EXTENSION, WORKBOOK_SCHEMA_VERSION, type SheetName } from "@/server/application/workbook/schema";
 import { accountTotals } from "@/server/application/workbook/totals";
-import { RULE_VERSION, roundHalfEven, dateOf, type Lot, type PostedEntry, type PostedPosting } from "@/server/domain";
+import { RULE_VERSION, dateOf, type PostedEntry, type PostedPosting } from "@/server/domain";
 
 const schema = z.object({ ledgerId: z.uuid(), actor: z.object({ userId: z.string().min(1) }) });
 
@@ -29,7 +29,7 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
     async (tx) => {
       const ledger = await tx.ledgers.get();
       if (!ledger) throw new LedgerNotFoundError(ledgerId);
-      const [currencies, info, stored, labels, rates, operationList, entries, lots, consumptions, head] = await Promise.all([
+      const [currencies, info, stored, labels, rates, operationList, entries, head] = await Promise.all([
         tx.currencies.all(),
         tx.accounts.info(),
         tx.categories.all(),
@@ -37,8 +37,6 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
         tx.rates.all(),
         tx.operations.all(),
         tx.entries.all(),
-        tx.lots.all(),
-        tx.lots.allConsumptions(),
         tx.audit.head(),
       ]);
 
@@ -51,7 +49,6 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
       const operationKeys = assignKeys("OP", entries.map((e) => e.operationId));
       const operations = new Map(operationList.map((o) => [o.id, o]));
       const names = new Map(info.map((a) => [a.id, a.name]));
-      const lotOrder = lotOrderOf(lots, consumptions);
 
       const toAccountRow = (a: AccountInfo, i: number): AccountRow => ({
         at: place("Accounts", i),
@@ -94,7 +91,6 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
           const operation = operations.get(entry.operationId);
           if (!operation) throw new StoreInvariantError(`entry ${entry.id} has no operation ${entry.operationId}`);
           const { type, payload } = exportedPayload(operation, entry, ledger.functional.code, accountKeys, operationKeys);
-          const places = lotOrder(entry);
           // The label as it is now: it can change without a new operation. The one on a reversal is a copy of its original's.
           const categoryId = type === "REVERSAL" ? undefined : labels.get(operation.id);
           return {
@@ -113,7 +109,6 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
             // A correction or an imported operation already points at the very first record.
             originalRecordedAt: (operation.originalRecordedAt ?? operation.recordedAt).toISOString(),
             originalCreatedBy: operation.originalCreatedBy ?? operation.createdBy,
-            ...(places.length > 0 && { lotOrder: places }),
             summary: summaryOf(entry, names),
           };
         }),
@@ -178,7 +173,7 @@ function exportedPayload(
 
 /**
  * Writes into the command every rate the operation read from the rate table, so replaying it never looks one up. The
- * postings carry the snapshot. A rate the rules computed from amounts (executed value, lot cost, stated cost) is not an
+ * postings carry the snapshot. A rate the rules computed from amounts (executed value, stated cost) is not an
  * input: it is recognisable as DERIVED without a table row behind it.
  */
 function withExplicitRates(command: PostCommand, entry: PostedEntry, functionalCode: string): PostCommand {
@@ -202,40 +197,6 @@ function withExplicitRates(command: PostCommand, entry: PostedEntry, functionalC
   const received = entry.postings.find((p) => p.accountId === explicit.toAccountId);
   if (!received) throw new StoreInvariantError(`conversion ${entry.operationId} has no posting on the account it converts into`);
   return { ...explicit, executedFunctional: { currency: functionalCode, amount: received.functionalAmount.toFixed() } };
-}
-
-/**
- * The place of every lot in id order, which is how FIFO breaks ties, listed per entry in the order the entry created
- * them. Postings create at most one lot each, except the one that receives a transfer: it gets one lot per lot drawn, in
- * the order of the draw. That order is not stored, but the draw is, and each new lot copies what was drawn.
- */
-function lotOrderOf(lots: readonly Lot[], consumptions: readonly StoredConsumption[]): (entry: PostedEntry) => number[] {
-  const place = new Map([...lots].sort((a, b) => a.id.localeCompare(b.id)).map((lot, i) => [lot.id, i + 1]));
-  const byId = new Map(lots.map((lot) => [lot.id, lot]));
-  const createdBy = groupBy(lots, (lot) => lot.sourcePostingRef);
-  const drawnBy = groupBy(consumptions, (c) => c.postingId);
-
-  const inDrawOrder = (created: readonly Lot[], entry: PostedEntry): readonly Lot[] => {
-    for (const posting of entry.postings) {
-      const drawn = drawnBy.get(posting.id) ?? [];
-      if (drawn.length !== created.length) continue;
-      const pending = [...created];
-      const matched = drawn.flatMap((c) => {
-        const source = byId.get(c.lotId);
-        const unitCost = roundHalfEven(c.costFunctional.dividedBy(c.qty), 18);
-        const i = pending.findIndex((l) => l.acquiredAt.getTime() === source?.acquiredAt.getTime() && l.qtyInitial.equals(c.qty) && l.unitCostFunctional.equals(unitCost));
-        return i < 0 ? [] : pending.splice(i, 1);
-      });
-      if (matched.length === created.length) return matched;
-    }
-    return created;
-  };
-
-  return (entry) =>
-    entry.postings.flatMap((posting) => {
-      const created = createdBy.get(posting.id) ?? [];
-      return (created.length > 1 ? inDrawOrder(created, entry) : created).map((lot) => place.get(lot.id)!);
-    });
 }
 
 function groupBy<T>(items: readonly T[], keyOfItem: (item: T) => string): ReadonlyMap<string, T[]> {

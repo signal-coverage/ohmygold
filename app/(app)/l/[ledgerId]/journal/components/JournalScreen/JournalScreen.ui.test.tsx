@@ -346,7 +346,7 @@ describe("reversing", () => {
   });
 
   it.each([
-    ["LOT_IN_USE", /Una operación posterior ya usó el dinero/],
+    ["ACCOUNT_CLOSED", /Primero reábrala/],
     ["PERIOD_LOCKED", /período bloqueado/],
   ])("explains %s and keeps the reason typed", async (code, expected) => {
     await setup([entry(1)], { "operation.reverse": reject(code) });
@@ -517,15 +517,15 @@ describe("correcting", () => {
     expect(inputsOf("operation.correct")[0]).toMatchObject({ redateIfLocked: true });
   });
 
-  it("explains a locked period and lots in use", async () => {
-    const answers = [reject("PERIOD_LOCKED", "2026-12-01 is on or before the lock date 2026-12-15"), reject("LOT_IN_USE")];
+  it("explains a locked period, then an operation already reversed", async () => {
+    const answers = [reject("PERIOD_LOCKED", "2026-12-01 is on or before the lock date 2026-12-15"), reject("ALREADY_REVERSED")];
     await setup([spent()], { "operation.correct": () => answers.shift()!() });
     const dialog = await openDialog("Corregir", "Lunch 1");
     await userEvent.type(dialog.getByLabelText("¿Por qué se corrige?"), "Typo");
     await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
     expect(await dialog.findByRole("alert")).toHaveTextContent("on or before the lock date 2026-12-15");
     await userEvent.click(dialog.getByRole("button", { name: "Guardar corrección" }));
-    await waitFor(() => expect(dialog.getByRole("alert")).toHaveTextContent("Anule primero esa operación posterior"));
+    await waitFor(() => expect(dialog.getByRole("alert")).toHaveTextContent("Esta operación ya fue anulada"));
   });
 
   it("asks again for the reason of an adjustment, which the journal does not show", async () => {

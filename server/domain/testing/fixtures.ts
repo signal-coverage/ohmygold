@@ -1,6 +1,4 @@
 import type { Account, PostedEntry } from "@/server/domain/ledger/types";
-import { type Lot, newLot } from "@/server/domain/lots/lots";
-import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
 import type { PlannedEntry, PostingContext } from "@/server/domain/rules/types";
 
@@ -39,14 +37,6 @@ export function makeAccounts(): Map<string, Account> {
     account("sys-fxclr-btc", "ASSET", "BTC", true),
   ];
   return new Map(list.map((a) => [a.id, a]));
-}
-
-/** A lot held by `accountId`; its currency is the account's currency. `cost` is the whole functional cost. */
-export function makeLot(o: { id: string; accountId: string; qty: string; cost: string; when: string; currency?: string }): Lot {
-  const account = makeAccounts().get(o.accountId);
-  const currency = o.currency ?? account?.currency;
-  if (!currency) throw new Error(`makeLot: account ${o.accountId} has no currency`);
-  return newLot({ id: o.id, accountId: o.accountId, currency, acquiredAt: at(o.when), qty: d(o.qty), costFunctional: d(o.cost), sourcePostingRef: "p" });
 }
 
 /** A PostingContext for tests. */

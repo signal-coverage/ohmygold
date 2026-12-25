@@ -69,4 +69,4 @@ export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
   return { ledgerId, actor, ids, commands, post };
 }
 
-export const WRITE_TABLES = ["exchange_rate", "account", "operation", "journal_entry", "posting", "lot", "lot_consumption", "balance_assertion", "audit_log"] as const;
+export const WRITE_TABLES = ["exchange_rate", "account", "operation", "journal_entry", "posting", "balance_assertion", "audit_log"] as const;

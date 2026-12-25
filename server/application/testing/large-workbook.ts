@@ -8,9 +8,8 @@ import type { AccountRow, CategoryRow, OperationRow, WorkbookData } from "@/serv
 import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec } from "@/server/application/system-keys";
 
 /**
- * A valid workbook with `count` operations, one a minute: USDC salaries (each opens a lot), ARS purchases of USDC,
- * expenses that draw on several lots, transfers and reversals, each movement under a category of its type. Its Journal
- * comes from the in-memory import.
+ * A valid workbook with `count` operations, one a minute: USDC salaries, ARS purchases of USDC, USDC expenses,
+ * transfers and reversals, each movement under a category of its type. Its Journal comes from the in-memory import.
  */
 export async function largeWorkbook(count: number): Promise<WorkbookData> {
   const { world, ledgerId } = await setupPostingWorld();

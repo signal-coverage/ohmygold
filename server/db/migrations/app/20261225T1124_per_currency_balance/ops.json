@@ -1,0 +1,155 @@
+[
+  {
+    "id": "dropTable.lot_consumption",
+    "label": "Drop table \"lot_consumption\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot_consumption"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"lot_consumption\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"lot_consumption\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"lot_consumption\"",
+        "sql": "DROP TABLE \"public\".\"lot_consumption\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"lot_consumption\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot_consumption\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"lot_consumption\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropTable.lot",
+    "label": "Drop table \"lot\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"lot\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"lot\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"lot\"",
+        "sql": "DROP TABLE \"public\".\"lot\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"lot\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"lot\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"lot\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "function.ledger_guard_currency.no_lot",
+    "label": "Guard the currency catalog without lots",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "currency"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Guard the currency catalog without lots",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_currency() RETURNS trigger\nLANGUAGE plpgsql AS $fn$\nBEGIN\n  IF OLD.\"ledgerId\" IS NULL THEN\n    RAISE EXCEPTION 'system catalog currency % is read-only', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n  IF NEW.\"ledgerId\" IS DISTINCT FROM OLD.\"ledgerId\" THEN\n    RAISE EXCEPTION 'currency ledger is immutable' USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  IF NEW.scale IS DISTINCT FROM OLD.scale AND (\n    EXISTS (SELECT 1 FROM public.account WHERE \"currencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.posting WHERE \"currencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.ledger WHERE \"functionalCurrencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.exchange_rate WHERE \"baseCurrencyId\" = OLD.id OR \"quoteCurrencyId\" = OLD.id)\n  ) THEN\n    RAISE EXCEPTION 'currency % scale is immutable once referenced', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_lot.drop",
+    "label": "Drop the lot functions",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "lot"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Drop the lot functions",
+        "sql": "DROP FUNCTION IF EXISTS public.ledger_guard_lot(), public.ledger_validate_lot()"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_check_entry_balanced.per_currency",
+    "label": "Balance entries in each currency",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "posting"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Balance entries in each currency",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_check_entry_balanced() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nDECLARE\n  off_currency uuid;\n  off_total numeric;\nBEGIN\n  SELECT p.\"currencyId\", SUM(p.amount) INTO off_currency, off_total\n    FROM public.posting p WHERE p.\"entryId\" = NEW.\"entryId\"\n    GROUP BY p.\"currencyId\" HAVING SUM(p.amount) <> 0 LIMIT 1;\n  IF FOUND THEN\n    RAISE EXCEPTION 'journal entry % is unbalanced: amounts in currency % sum to %', NEW.\"entryId\", off_currency, off_total\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n  RETURN NULL;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  }
+]

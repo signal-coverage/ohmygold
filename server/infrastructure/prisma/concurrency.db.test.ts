@@ -4,7 +4,7 @@ import { runIntegrityCheck } from "@/server/application/use-cases/run-integrity-
 import { createDb, type Db } from "@/server/db/client";
 import { migratedDatabase } from "@/server/db/testing/database";
 import { hasExternalDatabase } from "@/server/db/testing/harness";
-import { InsufficientLotsError, verifyChain } from "@/server/domain";
+import { verifyChain } from "@/server/domain";
 import { bootstrapLedger, OWNER, realDeps } from "@/server/infrastructure/prisma/testing/world";
 
 // Overlapping transactions need a server with real connections: the embedded PGlite serves one at a time.
@@ -28,17 +28,15 @@ async function countIncomeOperations(ledgerId: string): Promise<number> {
 }
 
 describe.skipIf(!hasExternalDatabase())("write side, concurrent callers (real Postgres only)", () => {
-  it("gives 20 concurrent postings seq 1..20, one linear audit chain and no negative lot", async () => {
+  it("gives 20 concurrent postings seq 1..20 and one linear audit chain", async () => {
     const { deps } = realDeps(db);
     const { ledgerId, actor, commands, post } = await bootstrapLedger(deps);
 
     const results = await Promise.all(Array.from({ length: 20 }, () => post(commands.income("1"))));
     expect(results.map((r) => r.seq).sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
 
-    const { audit, lots } = await deps.uow.run({ ledgerId, actor: OWNER, mode: "read" }, async (tx) => ({ audit: await tx.audit.all(), lots: await tx.lots.all() }));
+    const audit = await deps.uow.run({ ledgerId, actor: OWNER, mode: "read" }, (tx) => tx.audit.all());
     expect(verifyChain(toChainRows(ledgerId, audit))).toEqual({ ok: true });
-    expect(lots).toHaveLength(20);
-    expect(lots.every((l) => l.qtyRemaining.greaterThanOrEqualTo(0))).toBe(true);
     expect((await runIntegrityCheck(deps, { ledgerId, actor })).findings).toEqual([]);
   });
 
@@ -53,18 +51,4 @@ describe.skipIf(!hasExternalDatabase())("write side, concurrent callers (real Po
     expect(await countIncomeOperations(ledgerId)).toBe(1);
   });
 
-  it("never lets two concurrent expenses spend more than a lot holds", async () => {
-    const { deps } = realDeps(db);
-    const { ledgerId, actor, commands, post } = await bootstrapLedger(deps);
-    await post(commands.income("10"));
-
-    const outcomes = await Promise.allSettled([post(commands.expense("6")), post(commands.expense("6"))]);
-    expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
-    const failed = outcomes.filter((o): o is PromiseRejectedResult => o.status === "rejected");
-    expect(failed).toHaveLength(1);
-    expect(failed[0]?.reason).toBeInstanceOf(InsufficientLotsError);
-
-    const lots = await deps.uow.run({ ledgerId, actor, mode: "read" }, (tx) => tx.lots.all());
-    expect(lots.map((l) => l.qtyRemaining.toFixed())).toEqual(["4"]);
-  });
 });

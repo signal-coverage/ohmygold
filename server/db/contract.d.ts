@@ -18,9 +18,9 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'ce710144b319bdc73f74cd2fa9a5baa9db7d969011c1f666e5c1de71dc2cff7b'>;
+  StorageHashBase<'2d1c1e1f22d5ba544a5cd570e1acb3dcbcee679f30ea08587147874f50923783'>;
 export type ExecutionHash =
-  ExecutionHashBase<'a951f424d3e2af1ce08ed0e2060e3ef2f1388ed7d62cbd479178928c3f155270'>;
+  ExecutionHashBase<'494db92eded82b76bca476bc37d4d554e5d490abbe0b8cfc4c61753d7e2a8c5b'>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
 
@@ -450,11 +450,10 @@ export namespace Models {
     children: public_Account[];
     currency: public_Currency | null;
     ledger: public_Ledger;
-    lots: public_Lot[];
     parent: public_Account | null;
     postings: public_Posting[];
     readonly [RelationKeys]?:
-      'assertions' | 'children' | 'currency' | 'ledger' | 'lots' | 'parent' | 'postings';
+      'assertions' | 'children' | 'currency' | 'ledger' | 'parent' | 'postings';
   };
   export type public_AuditLog = {
     action: FieldOutputTypes['public']['AuditLog']['action'];
@@ -513,7 +512,6 @@ export namespace Models {
     displayedBy: public_LedgerMember[];
     functionalOf: public_Ledger[];
     ledger: public_Ledger | null;
-    lots: public_Lot[];
     postings: public_Posting[];
     quoteOfRates: public_ExchangeRate[];
     readonly [RelationKeys]?:
@@ -522,7 +520,6 @@ export namespace Models {
       | 'displayedBy'
       | 'functionalOf'
       | 'ledger'
-      | 'lots'
       | 'postings'
       | 'quoteOfRates';
   };
@@ -595,8 +592,6 @@ export namespace Models {
     entries: public_JournalEntry[];
     functionalCurrency: public_Currency;
     importRecords: public_ImportRecord[];
-    lotConsumptions: public_LotConsumption[];
-    lots: public_Lot[];
     members: public_LedgerMember[];
     movementCategories: public_MovementCategory[];
     operations: public_Operation[];
@@ -611,8 +606,6 @@ export namespace Models {
       | 'entries'
       | 'functionalCurrency'
       | 'importRecords'
-      | 'lotConsumptions'
-      | 'lots'
       | 'members'
       | 'movementCategories'
       | 'operations'
@@ -631,42 +624,6 @@ export namespace Models {
     displayCurrency: public_Currency | null;
     ledger: public_Ledger;
     readonly [RelationKeys]?: 'displayCurrency' | 'ledger';
-  };
-  export type public_Lot = {
-    accountId: FieldOutputTypes['public']['Lot']['accountId'];
-    acquiredAt: FieldOutputTypes['public']['Lot']['acquiredAt'];
-    costRemainingFunctional: FieldOutputTypes['public']['Lot']['costRemainingFunctional'];
-    createdAt: FieldOutputTypes['public']['Lot']['createdAt'];
-    createdBy: FieldOutputTypes['public']['Lot']['createdBy'];
-    currencyId: FieldOutputTypes['public']['Lot']['currencyId'];
-    heldSince: FieldOutputTypes['public']['Lot']['heldSince'];
-    id: FieldOutputTypes['public']['Lot']['id'];
-    ledgerId: FieldOutputTypes['public']['Lot']['ledgerId'];
-    qtyInitial: FieldOutputTypes['public']['Lot']['qtyInitial'];
-    qtyRemaining: FieldOutputTypes['public']['Lot']['qtyRemaining'];
-    sourcePostingId: FieldOutputTypes['public']['Lot']['sourcePostingId'];
-    unitCostFunctional: FieldOutputTypes['public']['Lot']['unitCostFunctional'];
-    voided: FieldOutputTypes['public']['Lot']['voided'];
-    account: public_Account;
-    consumptions: public_LotConsumption[];
-    currency: public_Currency;
-    ledger: public_Ledger;
-    sourcePosting: public_Posting;
-    readonly [RelationKeys]?: 'account' | 'consumptions' | 'currency' | 'ledger' | 'sourcePosting';
-  };
-  export type public_LotConsumption = {
-    costFunctional: FieldOutputTypes['public']['LotConsumption']['costFunctional'];
-    createdAt: FieldOutputTypes['public']['LotConsumption']['createdAt'];
-    createdBy: FieldOutputTypes['public']['LotConsumption']['createdBy'];
-    id: FieldOutputTypes['public']['LotConsumption']['id'];
-    ledgerId: FieldOutputTypes['public']['LotConsumption']['ledgerId'];
-    lotId: FieldOutputTypes['public']['LotConsumption']['lotId'];
-    postingId: FieldOutputTypes['public']['LotConsumption']['postingId'];
-    qty: FieldOutputTypes['public']['LotConsumption']['qty'];
-    ledger: public_Ledger;
-    lot: public_Lot;
-    posting: public_Posting;
-    readonly [RelationKeys]?: 'ledger' | 'lot' | 'posting';
   };
   export type public_MovementCategory = {
     categoryId: FieldOutputTypes['public']['MovementCategory']['categoryId'];
@@ -731,14 +688,11 @@ export namespace Models {
     rateOrigin: FieldOutputTypes['public']['Posting']['rateOrigin'];
     rateSource: FieldOutputTypes['public']['Posting']['rateSource'];
     account: public_Account;
-    consumptions: public_LotConsumption[];
     currency: public_Currency;
     entry: public_JournalEntry;
     exchangeRate: public_ExchangeRate | null;
     ledger: public_Ledger;
-    lots: public_Lot[];
-    readonly [RelationKeys]?:
-      'account' | 'consumptions' | 'currency' | 'entry' | 'exchangeRate' | 'ledger' | 'lots';
+    readonly [RelationKeys]?: 'account' | 'currency' | 'entry' | 'exchangeRate' | 'ledger';
   };
 }
 
@@ -754,8 +708,6 @@ export declare const models: {
     JournalEntry: Models.public_JournalEntry;
     Ledger: Models.public_Ledger;
     LedgerMember: Models.public_LedgerMember;
-    Lot: Models.public_Lot;
-    LotConsumption: Models.public_LotConsumption;
     MovementCategory: Models.public_MovementCategory;
     Operation: Models.public_Operation;
     Posting: Models.public_Posting;
@@ -1904,306 +1856,6 @@ type ContractBase = Omit<
                 },
               ];
             };
-            readonly lot: {
-              columns: {
-                readonly accountId: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly acquiredAt: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
-                readonly costRemainingFunctional: {
-                  readonly dataType: 'pg/numeric';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                  readonly many: false;
-                };
-                readonly createdAt: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
-                readonly createdBy: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly currencyId: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly heldSince: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
-                readonly id: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly ledgerId: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly qtyInitial: {
-                  readonly dataType: 'pg/numeric';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                  readonly many: false;
-                };
-                readonly qtyRemaining: {
-                  readonly dataType: 'pg/numeric';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                  readonly many: false;
-                };
-                readonly sourcePostingId: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly unitCostFunctional: {
-                  readonly dataType: 'pg/numeric';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                  readonly many: false;
-                };
-                readonly voided: {
-                  readonly dataType: 'pg/bool';
-                  readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
-                  };
-                  readonly many: false;
-                };
-              };
-              primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['ledgerId', 'id'] }];
-              indexes: readonly [
-                {
-                  readonly name: 'lot_currencyId_idx_807c74e9';
-                  readonly prefix: 'lot_currencyId_idx';
-                  readonly columns: readonly ['currencyId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'lot_ledgerId_accountId_currencyId_acquiredAt_idx_f8f87f52';
-                  readonly prefix: 'lot_ledgerId_accountId_currencyId_acquiredAt_idx';
-                  readonly columns: readonly ['ledgerId', 'accountId', 'currencyId', 'acquiredAt'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'lot_ledgerId_accountId_idx_bed6d810';
-                  readonly prefix: 'lot_ledgerId_accountId_idx';
-                  readonly columns: readonly ['ledgerId', 'accountId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'lot_ledgerId_idx_71c79e76';
-                  readonly prefix: 'lot_ledgerId_idx';
-                  readonly columns: readonly ['ledgerId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'lot_ledgerId_sourcePostingId_idx_f6ccfc34';
-                  readonly prefix: 'lot_ledgerId_sourcePostingId_idx';
-                  readonly columns: readonly ['ledgerId', 'sourcePostingId'];
-                  readonly unique: false;
-                },
-              ];
-              foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'lot';
-                    readonly columns: readonly ['currencyId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'currency';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'lot';
-                    readonly columns: readonly ['ledgerId', 'accountId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'account';
-                    readonly columns: readonly ['ledgerId', 'id'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'lot';
-                    readonly columns: readonly ['ledgerId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ledger';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'lot';
-                    readonly columns: readonly ['ledgerId', 'sourcePostingId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'posting';
-                    readonly columns: readonly ['ledgerId', 'id'];
-                  };
-                },
-              ];
-            };
-            readonly lot_consumption: {
-              columns: {
-                readonly costFunctional: {
-                  readonly dataType: 'pg/numeric';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                  readonly many: false;
-                };
-                readonly createdAt: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
-                readonly createdBy: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly id: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly ledgerId: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly lotId: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly postingId: {
-                  readonly dataType: 'pg/uuid';
-                  readonly codecId: 'pg/uuid@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly qty: {
-                  readonly dataType: 'pg/numeric';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                  readonly many: false;
-                };
-              };
-              primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['ledgerId', 'id'] }];
-              indexes: readonly [
-                {
-                  readonly name: 'lot_consumption_ledgerId_idx_71c79e76';
-                  readonly prefix: 'lot_consumption_ledgerId_idx';
-                  readonly columns: readonly ['ledgerId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'lot_consumption_ledgerId_lotId_idx_047fa335';
-                  readonly prefix: 'lot_consumption_ledgerId_lotId_idx';
-                  readonly columns: readonly ['ledgerId', 'lotId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'lot_consumption_ledgerId_postingId_idx_739b19e0';
-                  readonly prefix: 'lot_consumption_ledgerId_postingId_idx';
-                  readonly columns: readonly ['ledgerId', 'postingId'];
-                  readonly unique: false;
-                },
-              ];
-              foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'lot_consumption';
-                    readonly columns: readonly ['ledgerId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ledger';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'lot_consumption';
-                    readonly columns: readonly ['ledgerId', 'lotId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'lot';
-                    readonly columns: readonly ['ledgerId', 'id'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'lot_consumption';
-                    readonly columns: readonly ['ledgerId', 'postingId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'posting';
-                    readonly columns: readonly ['ledgerId', 'id'];
-                  };
-                },
-              ];
-            };
             readonly movement_category: {
               columns: {
                 readonly categoryId: {
@@ -2772,11 +2424,6 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'LedgerMember';
     };
-    readonly lot: { readonly namespace: 'public' & NamespaceId; readonly model: 'Lot' };
-    readonly lot_consumption: {
-      readonly namespace: 'public' & NamespaceId;
-      readonly model: 'LotConsumption';
-    };
     readonly movement_category: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'MovementCategory';
@@ -2892,14 +2539,6 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['ledgerId'];
                   readonly targetFields: readonly ['id'];
-                };
-              };
-              readonly lots: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Lot' };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId', 'id'];
-                  readonly targetFields: readonly ['ledgerId', 'accountId'];
                 };
               };
               readonly parent: {
@@ -3300,14 +2939,6 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['ledgerId'];
                   readonly targetFields: readonly ['id'];
-                };
-              };
-              readonly lots: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Lot' };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['currencyId'];
                 };
               };
               readonly postings: {
@@ -3826,25 +3457,6 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['resultingLedgerId'];
                 };
               };
-              readonly lotConsumptions: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'LotConsumption';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['ledgerId'];
-                };
-              };
-              readonly lots: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Lot' };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['ledgerId'];
-                };
-              };
               readonly members: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -4002,272 +3614,6 @@ type ContractBase = Omit<
                 readonly ledgerId: { readonly column: 'ledgerId' };
                 readonly role: { readonly column: 'role' };
                 readonly userId: { readonly column: 'userId' };
-              };
-            };
-          };
-          readonly Lot: {
-            readonly fields: {
-              readonly accountId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly acquiredAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly costRemainingFunctional: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                };
-              };
-              readonly createdAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly createdBy: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly currencyId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly heldSince: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly id: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly ledgerId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly qtyInitial: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                };
-              };
-              readonly qtyRemaining: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                };
-              };
-              readonly sourcePostingId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly unitCostFunctional: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                };
-              };
-              readonly voided: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
-              };
-            };
-            readonly relations: {
-              readonly account: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Account';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId', 'accountId'];
-                  readonly targetFields: readonly ['ledgerId', 'id'];
-                };
-              };
-              readonly consumptions: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'LotConsumption';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId', 'id'];
-                  readonly targetFields: readonly ['ledgerId', 'lotId'];
-                };
-              };
-              readonly currency: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Currency';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['currencyId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-              readonly ledger: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Ledger';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-              readonly sourcePosting: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Posting';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId', 'sourcePostingId'];
-                  readonly targetFields: readonly ['ledgerId', 'id'];
-                };
-              };
-            };
-            readonly storage: {
-              readonly table: 'lot';
-              readonly namespaceId: 'public';
-              readonly fields: {
-                readonly accountId: { readonly column: 'accountId' };
-                readonly acquiredAt: { readonly column: 'acquiredAt' };
-                readonly costRemainingFunctional: { readonly column: 'costRemainingFunctional' };
-                readonly createdAt: { readonly column: 'createdAt' };
-                readonly createdBy: { readonly column: 'createdBy' };
-                readonly currencyId: { readonly column: 'currencyId' };
-                readonly heldSince: { readonly column: 'heldSince' };
-                readonly id: { readonly column: 'id' };
-                readonly ledgerId: { readonly column: 'ledgerId' };
-                readonly qtyInitial: { readonly column: 'qtyInitial' };
-                readonly qtyRemaining: { readonly column: 'qtyRemaining' };
-                readonly sourcePostingId: { readonly column: 'sourcePostingId' };
-                readonly unitCostFunctional: { readonly column: 'unitCostFunctional' };
-                readonly voided: { readonly column: 'voided' };
-              };
-            };
-          };
-          readonly LotConsumption: {
-            readonly fields: {
-              readonly costFunctional: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                };
-              };
-              readonly createdAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly createdBy: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly id: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly ledgerId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly lotId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly postingId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
-              };
-              readonly qty: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/numeric@1';
-                  readonly typeParams: { readonly precision: 38; readonly scale: 18 };
-                };
-              };
-            };
-            readonly relations: {
-              readonly ledger: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Ledger';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-              readonly lot: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Lot' };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId', 'lotId'];
-                  readonly targetFields: readonly ['ledgerId', 'id'];
-                };
-              };
-              readonly posting: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Posting';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId', 'postingId'];
-                  readonly targetFields: readonly ['ledgerId', 'id'];
-                };
-              };
-            };
-            readonly storage: {
-              readonly table: 'lot_consumption';
-              readonly namespaceId: 'public';
-              readonly fields: {
-                readonly costFunctional: { readonly column: 'costFunctional' };
-                readonly createdAt: { readonly column: 'createdAt' };
-                readonly createdBy: { readonly column: 'createdBy' };
-                readonly id: { readonly column: 'id' };
-                readonly ledgerId: { readonly column: 'ledgerId' };
-                readonly lotId: { readonly column: 'lotId' };
-                readonly postingId: { readonly column: 'postingId' };
-                readonly qty: { readonly column: 'qty' };
               };
             };
           };
@@ -4642,17 +3988,6 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['ledgerId', 'id'];
                 };
               };
-              readonly consumptions: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'LotConsumption';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId', 'id'];
-                  readonly targetFields: readonly ['ledgerId', 'postingId'];
-                };
-              };
               readonly currency: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -4699,14 +4034,6 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['ledgerId'];
                   readonly targetFields: readonly ['id'];
-                };
-              };
-              readonly lots: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Lot' };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['ledgerId', 'id'];
-                  readonly targetFields: readonly ['ledgerId', 'sourcePostingId'];
                 };
               };
             };
@@ -4969,22 +4296,6 @@ type ContractBase = Omit<
           readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
           readonly ref: {
             readonly entry: 'ledger_member';
-            readonly field: 'id';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
-          readonly ref: {
-            readonly entry: 'lot';
-            readonly field: 'id';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: { readonly id: 'uuidv7'; readonly kind: 'generator' };
-          readonly ref: {
-            readonly entry: 'lot_consumption';
             readonly field: 'id';
             readonly namespace: 'public';
           };

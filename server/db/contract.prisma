@@ -94,8 +94,6 @@ model Ledger {
   operations         Operation[]
   entries            JournalEntry[]
   postings           Posting[]
-  lots               Lot[]
-  lotConsumptions    LotConsumption[]
   assertions         BalanceAssertion[]
   auditLogs          AuditLog[]
   importRecords      ImportRecord[]
@@ -143,7 +141,6 @@ model Currency {
   quoteOfRates    ExchangeRate[] @relation("RateQuote")
   accounts        Account[]
   postings        Posting[]
-  lots            Lot[]
 
   @@unique([ledgerId, code])
   @@index([code], unique: true, where: sql`"ledgerId" IS NULL`, name: "currency_system_code_key")
@@ -199,7 +196,6 @@ model Account {
   parent   Account?  @relation("AccountTree", fields: [ledgerId, parentId], references: [ledgerId, id], onDelete: Restrict)
   children Account[] @relation("AccountTree")
   postings Posting[]
-  lots     Lot[]
   assertions BalanceAssertion[]
   currency Currency? @relation(fields: [currencyId], references: [id], onDelete: Restrict)
 
@@ -299,8 +295,6 @@ model Posting {
   account      Account          @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
   currency     Currency         @relation(fields: [currencyId], references: [id], onDelete: Restrict)
   exchangeRate ExchangeRate?    @relation(fields: [ledgerId, rateId], references: [ledgerId, id], onDelete: Restrict)
-  lots         Lot[]
-  consumptions LotConsumption[]
 
   @@unique([ledgerId, id])
   @@check(expression: sql`"position" >= 0`, name: "posting_position_non_negative")
@@ -308,60 +302,6 @@ model Posting {
   @@unique([entryId, position])
   @@rls
   @@map("posting")
-}
-
-model Lot {
-  id                      Uuid                  @id @onCreate(uuid(7))
-  ledgerId                Uuid
-  accountId               Uuid
-  currencyId              Uuid
-  acquiredAt              DateTime
-  heldSince               DateTime
-  qtyInitial              NumericString(38, 18)
-  qtyRemaining            NumericString(38, 18)
-  unitCostFunctional      NumericString(38, 18)
-  costRemainingFunctional NumericString(38, 18)
-  sourcePostingId         Uuid
-  voided                  Boolean               @default(false)
-  createdAt               DateTime              @default(now())
-  createdBy               String
-
-  ledger        Ledger           @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
-  account       Account          @relation(fields: [ledgerId, accountId], references: [ledgerId, id], onDelete: Restrict)
-  currency      Currency         @relation(fields: [currencyId], references: [id], onDelete: Restrict)
-  sourcePosting Posting          @relation(fields: [ledgerId, sourcePostingId], references: [ledgerId, id], onDelete: Restrict)
-  consumptions  LotConsumption[]
-
-  @@unique([ledgerId, id])
-  @@index([ledgerId, accountId, currencyId, acquiredAt])
-  @@check(expression: sql`"qtyInitial" > 0 AND "unitCostFunctional" >= 0`, name: "lot_initial_positive")
-  @@check(expression: sql`"qtyRemaining" >= 0 AND "qtyRemaining" <= "qtyInitial"`, name: "lot_qty_within_initial")
-  @@check(expression: sql`"costRemainingFunctional" >= 0`, name: "lot_cost_non_negative")
-  @@check(expression: sql`"qtyRemaining" > 0 OR "costRemainingFunctional" = 0`, name: "lot_empty_has_no_cost")
-  @@check(expression: sql`NOT "voided" OR "qtyRemaining" = 0`, name: "lot_voided_is_empty")
-  @@check(expression: sql`"heldSince" >= "acquiredAt"`, name: "lot_held_since_not_before_acquired")
-  @@rls
-  @@map("lot")
-}
-
-model LotConsumption {
-  id             Uuid                  @id @onCreate(uuid(7))
-  ledgerId       Uuid
-  lotId          Uuid
-  postingId      Uuid
-  qty            NumericString(38, 18)
-  costFunctional NumericString(38, 18)
-  createdAt      DateTime              @default(now())
-  createdBy      String
-
-  ledger  Ledger  @relation(fields: [ledgerId], references: [id], onDelete: Restrict)
-  lot     Lot     @relation(fields: [ledgerId, lotId], references: [ledgerId, id], onDelete: Restrict)
-  posting Posting @relation(fields: [ledgerId, postingId], references: [ledgerId, id], onDelete: Restrict)
-
-  @@unique([ledgerId, id])
-  @@check(expression: sql`"qty" > 0`, name: "lot_consumption_qty_positive")
-  @@rls
-  @@map("lot_consumption")
 }
 
 model BalanceAssertion {
@@ -505,20 +445,6 @@ policy_all journal_entry_isolation {
 
 policy_all posting_isolation {
   target    = Posting
-  roles     = [ohmygold_app]
-  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
-  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
-}
-
-policy_all lot_isolation {
-  target    = Lot
-  roles     = [ohmygold_app]
-  using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
-  withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
-}
-
-policy_all lot_consumption_isolation {
-  target    = LotConsumption
   roles     = [ohmygold_app]
   using     = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`
   withCheck = sql`"ledgerId"::text = current_setting('app.ledger_id', true)`

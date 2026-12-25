@@ -7,8 +7,6 @@ const ID = "33333333-3333-4333-8333-333333333333";
 
 describe("submitErrorMessage", () => {
   it.each([
-    ["LOT_IN_USE", `Lot ${ID} was already consumed by a later operation`, /operación posterior.*Anule primero/],
-    ["LOTS_INSUFFICIENT", `Cannot dispose of 5 USD from account ${ID}: its lots hold only 3`, /no tiene tanto/],
     ["ACCOUNT_CLOSED", `Account ${ID} is closed`, /cerrada/],
     ["BEFORE_ACCOUNT_OPEN", `2026-01-01 is before account ${ID} opened on 2026-02-01`, /anterior a la apertura/],
     ["IDEMPOTENCY_CONFLICT", `idempotency key "${ID}" was already used with a different command`, /Ya se guardó un intento anterior/],

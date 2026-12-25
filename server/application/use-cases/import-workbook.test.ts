@@ -36,7 +36,7 @@ describe("importWorkbook", () => {
     expect(replayed).toBe(false);
     expect(comparable((await exportLedger(world.deps, { ledgerId, actor: OWNER })).data)).toEqual(comparable(data));
 
-    const idsOf = async (id: string) => inCopy(id, async (tx) => [...(await tx.accounts.all()), ...(await tx.operations.all()), ...(await tx.entries.all()), ...(await tx.lots.all()), ...(await tx.rates.all())].map((r) => r.id));
+    const idsOf = async (id: string) => inCopy(id, async (tx) => [...(await tx.accounts.all()), ...(await tx.operations.all()), ...(await tx.entries.all()), ...(await tx.rates.all())].map((r) => r.id));
     const original = new Set(await idsOf(source));
     expect((await idsOf(ledgerId)).filter((id) => original.has(id))).toEqual([]);
   });

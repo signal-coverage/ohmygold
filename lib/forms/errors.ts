@@ -8,8 +8,6 @@ const EXPLANATIONS: Readonly<Record<string, string>> = {
   ALREADY_REVERSED: "Esta operación ya fue anulada.",
   BEFORE_ACCOUNT_OPEN: "Esa fecha es anterior a la apertura de una de las cuentas. Elija una fecha posterior u otra cuenta.",
   IDEMPOTENCY_CONFLICT: "Ya se guardó un intento anterior, con datos distintos. Revise lo guardado antes de reintentar.",
-  LOT_IN_USE: "Una operación posterior ya usó el dinero que ingresó con esta. Anule primero esa operación posterior.",
-  LOTS_INSUFFICIENT: "La cuenta no tiene tanto en esa fecha. Revise el importe, la cuenta y la fecha.",
   RATE_NOT_FOUND: "No hay un tipo de cambio para esa moneda en esa fecha o antes.",
   RATE_STALE: "El último tipo de cambio de esa moneda es demasiado antiguo para esa fecha.",
   REVERSAL_DATE_INVALID: "Una anulación no puede tener fecha anterior a la operación que anula ni fecha futura.",

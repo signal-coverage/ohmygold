@@ -651,7 +651,7 @@ describe("saying it was done", () => {
     let isRefused = true;
     await setup({
       "wallet.record": () => {
-        if (isRefused) throw apiError("raw server text", { code: "UNPROCESSABLE_CONTENT", appCode: "LOTS_INSUFFICIENT" });
+        if (isRefused) throw apiError("raw server text", { code: "UNPROCESSABLE_CONTENT", appCode: "ACCOUNT_CLOSED" });
         return SAVED;
       },
     });

@@ -32,13 +32,6 @@ const EXPECTED_TRIGGERS = [
   "ledger.ledger_currency_in_scope",
   "ledger.ledger_guard",
   "ledger_member.ledger_member_currency_in_scope",
-  "lot.lot_currency_in_scope",
-  "lot.lot_guard",
-  "lot.lot_no_delete",
-  "lot.lot_no_truncate",
-  "lot.lot_validate",
-  "lot_consumption.lot_consumption_no_truncate",
-  "lot_consumption.lot_consumption_no_update_delete",
   "operation.operation_no_truncate",
   "operation.operation_no_update_delete",
   "operation.operation_stamp",
@@ -60,14 +53,12 @@ const EXPECTED_TABLES = [
   "journal_entry",
   "ledger",
   "ledger_member",
-  "lot",
-  "lot_consumption",
   "movement_category",
   "operation",
   "posting",
 ];
 
-const APPEND_ONLY = ["operation", "journal_entry", "posting", "audit_log", "exchange_rate", "lot_consumption"];
+const APPEND_ONLY = ["operation", "journal_entry", "posting", "audit_log", "exchange_rate"];
 
 describe("migration hygiene", () => {
   it("applies to an empty database and leaves it matching the contract, with nothing extra (db verify --strict)", async () => {
@@ -133,6 +124,11 @@ describe("hardening matrix", () => {
       { proname: "ledger_check_entry_balanced", ...hardened },
       { proname: "ledger_validate_posting", ...hardened },
     ]);
+  });
+
+  it("keeps no function of the cost lots", async () => {
+    const rows = (await db.query(`SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname LIKE '%lot%' ORDER BY 1`)).rows;
+    expect(rows).toEqual([]);
   });
 
   it("enables row-level security on every table", async () => {

@@ -69,8 +69,6 @@ export async function setupPostingWorld() {
   const stats = () =>
     run("read", async (tx) => ({
       entries: (await tx.entries.all()).length,
-      lots: await tx.lots.all(),
-      consumptions: (await tx.lots.allConsumptions()).length,
       audit: (await tx.audit.all()).length,
       lastSeq: (await tx.ledgers.get())?.lastSeq,
       accounts: (await tx.accounts.all()).length,

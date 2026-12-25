@@ -36,19 +36,6 @@ export {
 } from "@/server/domain/ledger/balance-entry";
 
 export {
-  InsufficientLotsError,
-  InvalidQuantityError,
-  LotNotFoundError,
-  consumeFifo,
-  newLot,
-  peekFifoCost,
-  restoreConsumptions,
-  type Lot,
-  type LotConsumption,
-  type LotTake,
-} from "@/server/domain/lots/lots";
-
-export {
   InvalidOperationError,
   RULE_VERSION,
   type PlannedEntry,

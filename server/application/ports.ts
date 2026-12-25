@@ -1,5 +1,5 @@
 import type { CategoryColourKey, CategoryIconKey, CategoryType } from "@/server/application/categories/consts";
-import type { Account, AccountKind, Currency, Decimal, ExchangeRate, Lot, LotTake, PostedEntry } from "@/server/domain";
+import type { Account, AccountKind, Currency, Decimal, ExchangeRate, PostedEntry } from "@/server/domain";
 
 // The write side's boundary with persistence. Use cases depend on these types only; `server/infrastructure`
 // implements them with Prisma and `testing/memory-store.ts` with plain arrays. Both must pass `runStoreContract`.
@@ -189,17 +189,6 @@ export interface DuplicateQuery {
 /** The ledger-wide entry; `ledgerId` is implied by the scope. Postings keep their array order (`position`). */
 export type NewEntry = Omit<PostedEntry, "ledgerId">;
 
-export interface NewConsumption {
-  lotId: string;
-  postingId: string;
-  qty: Decimal;
-  costFunctional: Decimal;
-}
-
-export interface StoredConsumption extends LotTake {
-  postingId: string;
-}
-
 export interface AuditAppend {
   actorId: string;
   action: string;
@@ -302,25 +291,6 @@ export interface LedgerTx {
     forOperation(operationId: string): Promise<PostedEntry | null>;
     /** In `seq` order. */
     all(): Promise<PostedEntry[]>;
-  };
-  lots: {
-    all(): Promise<Lot[]>;
-    /** `sourcePostingId` replaces the lot's `posting#i` reference; the posting must already be stored. */
-    insert(lot: Lot, sourcePostingId: string): Promise<void>;
-    /** Updates `qtyRemaining`, `costRemainingFunctional` and `voided` only; every other field is immutable. */
-    apply(after: readonly Lot[]): Promise<void>;
-    addConsumption(consumption: NewConsumption): Promise<void>;
-    consumptionsFor(entryId: string): Promise<LotTake[]>;
-    allConsumptions(): Promise<StoredConsumption[]>;
-    /** Ids of the lots the entry created. */
-    createdBy(entryId: string): Promise<string[]>;
-    /**
-     * Latest `effectiveAt` of an entry that created or consumed a lot of this account and currency. Voided lots do not
-     * count. The draws of a reversed entry count at the date of the reversal, which is when the units came back.
-     * `ignoreReversalOf` (an entry id) leaves that entry's draws out altogether: a correction posts its replacement
-     * over the reversal it has just written, and that reversal must not make the replacement look out of order.
-     */
-    lastActivity(accountId: string, currency: string, opts?: { ignoreReversalOf?: string }): Promise<Date | null>;
   };
   audit: {
     /** Chains the new row to the current head; `at` is the store's clock. */

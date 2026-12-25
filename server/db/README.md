@@ -55,6 +55,7 @@ Never run `prisma db update` on a hardened database: it reconciles to the contra
 | `drop_timezone` | Drops `Ledger.timezone` (destructive) | Replaces `ledger_stamp_operation()` (`effectiveDate = (effectiveAt AT TIME ZONE 'UTC')::date`) and `ledger_guard_ledger()` (no timezone to freeze) |
 | `categories` | `Category` and `MovementCategory` (the category of an operation), `@@rls` + policies | Grants for both: SELECT/INSERT, plus UPDATE on `category` (`name`, `icon`, `colour`, `status`) and `movement_category` (`categoryId`) |
 | `unvalued_postings` | Drops the check `posting.rate > 0` | Replaces `ledger_validate_posting()`: sealing, account currency match and the currency's amount scale only. It no longer reads the ledger or checks `functionalAmount` and `rate`. The balance trigger is unchanged |
+| `per_currency_balance` | Drops `lot` and `lot_consumption` (destructive) | Replaces `ledger_guard_currency()` without the lots, drops `ledger_guard_lot()` and `ledger_validate_lot()`, and replaces `ledger_check_entry_balanced()` (declared `SECURITY DEFINER` again): the amounts of an entry must net to zero in each currency separately, whatever its `functionalAmount` |
 
 `migrations.db.test.ts` pins this matrix: the exact table list, the exact trigger list, RLS enabled everywhere, and that `ohmygold_app` holds only SELECT/INSERT (plus column UPDATE, never on append-only tables). **A new table or trigger fails that test until you add it there**, which is the point: a new table also needs a `GRANT` and a policy.
 
@@ -133,7 +134,7 @@ The ledger row is the only lock. Under it a use case reads what it needs, plans 
 | --- | --- | --- |
 | 0 | `npm test` | Domain and every use case over the in-memory store. |
 | 1 | `npm run test:db` | The store contract and the use cases end to end (`end-to-end.db.test.ts`) on the embedded Postgres, as `ohmygold_app`. |
-| 2 | `TEST_DATABASE_URL=postgres://... npm run test:db` | `concurrency.db.test.ts`: overlapping transactions (20 concurrent postings, 10 identical keys, two expenses on one lot) and the lock test in `spike.db.test.ts`. The embedded server serves one connection, so these are skipped without a real server. |
+| 2 | `TEST_DATABASE_URL=postgres://... npm run test:db` | `concurrency.db.test.ts`: overlapping transactions (20 concurrent postings, 10 identical keys) and the lock test in `spike.db.test.ts`. The embedded server serves one connection, so these are skipped without a real server. |
 
 Tier 2 needs a role that can `CREATE DATABASE`: the harness creates a uniquely named database, migrates it, and drops it afterwards. Run it before the first deploy.
 
@@ -152,7 +153,7 @@ The file is written in Spanish: sheet names, column headers, dropdown values, ac
 | `Cuentas` | Every account, income and expense ones included. `Sistema` marks the ones every ledger owns; expenses and incomes post to `Gastos` and `Ingresos`. |
 | `Categorías` | The labels of the movements, one list per type, deleted ones included. They are not accounts. |
 | `Tipos de cambio` | The rate table, corrections included. Operations never read it during an import. |
-| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). `Orden de lotes` keeps FIFO ties as they were. |
+| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). `Orden de lotes` is empty. |
 | `Control` | Totals per account and currency that the import must reproduce. |
 | `Etiquetas`, `Instrucciones` | Ignored by the import. |
 

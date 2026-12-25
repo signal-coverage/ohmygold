@@ -180,10 +180,10 @@ describe("an expense", () => {
   });
 
   it("says when the account does not hold that much, and keeps what was typed", async () => {
-    await setup(answers(refused("LOTS_INSUFFICIENT")));
+    await setup(answers(refused("ACCOUNT_CLOSED")));
     await fillExpense("500");
     await save();
-    expect(await panel().findByRole("alert")).toHaveTextContent("La cuenta no tiene tanto en esa fecha");
+    expect(await panel().findByRole("alert")).toHaveTextContent("Una de estas cuentas está cerrada");
     expect(amountField()).toHaveValue("500");
     expect(radio("Comida")).toBeChecked();
     expect(panel().getByRole("button", { name: /Pagado con/ })).toHaveTextContent("Efectivo (ARS)");
@@ -266,7 +266,7 @@ describe("sending it again", () => {
   });
 
   it("is dated when it is made after a refusal, which saved nothing", async () => {
-    const { sent } = await setup(answers(refused("LOTS_INSUFFICIENT"), SAVED));
+    const { sent } = await setup(answers(refused("ACCOUNT_CLOSED"), SAVED));
     await fillExpense("10");
     await save();
     await panel().findByRole("alert");

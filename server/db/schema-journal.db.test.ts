@@ -7,9 +7,9 @@ const db = migratedDatabase();
 const TINY = "0.000000000000000001";
 const HUGE_NEGATIVE = "-99999999999999999999.999999999999999999";
 
-const { newWorld, insertOperation, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot } = worldBuilders(db);
+const { newWorld, insertOperation, insertEntry, insertPosting, inNewEntry, insertPostedEntry } = worldBuilders(db);
 
-describe("journal, lots, assertions and audit schema", () => {
+describe("journal, assertions and audit schema", () => {
   it("round-trips numeric(38,18) amounts as identical decimal text", async () => {
     const w = await newWorld();
     const tiny = await insertPostedEntry(w, TINY);
@@ -72,29 +72,6 @@ describe("journal, lots, assertions and audit schema", () => {
       ),
       SQLSTATE.foreignKeyViolation,
     );
-  });
-
-  it("rejects a lot whose account belongs to another ledger", async () => {
-    const a = await newWorld();
-    const b = await newWorld();
-    const { postingIds } = await insertPostedEntry(a);
-    await expectSqlError(insertLot(a, postingIds[0], b.accountA), SQLSTATE.foreignKeyViolation);
-  });
-
-  it("rejects a lot consumption that references a lot of another ledger", async () => {
-    const a = await newWorld();
-    const b = await newWorld();
-    const postingOfA = (await insertPostedEntry(a)).postingIds[0];
-    const postingOfB = (await insertPostedEntry(b)).postingIds[0];
-    const lotOfB = await insertLot(b, postingOfB, b.accountA);
-    await expectSqlError(
-      db.query(`INSERT INTO lot_consumption (id, "ledgerId", "lotId", "postingId", qty, "costFunctional", "createdBy") VALUES ($1, $2, $3, $4, 1, 1, 'test')`, [newId(), a.ledgerId, lotOfB, postingOfA]),
-      SQLSTATE.foreignKeyViolation,
-    );
-    const lotOfA = await insertLot(a, postingOfA, a.accountA);
-    await expect(
-      db.query(`INSERT INTO lot_consumption (id, "ledgerId", "lotId", "postingId", qty, "costFunctional", "createdBy") VALUES ($1, $2, $3, $4, 1, 1, 'test')`, [newId(), a.ledgerId, lotOfA, postingOfA]),
-    ).resolves.toBeDefined();
   });
 
   it("rejects a balance assertion on an account of another ledger", async () => {
