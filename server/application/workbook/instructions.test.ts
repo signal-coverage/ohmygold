@@ -12,6 +12,10 @@ describe("the instructions in every workbook", () => {
     expect(INSTRUCTIONS.join("\n")).not.toMatch(/tipos? de cambio|cotizaci|rateOverrides|moneda de visualización/i);
   });
 
+  it("mention no converted value, functional currency or order of lots", () => {
+    expect(INSTRUCTIONS.join("\n")).not.toMatch(/funcional|lotes|PEPS/i);
+  });
+
   it("say that inside the file the point is the decimal separator and nothing groups thousands", () => {
     expect(INSTRUCTIONS.join("\n")).toMatch(/1200\.50.*punto decimal.*sin separador de miles/);
   });

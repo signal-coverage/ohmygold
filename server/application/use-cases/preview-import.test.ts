@@ -29,9 +29,11 @@ describe("previewImport", () => {
       balances: expect.any(Array),
       warnings: [],
     });
-    const plain = (rows: readonly { accountKey: string; currency: string; native: string; functional: string }[]) =>
-      rows.map(({ accountKey, currency, native, functional }) => ({ accountKey, currency, native, functional })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+    const plain = (rows: readonly { accountKey: string; currency: string; native: string }[]) =>
+      rows.map(({ accountKey, currency, native }) => ({ accountKey, currency, native })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
     expect(plain(result.balances)).toEqual(plain(data.journal));
+    // Each balance is told in its own currency only.
+    expect(result.balances.map((b) => Object.keys(b).sort())).toEqual(result.balances.map(() => ["accountKey", "currency", "native"]));
     expect([...world.state.ledgers.keys()]).toEqual(ledgers);
     expect(await stats()).toEqual(before);
   });

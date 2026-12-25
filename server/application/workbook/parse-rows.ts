@@ -35,8 +35,8 @@ export interface ParseLimits {
 }
 
 /**
- * Total length of the cells that turn into objects (`Payload` and `LotOrder`), which take about 20 times their text in
- * memory at worst. A file can repeat one text in every row at no cost to itself, so its size says nothing about this.
+ * Total length of the `Payload` cells, which turn into objects that take about 20 times their text in memory at worst.
+ * A file can repeat one text in every row at no cost to itself, so its size says nothing about this.
  */
 export const MAX_PARSED_CHARS = 16 * 1024 * 1024;
 export const TOO_MUCH_PAYLOAD = `los datos de todas las operaciones suman más de ${MAX_PARSED_CHARS / 1024 / 1024} MiB`;
@@ -118,7 +118,7 @@ function parseAll(sheets: readonly RawSheet[], issues: Issues, limits: ParseLimi
 /** Refuses the file outright, whatever else is wrong with it: going on to find out is what must not happen. */
 function refuseTooMuchWork(rows: readonly Row[], { maxOperations = Infinity }: ParseLimits): void {
   if (rows.length > maxOperations) throw new WorkbookError([shownIssue({ sheet: "Operations", message: `el archivo tiene ${rows.length} operaciones; se pueden importar como máximo ${maxOperations} a la vez` })]);
-  const parsed = rows.reduce((sum, r) => sum + r.lengthOf("Payload") + r.lengthOf("LotOrder"), 0);
+  const parsed = rows.reduce((sum, r) => sum + r.lengthOf("Payload"), 0);
   if (parsed > MAX_PARSED_CHARS) throw new WorkbookError([shownIssue({ sheet: "Operations", column: "Payload", message: TOO_MUCH_PAYLOAD })]);
 }
 
@@ -296,7 +296,7 @@ class Row {
 const optional = <K extends string, V>(name: K, value: V | undefined): { [P in K]?: V } => (value === undefined ? {} : ({ [name]: value } as { [P in K]?: V }));
 
 function parseMeta(rows: readonly Row[], hasSheet: boolean, issues: Issues): WorkbookMeta {
-  const required: readonly MetaField[] = ["SchemaVersion", "ExportCode", "FunctionalCurrency", "RuleVersion", "ExportedAt"];
+  const required: readonly MetaField[] = ["SchemaVersion", "ExportCode", "RuleVersion", "ExportedAt"];
   const idsByName = new Map((Object.keys(META_LABELS) as MetaField[]).map((id) => [META_LABELS[id] as string, id]));
   const fields = new Map<MetaField, Row>();
   for (const row of rows) {
@@ -322,7 +322,6 @@ function parseMeta(rows: readonly Row[], hasSheet: boolean, issues: Issues): Wor
   const meta: WorkbookMeta = {
     schemaVersion: Number(text("SchemaVersion")),
     exportCode: matching("ExportCode", (v) => v.length <= 100, "de como máximo 100 caracteres"),
-    functionalCurrency: text("FunctionalCurrency"),
     ruleVersion: Number(matching("RuleVersion", isInteger, "un número entero")),
     exportedAt: matching("ExportedAt", (v) => instantText.safeParse(v).success, "un momento como 2026-03-31T15:00:00.000Z"),
   };
@@ -393,18 +392,9 @@ function operationRow(r: Row, keys: UniqueKeys): OperationRow[] {
       ...optional("category", r.token("Category")),
       ...optional("originalRecordedAt", r.optionalInstant("OriginalRecordedAt")),
       ...optional("originalCreatedBy", r.text("OriginalCreatedBy")),
-      ...optional("lotOrder", lotOrderOf(r)),
       ...optional("summary", r.text("Summary")),
     },
   ];
-}
-
-function lotOrderOf(r: Row): number[] | undefined {
-  const text = r.token("LotOrder");
-  if (text === undefined) return undefined;
-  const places = text.split(/\s+/);
-  if (!places.every((p) => /^[1-9]\d{0,8}$/.test(p))) r.report("LotOrder", "deben ser números enteros desde 1, separados por espacios");
-  return places.map(Number);
 }
 
 function payloadOf(r: Row): Record<string, unknown> {
@@ -427,5 +417,5 @@ function journalRow(r: Row, balances: UniqueKeys): JournalRow[] {
   const currency = r.required("Currency").trim();
   const first = balances.claim(JSON.stringify([accountKey, currency]), r.at);
   if (first) r.report("AccountKey", `el saldo de "${accountKey.slice(0, MAX_KEY_LENGTH)}" en ${currency.slice(0, 16)} ya se indicó en la fila ${first.row}`);
-  return [{ at: r.at, accountKey, currency, native: r.decimal("Native"), functional: r.decimal("Functional") }];
+  return [{ at: r.at, accountKey, currency, native: r.decimal("Native") }];
 }

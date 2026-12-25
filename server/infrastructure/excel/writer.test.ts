@@ -39,7 +39,7 @@ describe("writeWorkbook", () => {
   });
 
   it("writes every word of the format in Spanish", () => {
-    expect(valueOf(workbook, "Meta", "Field", 4)).toBe("Moneda funcional");
+    expect(valueOf(workbook, "Meta", "Field", 4)).toBe("Versión de reglas");
     expect(valueOf(workbook, "Currencies", "Kind", 2)).toBe("Fiduciaria");
     expect(valueOf(workbook, "Accounts", "Kind", 2)).toBe("Capital");
     expect(valueOf(workbook, "Accounts", "Subtype", 2)).toBe("Sistema");
@@ -63,8 +63,8 @@ describe("writeWorkbook", () => {
     for (const sheet of workbook.worksheets) {
       sheet.eachRow((row) => row.eachCell((cell) => expect(typeof cell.value, `${sheet.name}!${cell.address}`).toBe("string")));
     }
-    expect(valueOf(workbook, "Journal", "Native", 3)).toBe("0.000000000000000001");
-    expect(valueOf(workbook, "Journal", "Functional", 3)).toBe("12345678901234567890.12");
+    expect(valueOf(workbook, "Journal", "Native", 2)).toBe("-0.000000000000000001");
+    expect(valueOf(workbook, "Journal", "Native", 3)).toBe("12345678901234567890.000000000000000001");
   });
 
   it("formats whole columns as text, so what somebody types stays text", () => {

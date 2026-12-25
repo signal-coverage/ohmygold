@@ -8,6 +8,7 @@ import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { postInTx } from "@/server/application/use-cases/post-in-tx";
 import { replayStore } from "@/server/application/use-cases/replay-store";
 import { reverseInTx } from "@/server/application/use-cases/reverse-in-tx";
+import { STARTER_WALLET } from "@/server/application/wallet/consts";
 import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import { collectIssues, shownIssue } from "@/server/application/workbook/issues";
 import { mapAccountRefs } from "@/server/application/workbook/keys";
@@ -63,7 +64,9 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
   const { plan, issues } = planImport(data, await tx.currencies.all());
   if (!plan) return { issues, summary, balances: [] };
 
-  const { functionalCurrency, exportCode } = data.meta;
+  const { exportCode } = data.meta;
+  // A workbook names no functional currency, and a ledger still asks for one.
+  const { functionalCurrency } = STARTER_WALLET;
   await tx.ledgers.create({ id: ledgerId, name, functionalCurrency, sourceExportCode: exportCode });
   await tx.members.add(actor.userId, "OWNER");
   const ledger = await tx.ledgers.get();
@@ -79,7 +82,7 @@ export async function replayWorkbook(tx: LedgerTx, deps: UseCaseDeps, input: { l
   const entries = await tx.entries.all();
   const totals = accountTotals(entries);
   const names = await accountNames(tx, accountIds);
-  const balances = totals.map((t) => ({ accountKey: names.keyOf(t.accountId), currency: t.currency, native: t.native.toFixed(), functional: t.functional.toFixed() }));
+  const balances = totals.map((t) => ({ accountKey: names.keyOf(t.accountId), currency: t.currency, native: t.native.toFixed() }));
   const result = { summary: { ...summary, entries: data.operations.length }, balances };
 
   const differences = [
@@ -204,17 +207,16 @@ function journalIssues(journal: readonly JournalRow[], balances: readonly Import
   const id = (r: { accountKey: string; currency: string }) => JSON.stringify([r.accountKey, r.currency]);
   const computed = new Map(balances.map((b) => [id(b), b]));
   const listed = new Set(journal.map(id));
-  const say = (r: { native: string; functional: string }) => `${figureText(d(r.native).toFixed())} (funcional ${figureText(d(r.functional).toFixed())})`;
+  const say = (native: string) => figureText(d(native).toFixed());
 
   const wrong = journal.flatMap((row): WorkbookIssue[] => {
-    const actual = computed.get(id(row)) ?? { native: "0", functional: "0" };
-    const [native, functional] = [d(row.native).equals(d(actual.native)), d(row.functional).equals(d(actual.functional))];
-    if (native && functional) return [];
-    return [{ ...row.at, column: native ? "Functional" : "Native", message: `${label(row.accountKey)} en ${row.currency}: ${sheetLabel("Journal")} indica ${say(row)}, las operaciones dan ${say(actual)}` }];
+    const actual = computed.get(id(row))?.native ?? "0";
+    if (d(row.native).equals(d(actual))) return [];
+    return [{ ...row.at, column: "Native", message: `${label(row.accountKey)} en ${row.currency}: ${sheetLabel("Journal")} indica ${say(row.native)}, las operaciones dan ${say(actual)}` }];
   });
   const missing = balances
-    .filter((b) => !listed.has(id(b)) && !(d(b.native).isZero() && d(b.functional).isZero()))
-    .map((b): WorkbookIssue => ({ sheet: "Journal", message: `${label(b.accountKey)} en ${b.currency}: ${sheetLabel("Journal")} no tiene fila, las operaciones dan ${say(b)}` }));
+    .filter((b) => !listed.has(id(b)) && !d(b.native).isZero())
+    .map((b): WorkbookIssue => ({ sheet: "Journal", message: `${label(b.accountKey)} en ${b.currency}: ${sheetLabel("Journal")} no tiene fila, las operaciones dan ${say(b.native)}` }));
   return [...wrong, ...missing];
 }
 

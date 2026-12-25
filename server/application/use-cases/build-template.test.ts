@@ -13,9 +13,9 @@ import { RULE_VERSION } from "@/server/domain";
 const isExample = (row: { key?: string; accountKey?: string }) => (row.key ?? row.accountKey)!.startsWith(EXAMPLE_PREFIX);
 
 describe("buildTemplate", () => {
-  it("leaves the functional currency for the user to choose", () => {
+  it("asks for nothing in its information sheet", () => {
     const { meta } = buildTemplate({ exportCode: "code", exportedAt: new Date("2026-03-10T15:00:00.000Z") });
-    expect(meta).toEqual({ schemaVersion: 4, exportCode: "code", functionalCurrency: "", ruleVersion: RULE_VERSION, exportedAt: "2026-03-10T15:00:00.000Z" });
+    expect(meta).toEqual({ schemaVersion: 4, exportCode: "code", ruleVersion: RULE_VERSION, exportedAt: "2026-03-10T15:00:00.000Z" });
   });
 
   it("gives every download its own export code", () => {
@@ -71,10 +71,9 @@ describe("buildTemplate", () => {
     const gastos = gastosOf(template).key;
     // The total of the Gastos account is marked as an example too, though the account itself is not one.
     const mine = JSON.parse(JSON.stringify(template).replaceAll(`${EXAMPLE_PREFIX}-${gastos}`, gastos).replaceAll(`${EXAMPLE_PREFIX}-`, "MIA-")) as WorkbookData;
-    mine.meta.functionalCurrency = "ARS";
     // The template leaves the other side of the opening balance for whoever fills it in.
     const opening = mine.accounts.find((a) => a.systemKey === SYSTEM_KEYS.openingBalances)!;
-    mine.journal.push({ at: { sheet: "Journal", row: 90 }, accountKey: opening.key, currency: "ARS", native: "-1000", functional: "-1000" });
+    mine.journal.push({ at: { sheet: "Journal", row: 90 }, accountKey: opening.key, currency: "ARS", native: "-1000" });
     const { deps } = testWorld();
     expect(await previewImport(deps, { actor: OWNER, data: mine, fileHash: FILE_HASH, name: "Template" })).toMatchObject({ ok: true, issues: [] });
   });

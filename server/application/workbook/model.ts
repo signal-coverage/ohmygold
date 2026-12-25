@@ -16,7 +16,6 @@ export interface WorkbookMeta {
   schemaVersion: number;
   /** Identifies this export; a copy remembers which export it came from. */
   exportCode: string;
-  functionalCurrency: string;
   ruleVersion: number;
   exportedAt: string;
   /** Head of the source ledger's audit chain. Informational: the copy starts its own chain. */
@@ -77,12 +76,6 @@ export interface OperationRow {
   category?: string;
   originalRecordedAt?: string;
   originalCreatedBy?: string;
-  /**
-   * The lots the operation created, in the order it created them, each as its place among all the lots of the ledger.
-   * FIFO breaks ties between lots acquired at one instant by lot id, and a copy has new ids: without the places it could
-   * draw them in another order and book other costs. Blank means the order of the rows.
-   */
-  lotOrder?: number[];
   /** For people; the import ignores it. */
   summary?: string;
 }
@@ -94,7 +87,6 @@ export interface JournalRow {
   currency: string;
   /** Debit positive. */
   native: string;
-  functional: string;
 }
 
 export interface WorkbookData {

@@ -20,7 +20,6 @@ export function sampleWorkbook(): WorkbookData {
     meta: {
       schemaVersion: 4,
       exportCode: "7d3a7a0e-6a55-4a0b-9f0b-0d8f4a4f6a10",
-      functionalCurrency: "ARS",
       ruleVersion: RULE_VERSION,
       exportedAt: "2026-03-11T15:00:00.000Z",
       auditHead: { seq: 12, hash: "ab".repeat(32) },
@@ -53,7 +52,6 @@ export function sampleWorkbook(): WorkbookData {
         originalRecordedAt: "2026-03-10T15:00:00.000Z",
         originalCreatedBy: "u1",
         category: "CAT-1",
-        lotOrder: [2, 1],
         summary: "+Food 0.000000000000000001 ETH",
       },
       {
@@ -68,8 +66,8 @@ export function sampleWorkbook(): WorkbookData {
       },
     ],
     journal: [
-      { at: { sheet: "Journal", row: 2 }, accountKey: "ACC-2", currency: "ETH", native: "-0.000000000000000001", functional: "-12345678901234567890.12" },
-      { at: { sheet: "Journal", row: 3 }, accountKey: "ACC-4", currency: "ETH", native: "0.000000000000000001", functional: "12345678901234567890.12" },
+      { at: { sheet: "Journal", row: 2 }, accountKey: "ACC-2", currency: "ETH", native: "-0.000000000000000001" },
+      { at: { sheet: "Journal", row: 3 }, accountKey: "ACC-4", currency: "ETH", native: "12345678901234567890.000000000000000001" },
     ],
   };
 }

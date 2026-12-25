@@ -137,6 +137,8 @@ describe("export, write, read and import on the real database", () => {
     const { filename, bytes, fileHash } = await fileOf(deps, source);
     const read = await readWorkbook(bytes, filename);
     expect(read).not.toHaveProperty("rates");
+    expect(read.meta).not.toHaveProperty("functionalCurrency");
+    expect(read.journal.map((row) => Object.keys(row).sort())).toEqual(read.journal.map(() => ["accountKey", "at", "currency", "native"]));
     const copy = randomUUID();
     await importWorkbook(deps, { actor: OWNER, data: read, fileHash, name: "Copy", ledgerId: copy, mode: "new" });
 
@@ -161,7 +163,7 @@ describe("export, write, read and import on the real database", () => {
     const before = await count();
     const error = await importWorkbook(deps, { actor: OWNER, data: await readWorkbook(tampered, filename), fileHash, name: "Copy", ledgerId: randomUUID(), mode: "new" }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(WorkbookError);
-    expect((error as WorkbookError).issues).toMatchObject([{ sheet: "Control", row: at.row, column: "Saldo en su moneda", message: expect.stringContaining("Wallet USDC") as string }]);
+    expect((error as WorkbookError).issues).toMatchObject([{ sheet: "Control", row: at.row, column: "Saldo", message: expect.stringContaining("Wallet USDC") as string }]);
     expect(await count()).toBe(before);
   });
 

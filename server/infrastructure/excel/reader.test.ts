@@ -113,23 +113,20 @@ describe("a good file", () => {
     const bytes = await resaved((workbook) => {
       workbook.getWorksheet("Control")!.getRow(2).getCell(3).value = -3;
       workbook.getWorksheet("Control")!.getRow(3).getCell(3).value = 0.5;
-      workbook.getWorksheet("Control")!.getRow(3).getCell(4).value = 1200;
     });
     const data = await readWorkbook(bytes, "x.xlsx");
     expect(data.journal.map((j) => j.native)).toEqual(["-3", "0.5"]);
-    expect(data.journal[1]!.functional).toBe("1200");
   });
 
-  it("refuses the template until its examples are gone and its Meta is filled in", async () => {
+  it("refuses the template until its examples are gone", async () => {
     const template = buildTemplate();
     const issues = await issuesOf(await writeWorkbook(template, { template: true }));
     expect(issues.filter((i) => /fila de ejemplo/.test(i.message))).toHaveLength(8);
-    expect(issues.map((i) => i.message)).toEqual(expect.arrayContaining(["Moneda funcional es obligatorio"]));
+    expect(issues.filter((i) => i.sheet === "Información")).toEqual([]);
 
     const real = <T extends { key?: string; accountKey?: string }>(rows: T[]) => rows.filter((r) => !(r.key ?? r.accountKey)!.startsWith("EJEMPLO"));
     const filled = {
       ...template,
-      meta: { ...template.meta, functionalCurrency: "ARS" },
       accounts: real(template.accounts),
       categories: real(template.categories),
       operations: real(template.operations),
@@ -142,7 +139,7 @@ describe("a good file", () => {
 describe("numeric cells", () => {
   it.each([0.1, 1e21, 12345678901234567890, 1200.55, -0.3, 1e-7])("rejects %d stored as a double, naming the cell", async (value) => {
     expect(await issuesOf(await withCell("Journal", 2, "Native", value))).toEqual([{ sheet: "Journal", row: 2, column: "Native", message: expect.stringMatching(/número.*texto/) }]);
-    expect(await issuesOf(await withCell("Journal", 3, "Functional", value))).toEqual([{ sheet: "Journal", row: 3, column: "Functional", message: expect.stringMatching(/número.*texto/) }]);
+    expect(await issuesOf(await withCell("Journal", 3, "Native", value))).toEqual([{ sheet: "Journal", row: 3, column: "Native", message: expect.stringMatching(/número.*texto/) }]);
   });
 
   it("quotes the refused number with a decimal comma", async () => {
@@ -261,7 +258,7 @@ describe("files refused before any sheet is read", () => {
 describe("the layout", () => {
   it("comes back in the file's names: sheet and column of every problem", async () => {
     const bytes = await withCell("Journal", 2, "Native", 0.1);
-    await expect(readWorkbook(bytes, "x.xlsx")).rejects.toMatchObject({ issues: [{ sheet: "Control", row: 2, column: "Saldo en su moneda" }] });
+    await expect(readWorkbook(bytes, "x.xlsx")).rejects.toMatchObject({ issues: [{ sheet: "Control", row: 2, column: "Saldo" }] });
   });
 
   it("reports unknown and missing sheets and columns", async () => {

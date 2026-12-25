@@ -43,7 +43,6 @@ describe("exportLedger", () => {
     expect(data.meta).toEqual({
       schemaVersion: 4,
       exportCode: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      functionalCurrency: "ARS",
       ruleVersion: RULE_VERSION,
       exportedAt: "2026-03-11T15:00:00.000Z",
       auditHead: { seq: head!.seq, hash: head!.hash },
@@ -181,24 +180,18 @@ describe("exportLedger", () => {
       return new Map([...computeBalances(await tx.entries.all())].map(([id, b]) => [names.get(id)!, b]));
     });
     const nameOf = new Map(data.accounts.map((a) => [a.key, a.name]));
-    const totals = new Map<string, { native: string; functional: string }>();
+    const totals = new Map<string, string>();
     for (const row of data.journal) {
       const name = nameOf.get(row.accountKey)!;
-      const sum = totals.get(name) ?? { native: "0", functional: "0" };
-      totals.set(name, { native: d(sum.native).plus(d(row.native)).toFixed(), functional: d(sum.functional).plus(d(row.functional)).toFixed() });
+      totals.set(name, d(totals.get(name) ?? "0").plus(d(row.native)).toFixed());
     }
-    expect(Object.fromEntries(totals)).toEqual(Object.fromEntries([...balances].map(([name, b]) => [name, { native: b.native.toFixed(), functional: b.functional.toFixed() }])));
+    expect(Object.fromEntries(totals)).toEqual(Object.fromEntries([...balances].map(([name, b]) => [name, b.native.toFixed()])));
 
     const food = data.accounts.find((a) => a.name === "Food")!.key;
-    expect(data.journal.filter((r) => r.accountKey === food).map(({ currency, native, functional }) => ({ currency, native, functional }))).toEqual([
-      { currency: "ARS", native: "300", functional: "300" },
-      { currency: "USDC", native: "0", functional: "0" },
+    expect(data.journal.filter((r) => r.accountKey === food)).toEqual([
+      { at: expect.anything(), accountKey: food, currency: "ARS", native: "300" },
+      { at: expect.anything(), accountKey: food, currency: "USDC", native: "0" },
     ]);
-  });
-
-  it("writes no lot order, since no movement opens a lot", async () => {
-    const { doExport } = await setup();
-    expect((await doExport()).data.operations.filter((o) => "lotOrder" in o)).toEqual([]);
   });
 
   it("summarises each operation for people", async () => {

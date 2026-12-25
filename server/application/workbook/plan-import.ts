@@ -43,7 +43,7 @@ function planAll(data: WorkbookData, catalog: readonly Currency[], issues: Issue
     return undefined;
   }
   const currencies = checkCurrencies(data, catalog, issues);
-  checkMeta(data, currencies, issues);
+  checkMeta(data, issues);
   const { system, accounts, known } = planAccounts(data, currencies, issues);
   const categories = planCategories(data.categories, issues);
   const operations = planOperations(data.operations, { accounts: known, categories, currencies }, issues);
@@ -128,10 +128,8 @@ function checkCurrencies(data: WorkbookData, catalog: readonly Currency[], issue
   return new Set(data.currencies.map((c) => c.code));
 }
 
-function checkMeta({ meta }: WorkbookData, currencies: ReadonlySet<string>, issues: Issues): void {
-  const report = (message: string) => issues.add({ sheet: "Meta", column: "Value", message });
-  if (!currencies.has(meta.functionalCurrency)) report(`${META_LABELS.FunctionalCurrency}: ${unknownCurrency(meta.functionalCurrency)}`);
-  if (!isStorable(meta.exportCode)) report(`${META_LABELS.ExportCode}: ${NOT_STORABLE}`);
+function checkMeta({ meta }: WorkbookData, issues: Issues): void {
+  if (!isStorable(meta.exportCode)) issues.add({ sheet: "Meta", column: "Value", message: `${META_LABELS.ExportCode}: ${NOT_STORABLE}` });
 }
 
 function systemSpecs(currencies: ReadonlySet<string>): ReadonlyMap<string, SystemAccountSpec> {
@@ -217,7 +215,6 @@ function planOperations(rows: readonly OperationRow[], known: Known, issues: Iss
   const all = new Map(rows.map((r) => [r.key, r]));
   const uniqueKey = uniqueness(issues, "la clave");
   const uniqueRef = uniqueness(issues, "la referencia");
-  const uniquePlace = uniqueness(issues, "la posición");
   const above = new Map<string, OperationRow>();
   const reversed = new Map<string, OperationRow>();
   const replaced = new Map<string, OperationRow>();
@@ -238,12 +235,11 @@ function planOperations(rows: readonly OperationRow[], known: Known, issues: Iss
     if (row.originalCreatedBy !== undefined) checkText(issues, at, "OriginalCreatedBy", row.originalCreatedBy, 200);
     checkInstant(issues, at, "EffectiveAt", row.effectiveAt);
     if (row.originalRecordedAt !== undefined) checkInstant(issues, at, "OriginalRecordedAt", row.originalRecordedAt);
-    for (const place of row.lotOrder ?? []) if (!uniquePlace(at, "LotOrder", String(place))) break;
 
     let planned: PlannedOperation | undefined;
     if (row.type === "REVERSAL") {
       planned = planReversalRow(row, report);
-      for (const [column, value] of [["ExternalRef", row.externalRef], ["EvidenceRef", row.evidenceRef], ["Supersedes", row.supersedes], ["Category", row.category], ["LotOrder", row.lotOrder]] as const) {
+      for (const [column, value] of [["ExternalRef", row.externalRef], ["EvidenceRef", row.evidenceRef], ["Supersedes", row.supersedes], ["Category", row.category]] as const) {
         if (value !== undefined) report(column, `debe quedar vacío en una ${valueLabel("REVERSAL")}`);
       }
       const target = row.reverses === undefined ? undefined : linked("Reverses", row.reverses);

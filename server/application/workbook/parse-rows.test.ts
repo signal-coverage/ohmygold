@@ -61,7 +61,7 @@ describe("parseRows", () => {
     expect(categories[1]).toMatchObject({ type: "TRANSFER", icon: "other", colour: "neutral", status: "DELETED" });
     expect(operations.map((o) => o.category)).toEqual(["CAT-1", undefined]);
     expect(operations.map((o) => o.type)).toEqual(["EXPENSE", "REVERSAL"]);
-    expect(meta.functionalCurrency).toBe("ARS");
+    expect(meta).not.toHaveProperty("functionalCurrency");
   });
 
   it.each(["10.50", "1.505", "0.500", "1500.000", "1.5000"])("reads %j as the file format says: it is not a way to write thousands, or it is one no export writes", (text) => {
@@ -97,8 +97,6 @@ describe("parseRows", () => {
     ["Currencies", 2, "Kind", "COIN", /Fiduciaria, Cripto/],
     ["Currencies", 2, "Kind", "FIAT", /Fiduciaria, Cripto/],
     ["Currencies", 2, "Scale", "19", /0 a 18/],
-    ["Operations", 2, "LotOrder", "1, 2", /números enteros/],
-    ["Operations", 2, "LotOrder", "0", /números enteros/],
     ["Accounts", 3, "Kind", "Resultado", /Activo, Pasivo, Capital, Ingreso, Gasto/],
     ["Accounts", 3, "Name", "", /obligatorio/],
     ["Accounts", 3, "Currency", "", /obligatorio en las cuentas de tipo Activo y Pasivo/],
@@ -115,7 +113,6 @@ describe("parseRows", () => {
     ["Journal", 2, "Native", "1.200,50", /punto decimal y sin separador de miles/],
     ["Journal", 2, "Native", "1.500", /"1\.500" es ambiguo.*1500 si son mil.*1\.5 si/],
     ["Journal", 2, "Native", "-12.000", /"-12\.000" es ambiguo.*-12000.*-12\b/],
-    ["Journal", 2, "Functional", "2.350", /es ambiguo.*2350.*2\.35\b/],
     ["Operations", 2, "EffectiveAt", "2026-03-09", /2026-03-31T15:00:00.000Z/],
     ["Operations", 2, "Type", "EXPENSE", /Saldo inicial, Ingreso, Gasto/],
     ["Operations", 2, "RuleVersion", "one", /número entero/],
@@ -124,10 +121,10 @@ describe("parseRows", () => {
     ["Operations", 2, "Reverses", "OP-2", /solo una Anulación/],
     ["Operations", 3, "Reverses", "", /obligatorio en una Anulación/],
     ["Journal", 2, "Native", "12.", /número decimal simple/],
-    ["Journal", 2, "Functional", "", /obligatorio/],
-    ["Meta", 4, "Value", "", /Moneda funcional es obligatorio/],
-    ["Meta", 6, "Value", "yesterday", /Fecha de exportación/],
-    ["Meta", 8, "Value", "zz", /un hash SHA-256/],
+    ["Journal", 2, "Native", "", /obligatorio/],
+    ["Meta", 3, "Value", "", /Código de exportación es obligatorio/],
+    ["Meta", 5, "Value", "yesterday", /Fecha de exportación/],
+    ["Meta", 7, "Value", "zz", /un hash SHA-256/],
   ])("rejects %s row %i %s = %j", (sheet, row, column, text, message) => {
     expect(issuesWith(sheet, row, column, text)).toEqual([{ ...place(sheet, row, column), message: expect.stringMatching(message) }]);
   });
@@ -186,27 +183,27 @@ describe("parseRows", () => {
   it("rejects unknown, repeated and missing columns, and values without a header", () => {
     const all = grids();
     all.Journal = [
-      ["Clave de cuenta", "Moneda", "Saldo en su moneda", "Saldo en su moneda", "Total"],
-      ["ACC-2", "ETH", "1", "1", "1"],
+      ["Clave de cuenta", "Saldo", "Saldo", "Total"],
+      ["ACC-2", "1", "1", "1"],
     ];
     expect(issuesOf(toSheets(all))).toEqual([
       { ...place("Journal", 1, "Native"), message: expect.stringMatching(/más de una vez/) },
       { sheet: "Control", row: 1, column: "Total", message: expect.stringMatching(/columna desconocida/) },
-      { ...place("Journal", 1, "Functional"), message: expect.stringMatching(/falta/) },
+      { ...place("Journal", 1, "Currency"), message: expect.stringMatching(/falta/) },
     ]);
     const stray = grids();
     stray.Journal![1]!.push("", "note");
-    expect(issuesOf(toSheets(stray))).toEqual([{ sheet: "Control", row: 2, column: "F", message: expect.stringMatching(/no tiene encabezado/) }]);
+    expect(issuesOf(toSheets(stray))).toEqual([{ sheet: "Control", row: 2, column: "E", message: expect.stringMatching(/no tiene encabezado/) }]);
   });
 
   it("rejects unknown, repeated and missing Meta fields", () => {
     const all = grids();
     all.Meta!.push(["Owner", "me"], ["Versión de reglas", "1"]);
-    all.Meta!.splice(3, 1);
+    all.Meta!.splice(2, 1);
     expect(issuesOf(toSheets(all))).toMatchObject([
-      { ...place("Meta", 8, "Field"), message: expect.stringMatching(/campo desconocido "Owner"/) },
-      { ...place("Meta", 9, "Field"), message: expect.stringMatching(/"Versión de reglas" aparece más de una vez/) },
-      { sheet: "Información", message: expect.stringMatching(/falta el campo "Moneda funcional"/) },
+      { ...place("Meta", 7, "Field"), message: expect.stringMatching(/campo desconocido "Owner"/) },
+      { ...place("Meta", 8, "Field"), message: expect.stringMatching(/"Versión de reglas" aparece más de una vez/) },
+      { sheet: "Información", message: expect.stringMatching(/falta el campo "Código de exportación"/) },
     ]);
   });
 
@@ -226,7 +223,7 @@ describe("parseRows", () => {
     all.Accounts![1]![3] = "x";
     all.Journal![1]![2] = "y";
     expect(issuesOf(toSheets(all))).toHaveLength(2);
-    all.Journal = [all.Journal![0]!, ...Array.from({ length: MAX_ISSUES * 2 }, (_, i) => [`K${i}`, "ARS", "bad", "0"])];
+    all.Journal = [all.Journal![0]!, ...Array.from({ length: MAX_ISSUES * 2 }, (_, i) => [`K${i}`, "ARS", "bad"])];
     const many = issuesOf(toSheets(all));
     expect(many).toHaveLength(MAX_ISSUES + 1);
     expect(many.at(-1)!.message).toMatch(/más problemas/);
@@ -242,9 +239,7 @@ describe("parseRows", () => {
     const parse = vi.spyOn(JSON, "parse");
     expect(issuesOf(operations(6, "Payload", "{oops"), { maxOperations: 5 })).toEqual([{ sheet: "Operaciones", message: "el archivo tiene 6 operaciones; se pueden importar como máximo 5 a la vez" }]);
     const tooMany = MAX_PARSED_CHARS / 1024 + 1;
-    for (const column of ["Payload", "LotOrder"]) {
-      expect(issuesOf(operations(tooMany, column, "1 ".repeat(512)))).toEqual([{ sheet: "Operaciones", column: "Datos", message: expect.stringMatching(/16 MiB/) }]);
-    }
+    expect(issuesOf(operations(tooMany, "Payload", "1 ".repeat(512)))).toEqual([{ sheet: "Operaciones", column: "Datos", message: expect.stringMatching(/16 MiB/) }]);
     expect(parse).not.toHaveBeenCalled();
     parse.mockRestore();
     expect(issuesOf(operations(5, "Description", "fine"), { maxOperations: 5 }).filter((i) => i.column === undefined)).toEqual([]);

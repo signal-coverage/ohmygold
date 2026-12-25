@@ -15,9 +15,8 @@ const preview = (over: Partial<WorkbookPreview> = {}): WorkbookPreview => ({
   ok: true,
   issues: [],
   warnings: [],
-  functionalCurrency: "ARS",
   summary: { accounts: 9, operations: 12, reversals: 2, entries: 14 },
-  balances: [{ accountKey: "ACC-2", accountName: "Bank USD", currency: "USD", native: "1500.5", functional: "-1800600.25" }],
+  balances: [{ accountKey: "ACC-2", accountName: "Bank USD", currency: "USD", native: "1500.5" }],
   target: { ledgerId: LEDGER_A, lastSeq: "14" },
   ...over,
 });
@@ -171,9 +170,9 @@ describe("the report", () => {
     expect(screen.queryByText("Tipos de cambio")).not.toBeInTheDocument();
     expect(screen.queryByText(/Libro actual:/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "No se traslada" })).not.toBeInTheDocument();
-    const row = within(screen.getByRole("table", { name: "Saldos después de la importación" })).getByRole("row", { name: /Bank USD/ });
-    expect(row).toHaveTextContent("1.500,50 USD");
-    expect(row).toHaveTextContent("-1.800.600,25 ARS");
+    const table = within(screen.getByRole("table", { name: "Saldos después de la importación" }));
+    expect(table.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Cuenta", "Saldo"]);
+    expect(table.getByRole("row", { name: /Bank USD/ })).toHaveTextContent("1.500,50 USD");
     expect(sentTo("preview")).toEqual([{ file: expect.any(File), name: "Copy" }]);
     expect(sentTo("import")).toEqual([]);
   });

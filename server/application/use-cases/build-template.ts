@@ -40,7 +40,7 @@ function exampleOperation(row: Pick<OperationRow, "key" | "type" | "effectiveAt"
 /**
  * An empty workbook to fill in by hand, in the very format an export has. The currency catalog and the accounts every
  * ledger owns are real rows; the rest are examples whose keys start with `EXAMPLE_PREFIX`, which the reader refuses, so they
- * can never end up in somebody's books. The functional currency is blank: guessing them would be silent.
+ * can never end up in somebody's books.
  */
 export function buildTemplate(opts: { exportCode?: string; exportedAt?: Date } = {}): WorkbookData {
   const expenses = systemKeyInFile(SYSTEM_KEYS.expenses);
@@ -49,7 +49,6 @@ export function buildTemplate(opts: { exportCode?: string; exportedAt?: Date } =
     meta: {
       schemaVersion: WORKBOOK_SCHEMA_VERSION,
       exportCode: opts.exportCode ?? randomUUID(),
-      functionalCurrency: "",
       ruleVersion: RULE_VERSION,
       exportedAt: (opts.exportedAt ?? new Date()).toISOString(),
     },
@@ -74,9 +73,9 @@ export function buildTemplate(opts: { exportCode?: string; exportedAt?: Date } =
       ),
     ]),
     journal: placed<JournalRow>("Journal", [
-      { accountKey: CASH, currency: "ARS", native: "749.5", functional: "749.5" },
+      { accountKey: CASH, currency: "ARS", native: "749.5" },
       // The account is real, but this total is an example's: its mark gets it refused with the operation behind it.
-      { accountKey: example(expenses), currency: "ARS", native: "250.5", functional: "250.5" },
+      { accountKey: example(expenses), currency: "ARS", native: "250.5" },
     ]),
   };
 }

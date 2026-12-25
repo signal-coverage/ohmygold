@@ -11,7 +11,7 @@ import type { PreviewReportProps } from "./types";
 
 /** What importing the file would create, to compare with where it came from. */
 export function PreviewReport({ preview }: PreviewReportProps) {
-  const { summary, balances, warnings, functionalCurrency } = preview;
+  const { summary, balances, warnings } = preview;
   return (
     <>
       {warnings.length > 0 && (
@@ -45,7 +45,6 @@ export function PreviewReport({ preview }: PreviewReportProps) {
             ),
           },
           { id: "native", header: "Saldo", align: "end", cell: (row) => <LedgerAmount value={row.native} currency={row.currency} /> },
-          { id: "functional", header: "Valor contable", align: "end", cell: (row) => <LedgerAmount value={row.functional} currency={functionalCurrency} /> },
         ]}
       />
       <p className={NOTE}>Son saldos contables: los débitos son positivos, así que los ingresos, las deudas y los saldos iniciales aparecen en negativo.</p>

@@ -66,7 +66,6 @@ export async function exportLedger(deps: UseCaseDeps, input: { ledgerId: string;
         meta: {
           schemaVersion: WORKBOOK_SCHEMA_VERSION,
           exportCode: deps.ids.newId(),
-          functionalCurrency: ledger.functional.code,
           ruleVersion: RULE_VERSION,
           exportedAt: now.toISOString(),
           ...(head && { auditHead: { seq: head.seq, hash: head.hash } }),
@@ -170,7 +169,7 @@ function journalRows(entries: readonly PostedEntry[], accounts: readonly Account
   const totals = groupBy(accountTotals(entries), (t) => t.accountId);
   return accounts
     .flatMap((a) => totals.get(a.id) ?? [])
-    .map((t, i) => ({ at: place("Journal", i), accountKey: keyOf(keys, t.accountId), currency: t.currency, native: t.native.toFixed(), functional: t.functional.toFixed() }));
+    .map((t, i) => ({ at: place("Journal", i), accountKey: keyOf(keys, t.accountId), currency: t.currency, native: t.native.toFixed() }));
 }
 
 function summaryOf(entry: PostedEntry, names: ReadonlyMap<string, string>): string {

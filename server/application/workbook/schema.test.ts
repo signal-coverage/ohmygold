@@ -26,12 +26,11 @@ describe("the format", () => {
           "Category",
           "OriginalRecordedAt",
           "OriginalCreatedBy",
-          "LotOrder",
           "Summary",
         ],
       ],
       ["Tags", ["Key", "Name"]],
-      ["Journal", ["AccountKey", "Currency", "Native", "Functional"]],
+      ["Journal", ["AccountKey", "Currency", "Native"]],
       ["Instructions", ["Instructions"]],
     ]);
   });
@@ -46,10 +45,10 @@ describe("the names the file shows", () => {
       ["Categorías", ["Clave", "Tipo", "Nombre", "Icono", "Color", "Estado"]],
       [
         "Operaciones",
-        ["Clave", "Tipo", "Fecha", "Descripción", "Referencia externa", "Comprobante", "Anula", "Reemplaza", "Versión de reglas", "Datos", "Categoría", "Registro original", "Autor original", "Orden de lotes", "Resumen"],
+        ["Clave", "Tipo", "Fecha", "Descripción", "Referencia externa", "Comprobante", "Anula", "Reemplaza", "Versión de reglas", "Datos", "Categoría", "Registro original", "Autor original", "Resumen"],
       ],
       ["Etiquetas", ["Clave", "Nombre"]],
-      ["Control", ["Clave de cuenta", "Moneda", "Saldo en su moneda", "Saldo en moneda funcional"]],
+      ["Control", ["Clave de cuenta", "Moneda", "Saldo"]],
       ["Instrucciones", ["Instrucciones"]],
     ]);
   });
@@ -93,7 +92,6 @@ describe("the names the file shows", () => {
     expect(Object.entries(META_LABELS)).toEqual([
       ["SchemaVersion", "Versión de formato"],
       ["ExportCode", "Código de exportación"],
-      ["FunctionalCurrency", "Moneda funcional"],
       ["RuleVersion", "Versión de reglas"],
       ["ExportedAt", "Fecha de exportación"],
       ["AuditHeadSeq", "Último registro de auditoría"],

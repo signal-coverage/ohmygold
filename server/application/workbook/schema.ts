@@ -49,13 +49,12 @@ export const SHEETS: Readonly<Record<SheetName, SheetSpec>> = {
       "Category",
       "OriginalRecordedAt",
       "OriginalCreatedBy",
-      "LotOrder",
       "Summary",
     ],
-    optionalColumns: ["OriginalRecordedAt", "OriginalCreatedBy", "LotOrder", "Summary"],
+    optionalColumns: ["OriginalRecordedAt", "OriginalCreatedBy", "Summary"],
   },
   Tags: { columns: ["Key", "Name"], optional: true },
-  Journal: { columns: ["AccountKey", "Currency", "Native", "Functional"] },
+  Journal: { columns: ["AccountKey", "Currency", "Native"] },
   Instructions: { columns: ["Instructions"], optional: true },
 };
 
@@ -127,11 +126,9 @@ const COLUMN_LABELS: Readonly<Record<string, string>> = {
   Colour: "Color",
   OriginalRecordedAt: "Registro original",
   OriginalCreatedBy: "Autor original",
-  LotOrder: "Orden de lotes",
   Summary: "Resumen",
   AccountKey: "Clave de cuenta",
-  Native: "Saldo en su moneda",
-  Functional: "Saldo en moneda funcional",
+  Native: "Saldo",
   Instructions: "Instrucciones",
 };
 
@@ -139,7 +136,6 @@ const COLUMN_LABELS: Readonly<Record<string, string>> = {
 export const META_LABELS = {
   SchemaVersion: "Versión de formato",
   ExportCode: "Código de exportación",
-  FunctionalCurrency: "Moneda funcional",
   RuleVersion: "Versión de reglas",
   ExportedAt: "Fecha de exportación",
   AuditHeadSeq: "Último registro de auditoría",

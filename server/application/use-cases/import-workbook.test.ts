@@ -28,7 +28,7 @@ const row = (rows: readonly OperationRow[], type: string, nth = 0): OperationRow
 const named = <R extends AccountRow | CategoryRow>(rows: readonly R[], name: string): R => rows.find((a) => a.name === name)!;
 
 /** Everything the copy must have in common with its source: all but the export's own identity and clock. */
-const comparable = ({ meta, ...rest }: WorkbookData) => ({ ...rest, functionalCurrency: meta.functionalCurrency, ruleVersion: meta.ruleVersion });
+const comparable = ({ meta, ...rest }: WorkbookData) => ({ ...rest, ruleVersion: meta.ruleVersion });
 
 describe("importWorkbook", () => {
   it("rebuilds the same books under new ids: exporting the copy gives the same workbook", async () => {
@@ -56,6 +56,21 @@ describe("importWorkbook", () => {
     const balances = (file: WorkbookData) => file.journal.map((j) => [named(file.accounts.filter((a) => a.key === j.accountKey), file.accounts.find((a) => a.key === j.accountKey)!.name).name, j.currency, j.native]);
     expect(balances(again)).toEqual(balances(data));
     expect(balances(again)).toEqual(expect.arrayContaining([["Cash ARS", "ARS", "75000"], ["Bank USD", "USD", "100"]]));
+  });
+
+  it("refuses a balance a cent short of what the operations add up to, naming both figures", async () => {
+    const { world, ledgerId, run, post, commands, ids } = await setupPostingWorld();
+    const usd = randomUUID();
+    await run("write", (tx) => tx.accounts.create({ id: usd, kind: "ASSET", name: "Bank USD", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" }));
+    await post(commands.opening({ effectiveAt: "2026-03-10T09:00:00.000Z", amount: { currency: "ARS", amount: "200000" } }));
+    await post(commands.conversion({ fromAccountId: ids.cash, toAccountId: usd, from: { currency: "ARS", amount: "125000" }, to: { currency: "USD", amount: "100" } }));
+    const { data } = await exportLedger(world.deps, { ledgerId, actor: OWNER });
+    const key = named(data.accounts, "Bank USD").key;
+    data.journal.find((row) => row.accountKey === key)!.native = "99.99";
+
+    const error = await importWorkbook(world.deps, { actor: OWNER, data, fileHash: FILE_HASH, name: "Copy", ledgerId: randomUUID(), mode: "new" }).catch((e: unknown) => e);
+
+    expect((error as WorkbookError).issues).toEqual([expect.objectContaining({ sheet: "Control", column: "Saldo", message: `"Bank USD" (${key}) en USD: Control indica 99,99, las operaciones dan 100` })]);
   });
 
   it("restores categories, their status and each movement's label", async () => {
@@ -141,25 +156,23 @@ describe("importWorkbook", () => {
     // The opening balance, 100 ARS moved to the savings account by way of the closed one, and two salaries.
     const operations = data.operations.slice(0, 5).map((o): OperationRow => {
       const bare = { ...o };
-      delete bare.lotOrder;
       delete bare.originalRecordedAt;
       delete bare.originalCreatedBy;
       delete bare.summary;
       return bare;
     });
-    const total = (name: string, currency: string, native: string, functional: string) => ({
+    const total = (name: string, currency: string, native: string) => ({
       at: { sheet: "Journal" as const, row: 2 },
       accountKey: named(data.accounts, name).key,
       currency,
       native,
-      functional,
     });
     const journal = [
-      total("Saldos iniciales", "ARS", "-50000", "-50000"),
-      total("Cash ARS", "ARS", "49900", "49900"),
-      total("Savings ARS", "ARS", "100", "100"),
-      total("Bank USDC", "USDC", "11", "11"),
-      total("Salary", "USDC", "-11", "-11"),
+      total("Saldos iniciales", "ARS", "-50000"),
+      total("Cash ARS", "ARS", "49900"),
+      total("Savings ARS", "ARS", "100"),
+      total("Bank USDC", "USDC", "11"),
+      total("Salary", "USDC", "-11"),
     ];
     await expect(doImport({ data: { ...data, operations, journal } })).resolves.toMatchObject({ replayed: false });
   });
@@ -220,7 +233,6 @@ const REJECTED: Case[] = [
   ["a newer rule version", (f) => { f.meta.ruleVersion = 3; return "Meta"; }, /versión 3 de las reglas/i],
   ["a rule version from before the current one", (f) => { f.meta.ruleVersion = 1; return "Meta"; }, /versión 1 de las reglas/i],
   ["an operation of another rule version", (f) => { f.operations[1]!.ruleVersion = 9; return { ...f.operations[1]!.at, column: "RuleVersion" }; }, /versión 9/],
-  ["a functional currency outside the catalog", (f) => { f.meta.functionalCurrency = "XXX"; return "Meta"; }, /XXX/],
   ["a currency outside the catalog", (f) => { f.currencies.push({ at: { sheet: "Currencies", row: 90 }, code: "GOLD", kind: "CRYPTO", scale: 4 }); return { sheet: "Currencies", row: 90 }; }, /GOLD/],
   ["a currency with another scale", (f) => { const c = f.currencies.find((x) => x.code === "USDC")!; c.scale = 2; return { ...c.at, column: "Scale" }; }, /6/],
 
@@ -255,7 +267,6 @@ const REJECTED: Case[] = [
   ["a payload amount that could be thousands", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "50.000" }; return { ...f.operations[0]!.at, column: "Payload" }; }, /amount\.amount: "50\.000" .*50000.*50\b/],
   ["an amount too large to store", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "9".repeat(21) }; return { ...f.operations[0]!.at, column: "Payload" }; }, /20 dígitos/],
   ["an amount with too many decimals", (f) => { f.operations[0]!.payload.amount = { currency: "ARS", amount: "1.005" }; return { ...f.operations[0]!.at }; }, /decimales/],
-  ["lot places used twice", (f) => { row(f.operations, "INCOME").lotOrder = [1]; const o = row(f.operations, "INCOME", 1); o.lotOrder = [1]; return { ...o.at, column: "LotOrder" }; }, /ya se usó/],
 
   ["a reversal of an unknown operation", (f) => { const o = row(f.operations, "REVERSAL"); o.reverses = "OP-99"; o.payload.reversesOperationId = "OP-99"; return { ...o.at, column: "Reverses" }; }, /OP-99/],
   ["a reversal that differs from its payload", (f) => { const o = row(f.operations, "REVERSAL"); o.reverses = "OP-1"; return { ...o.at, column: "Reverses" }; }, /columna Datos/],
@@ -267,10 +278,10 @@ const REJECTED: Case[] = [
   ["a correction of an unknown operation", (f) => { const o = f.operations.find((x) => x.supersedes)!; o.supersedes = "OP-99"; return { ...o.at, column: "Supersedes" }; }, /OP-99/],
   ["a correction of an operation that still stands", (f) => { const o = f.operations.find((x) => x.supersedes)!; o.supersedes = f.operations[0]!.key; return { ...o.at, column: "Supersedes" }; }, /no está anulada/],
 
-  ["a journal total that was changed", (f) => { const j = f.journal.find((x) => x.accountKey === named(f.accounts, "Wallet").key)!; j.functional = `${j.functional}1`; return { ...j.at }; }, /Wallet/],
-  ["a journal total that is off by thousands, quoted as people write it", (f) => { const j = f.journal.find((x) => x.accountKey === named(f.accounts, "Cash ARS").key)!; j.native = "1234567.5"; return { ...j.at, column: "Native" }; }, /Control indica 1\.234\.567,5 \(/],
+  ["a journal total that was changed", (f) => { const j = f.journal.find((x) => x.accountKey === named(f.accounts, "Wallet").key)!; j.native = `${j.native}1`; return { ...j.at }; }, /Wallet/],
+  ["a journal total that is off by thousands, quoted as people write it", (f) => { const j = f.journal.find((x) => x.accountKey === named(f.accounts, "Cash ARS").key)!; j.native = "1234567.5"; return { ...j.at, column: "Native" }; }, /Control indica 1\.234\.567,5, las operaciones/],
   ["a journal total that is missing", (f) => { const key = named(f.accounts, "Salary").key; f.journal = f.journal.filter((j) => j.accountKey !== key); return { sheet: "Journal" }; }, /Salary/],
-  ["a journal total for an account that did not move", (f) => { f.journal.push({ at: { sheet: "Journal", row: 90 }, accountKey: named(f.accounts, "Ingresos").key, currency: "ARS", native: "5", functional: "5" }); return { sheet: "Journal", row: 90 }; }, /Ingresos/],
+  ["a journal total for an account that did not move", (f) => { f.journal.push({ at: { sheet: "Journal", row: 90 }, accountKey: named(f.accounts, "Ingresos").key, currency: "ARS", native: "5" }); return { sheet: "Journal", row: 90 }; }, /Ingresos/],
   ["a journal total for an unknown account", (f) => { f.journal[0]!.accountKey = "ACC-99"; return { ...f.journal[0]!.at, column: "AccountKey" }; }, /ACC-99/],
 ];
 
@@ -296,14 +307,14 @@ describe("importWorkbook refuses", () => {
     const file = structuredClone(data);
     file.operations[0]!.payload.accountId = "ACC-99";
     named(file.accounts, "Wallet").currency = "ZZZ";
-    file.journal = Array.from({ length: MAX_ISSUES * 2 }, (_, i) => ({ at: { sheet: "Journal", row: i + 2 }, accountKey: `NO-${i}`, currency: "ARS", native: "0", functional: "0" }));
+    file.journal = Array.from({ length: MAX_ISSUES * 2 }, (_, i) => ({ at: { sheet: "Journal", row: i + 2 }, accountKey: `NO-${i}`, currency: "ARS", native: "0" }));
     const { issues } = (await doImport({ data: file }).catch((e: unknown) => e)) as WorkbookError;
     expect(new Set(issues.map((i) => i.sheet))).toEqual(new Set(["Cuentas", "Operaciones", "Control"]));
     expect(issues).toHaveLength(MAX_ISSUES + 1);
   });
 
   it.each<[string, (data: WorkbookData) => void, WorkbookIssue["sheet"], string, RegExp]>([
-    ["a journal total that is off", (f) => void (f.journal[0]!.native = "1234567.5"), "Control", "Saldo en su moneda", /: Control indica/],
+    ["a journal total that is off", (f) => void (f.journal[0]!.native = "1234567.5"), "Control", "Saldo", /: Control indica/],
     ["a closed account that still holds money", (f) => void (named(f.accounts, "Wallet").status = "CLOSED"), "Cuentas", "Estado", /está Cerrada/],
     ["an unknown parent", (f) => void (named(f.accounts, "A bakery").parent = "CTA-99"), "Cuentas", "Cuenta superior", /ninguna fila de Cuentas tiene la clave/],
     ["an unknown category", (f) => void (row(f.operations, "INCOME").category = "CAT-99"), "Operaciones", "Categoría", /ninguna fila de Categorías tiene la clave/],
