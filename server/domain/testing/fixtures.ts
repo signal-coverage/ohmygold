@@ -15,7 +15,7 @@ function account(id: string, kind: Account["kind"], currency?: string, isSystem 
   return { id, ledgerId: LEDGER_ID, kind, name: id, currency, status: "OPEN", openedAt: "2026-01-01", isSystem };
 }
 
-/** One account per role used across the domain tests. Functional currency in tests is ARS. */
+/** One account per role used across the domain tests. */
 export function makeAccounts(): Map<string, Account> {
   const list: Account[] = [
     account("bank-ars", "ASSET", "ARS"),

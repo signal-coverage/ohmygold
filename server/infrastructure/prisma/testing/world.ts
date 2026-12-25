@@ -26,7 +26,7 @@ export async function openResultAccount(deps: UseCaseDeps, ledgerId: string, act
   return id;
 }
 
-/** A ledger created through `createLedger` (ARS), with USDC accounts, ARS cash, salary and food. */
+/** A ledger created through `createLedger`, with USDC accounts, ARS cash, salary and food. */
 export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
   const ledgerId = randomUUID();
   await createLedger(deps, { ledgerId, name: "End to end", actor });

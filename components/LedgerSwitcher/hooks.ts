@@ -14,7 +14,7 @@ export function useSwitchLedger(): { ledgerId: string | undefined; switchTo: (ne
 
   function switchTo(next: string) {
     if (next === ledgerId) return;
-    // Everything keyed by a ledger. `ledger.list` and `ledger.systemCurrencies` belong to the user and stay fresh.
+    // Everything keyed by a ledger. `ledger.list` belongs to the user and stays fresh.
     for (const scoped of [utils.ledger.overview, utils.account, utils.operation, utils.report, utils.audit]) {
       void scoped.invalidate(undefined, MARK_STALE);
     }

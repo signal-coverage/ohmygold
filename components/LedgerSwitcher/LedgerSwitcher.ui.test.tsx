@@ -33,7 +33,6 @@ describe("LedgerSwitcher", () => {
   it("changes the URL segment, keeps the section and marks ledger-scoped data stale", async () => {
     function Accounts() {
       trpc.account.list.useQuery({ ledgerId: LEDGER_B });
-      trpc.ledger.systemCurrencies.useQuery();
       return null;
     }
     const { queryClient } = renderWithApi(
@@ -41,7 +40,7 @@ describe("LedgerSwitcher", () => {
         <LedgerSwitcher />
         <Accounts />
       </>,
-      { "ledger.list": () => LEDGERS, "account.list": () => [], "ledger.systemCurrencies": () => [] },
+      { "ledger.list": () => LEDGERS, "account.list": () => [] },
     );
     const isStale = (path: string) =>
       queryClient
@@ -54,7 +53,6 @@ describe("LedgerSwitcher", () => {
     expect(nav.push).toHaveBeenCalledExactlyOnceWith(`/l/${LEDGER_B}/journal`);
     expect(isStale("account.list")).toBe(true);
     expect(isStale("ledger.list")).toBe(false);
-    expect(isStale("ledger.systemCurrencies")).toBe(false);
   });
 
   it("does nothing when the current ledger is chosen again", async () => {
@@ -81,7 +79,7 @@ describe("LedgerSwitcher", () => {
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo abrir el libro");
     expect(screen.getByRole("link", { name: "Nuevo libro" })).toHaveAttribute("href", "/ledgers/new");
-    await userEvent.click(await screen.findByRole("button", { name: /Libro Personal|Personal/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Personal/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Business (archivado)" }));
     expect(nav.push).toHaveBeenCalledExactlyOnceWith(`/l/${LEDGER_B}/journal`);
   });

@@ -63,17 +63,17 @@ describe("posting order", () => {
 describe("system accounts", () => {
   it("requires isSystem exactly when a systemKey is set", async () => {
     const w = await newWorld();
-    await expectSqlError(insertAccount(w.ledgerId, w.currencyId, { isSystem: false, systemKey: "ROUNDING" }), SQLSTATE.checkViolation);
+    await expectSqlError(insertAccount(w.ledgerId, w.currencyId, { isSystem: false, systemKey: "OPENING_BALANCES" }), SQLSTATE.checkViolation);
     await expectSqlError(insertAccount(w.ledgerId, w.currencyId, { isSystem: true, systemKey: null }), SQLSTATE.checkViolation);
-    await insertAccount(w.ledgerId, w.currencyId, { isSystem: true, systemKey: "ROUNDING" });
+    await insertAccount(w.ledgerId, w.currencyId, { isSystem: true, systemKey: "OPENING_BALANCES" });
   });
 
   it("allows one account per system key and ledger", async () => {
     const a = await newWorld();
     const b = await newWorld();
-    await insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "ROUNDING" });
-    await expectSqlError(insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "ROUNDING" }), SQLSTATE.uniqueViolation);
-    await insertAccount(b.ledgerId, b.currencyId, { isSystem: true, systemKey: "ROUNDING" });
+    await insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "OPENING_BALANCES" });
+    await expectSqlError(insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "OPENING_BALANCES" }), SQLSTATE.uniqueViolation);
+    await insertAccount(b.ledgerId, b.currencyId, { isSystem: true, systemKey: "OPENING_BALANCES" });
   });
 });
 

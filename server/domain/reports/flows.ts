@@ -179,7 +179,7 @@ export function incomeExpense(input: IncomeExpenseInput): IncomeExpenseReport {
 /** One month, or the whole range, of a currency's money: `opening + net + conversions + adjustments = closing`. */
 export interface CashFlowFigures {
   opening: string;
-  /** What reached the accounts, net of withholdings. */
+  /** What incomes put into the accounts. */
   inflow: string;
   /** What left them in expenses, positive. */
   outflow: string;

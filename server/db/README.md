@@ -124,8 +124,8 @@ The ledger row is the only lock. Under it a use case reads what it needs, plans 
 
 - Reports are pure functions of one snapshot: `readReport` loads the ledger in a single `REPEATABLE READ` read-only transaction (any member, archived ledgers included) and the domain computes from it. They never lock and never write.
 - `recordedUpTo` reproduces what the ledger said at a recording time (R18). Without `asOf`, a report is also dated at `recordedUpTo`; with neither, at now. Entries dated after that instant are future and stay out of balances and net worth (R17) but remain in the journal and statements.
-- A holding with no usable rate is listed in `unvalued` and the report is `complete: false`.
-- Cash flow takes a reversal back out of the side of the entry it reverses; realized FX from a conversion still counts as inflow or outflow (decision 7).
+- Reports give one set of figures per currency: nothing is converted or added across currencies.
+- Cash flow counts a reversal in the column of the entry it reverses, so an annulled movement cancels itself out there. Conversions have a column of their own, apart from money in and money out.
 - tRPC (`server/api`): every data procedure is `protectedProcedure`; a non-member gets FORBIDDEN, never an empty report. Application and domain errors keep their message and map to a tRPC code; database errors (`STORE_CONSTRAINT`, `STORE_INVARIANT`) become a generic 500 and a concurrency failure says only "try again". Money crosses the wire as decimal text and instants as ISO strings (no superjson).
 - Running it: set `DATABASE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in the environment, then `npm run dev`. `proxy.ts` protects pages (sign-in and sign-up stay public) and leaves `/api` to answer 401 as JSON.
 
@@ -149,11 +149,11 @@ The file is written in Spanish: sheet names, column headers, dropdown values, ac
 
 | Sheet | Content |
 | --- | --- |
-| `Información` | Layout version, export code, functional currency, rule version, date, end of the source's audit trail (informational). |
+| `Información` | Layout version, export code, rule version, date, end of the source's audit trail (informational). |
 | `Monedas` | The currencies the file may use. They must match the system catalog. |
 | `Cuentas` | Every account, income and expense ones included. `Sistema` marks the ones every ledger owns; expenses and incomes post to `Gastos` and `Ingresos`. |
 | `Categorías` | The labels of the movements, one list per type, deleted ones included. They are not accounts. |
-| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). `Orden de lotes` is empty. |
+| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). |
 | `Control` | Totals per account and currency that the import must reproduce. |
 | `Etiquetas`, `Instrucciones` | Ignored by the import. |
 
@@ -180,7 +180,7 @@ The upload is refused by `Content-Length` and again while it is read, so an over
 - **The preview is the same replay, rolled back** (`dryRun`). It takes as long as the import and stores nothing.
 - **Idempotent.** The client chooses the new ledger's id. The same id with the same file (SHA-256) returns the first result; with another file it is a conflict. The same file under a new id is allowed, with a warning in the preview.
 - **Replace is two steps**, because a unit of work covers one ledger. The new ledger is imported and committed; then the old one is locked and archived, if its `lastSeq` is still the one the preview saw. Otherwise both stay active and the answer is `replaced: false`. `lastSeq` moves only with entries: accounts or settings changed meanwhile are not noticed.
-- Not in the format: rates, members, the period lock and balance assertions. A file of an earlier layout version is refused and says so.
+- Not in the format: members, the period lock and balance assertions. A file of an earlier layout version is refused and says so.
 
 ## Conventions
 

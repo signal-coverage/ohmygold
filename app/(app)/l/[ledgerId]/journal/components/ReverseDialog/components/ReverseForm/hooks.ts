@@ -18,7 +18,6 @@ export function useReverseForm({ item, onDone }: ReverseFormProps) {
   const form = useForm({
     schema: reversalSchema(item, ledger),
     initial: { reason: "", isDateChosen: false, at: firstDate ?? nowLocal() },
-    canConfirmBelowZero: true,
     onSubmit: async (request, { idempotencyKey, confirmed }) => {
       await reverse.mutateAsync({ ledgerId, operationId: item.operationId, idempotencyKey, confirmed, ...request });
       toast.success(`Se anuló ${titleOf(item)}.`);

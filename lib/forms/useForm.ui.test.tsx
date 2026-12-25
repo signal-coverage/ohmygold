@@ -27,7 +27,7 @@ const refusingUnlessConfirmed = () =>
     if (!confirmed) throw belowZero();
   });
 
-function Movement(options: { onSubmit: OnSubmit; canConfirmBelowZero?: boolean }) {
+function Movement(options: { onSubmit: OnSubmit }) {
   const form = useForm({ schema, initial: { amount: "" }, ...options });
   return (
     <Form label="Movimiento" submitLabel="Guardar" onSubmit={() => void form.submit()} isSubmitting={form.isSubmitting} error={form.formError} belowZero={form.belowZero}>
@@ -48,7 +48,7 @@ async function typeAndSave() {
 
 describe("a submit that would leave money below zero", () => {
   it("shows every account with its figures instead of an error", async () => {
-    await renderInLedger(<Movement canConfirmBelowZero onSubmit={refusingUnlessConfirmed()} />);
+    await renderInLedger(<Movement onSubmit={refusingUnlessConfirmed()} />);
     await typeAndSave();
     const [bank, cash] = within(await dialog()).getAllByRole("listitem");
     expect(bank).toHaveTextContent(/^BancoSaldo actual1\.000,00 ARSSaldo resultante-500,00 ARS$/);
@@ -58,7 +58,7 @@ describe("a submit that would leave money below zero", () => {
 
   it("sends the same request again, marked as confirmed and with the same key, on Registrar igual", async () => {
     const onSubmit = refusingUnlessConfirmed();
-    await renderInLedger(<Movement canConfirmBelowZero onSubmit={onSubmit} />);
+    await renderInLedger(<Movement onSubmit={onSubmit} />);
     await typeAndSave();
     expect(contextOf(onSubmit, 0).confirmed).toBe(false);
     await press("Registrar igual");
@@ -69,7 +69,7 @@ describe("a submit that would leave money below zero", () => {
 
   it("asks again for the next write, which has its own key", async () => {
     const onSubmit = refusingUnlessConfirmed();
-    await renderInLedger(<Movement canConfirmBelowZero onSubmit={onSubmit} />);
+    await renderInLedger(<Movement onSubmit={onSubmit} />);
     await typeAndSave();
     await press("Registrar igual");
     await closed();
@@ -81,7 +81,7 @@ describe("a submit that would leave money below zero", () => {
 
   it.each(["Cancelar", "Escape"])("closes on %s, keeps what was typed and sends nothing", async (way) => {
     const onSubmit = refusingUnlessConfirmed();
-    await renderInLedger(<Movement canConfirmBelowZero onSubmit={onSubmit} />);
+    await renderInLedger(<Movement onSubmit={onSubmit} />);
     await typeAndSave();
     await dialog();
     if (way === "Escape") await quickUser().keyboard("{Escape}");
@@ -96,7 +96,7 @@ describe("a submit that would leave money below zero", () => {
     const onSubmit = vi.fn<OnSubmit>(async (_output, { confirmed }) => {
       throw confirmed ? new Error("La cuenta está cerrada.") : belowZero();
     });
-    await renderInLedger(<Movement canConfirmBelowZero onSubmit={onSubmit} />);
+    await renderInLedger(<Movement onSubmit={onSubmit} />);
     await typeAndSave();
     await press("Registrar igual");
     await closed();
@@ -108,7 +108,7 @@ describe("a submit that would leave money below zero", () => {
     const onClose = vi.fn();
     await renderInLedger(
       <Modal title="Anular" isOpen onClose={onClose}>
-        <Movement canConfirmBelowZero onSubmit={onSubmit} />
+        <Movement onSubmit={onSubmit} />
       </Modal>,
     );
     await typeAndSave();
@@ -126,23 +126,10 @@ describe("a submit that would leave money below zero", () => {
   });
 });
 
-describe("a form that cannot confirm yet", () => {
-  it("shows the server's sentence when refused below zero, and keeps what was typed", async () => {
-    const onSubmit = refusingUnlessConfirmed();
-    await renderInLedger(<Movement onSubmit={onSubmit} />);
-    await typeAndSave();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Esta operación deja en negativo: Banco, Efectivo.");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Importe")).toHaveValue("1500");
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(contextOf(onSubmit, 0).confirmed).toBe(false);
-  });
-});
-
 describe("useForm's refusal below zero", () => {
   async function refused() {
     const onSubmit = refusingUnlessConfirmed();
-    const view = renderHook(() => useForm({ schema, initial: { amount: "1500" }, onSubmit, canConfirmBelowZero: true }));
+    const view = renderHook(() => useForm({ schema, initial: { amount: "1500" }, onSubmit }));
     await act(() => view.result.current.submit());
     return { ...view, onSubmit };
   }

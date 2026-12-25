@@ -3,7 +3,7 @@
 Finanzas personales con el rigor de la contabilidad por partida doble. Usted registra lo que pasó (un sueldo, un gasto, una conversión de moneda, un préstamo) y la aplicación escribe por detrás el asiento balanceado.
 
 - Los asientos nunca se editan ni se borran. Un error se anula o se corrige con otro asiento.
-- Varias monedas por libro, con lotes de costo por orden de llegada (PEPS) y diferencias de cambio realizadas.
+- Varias monedas por libro, cada una por separado: la aplicación no convierte una en otra por su cuenta. Una conversión registra lo que usted entregó y lo que recibió, y los informes dan cifras por moneda.
 - Informes: saldos, patrimonio neto, ingresos y gastos, flujo de fondos y extracto de cuenta.
 - Excel: exportar un libro, descargar una plantilla vacía e importar un archivo en un libro nuevo, con revisión previa.
 - Bloqueo de períodos, saldos declarados, registro de auditoría encadenado por hash y una verificación de integridad que vuelve a leer todo el libro.
@@ -12,7 +12,7 @@ Finanzas personales con el rigor de la contabilidad por partida doble. Usted reg
 
 **La aplicación está solo en español.** No hay traducciones ni selector de idioma: los textos están escritos directamente en español, incluidas las pantallas de Clerk (`esMX`) y los componentes de HeroUI y React Aria (`es-AR`). El formato de Excel (nombres de hojas, columnas y códigos) es un contrato y sigue en inglés.
 
-**No hay zonas horarias.** La fecha y la hora de una operación o de un tipo de cambio son las que usted escribe, y se muestran igual, sin conversiones: una operación cargada a las 22:00 queda en ese día en cualquier computadora. Se guardan como si fueran UTC.
+**No hay zonas horarias.** La fecha y la hora de una operación son las que usted escribe, y se muestran igual, sin conversiones: una operación cargada a las 22:00 queda en ese día en cualquier computadora. Se guardan como si fueran UTC.
 
 - «Ahora», en los formularios y en las comprobaciones de fechas futuras o períodos cerrados, es el reloj de su computadora. El navegador lo envía al servidor en el encabezado `x-wall-clock`.
 - Los momentos del sistema (cuándo se registró, importó o verificó algo) son instantes reales y se muestran en la hora de su computadora.
@@ -138,8 +138,7 @@ Compruebe tipos y estilo con `npx next typegen`, `npx tsc --noEmit` y `npm run l
 
 - **La interfaz no se revisó en un navegador.** Se verificó con pruebas en jsdom, comprobación de tipos y un build de producción. Revise el diseño, el flujo de inicio de sesión y el uso con teclado en la primera ejecución. No hay selector de tema oscuro.
 - Los campos de fecha y hora nativos del navegador siguen el idioma del navegador, no el de la aplicación.
-- Un libro creado antes de la traducción conserva los nombres en inglés de sus cuentas de sistema.
-- Los tipos de cambio se cargan a mano.
+- Un libro creado con una versión anterior, que convertía los importes a una moneda principal, no está soportado y puede no abrirse: cree uno nuevo.
 - No hay forma de invitar miembros ni cambiar sus roles desde la aplicación.
 - Los saldos declarados anteriores y el registro de auditoría no se pueden explorar: la API no tiene un punto de acceso para ellos. La verificación de integridad sí comprueba ambos.
 - Un extracto marca una anulación, pero no la operación que anuló.

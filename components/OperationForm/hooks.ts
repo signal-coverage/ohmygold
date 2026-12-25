@@ -19,7 +19,6 @@ export function useOperationForm({ type, accounts, categories, original, onSubmi
     schema: submissionSchema(type, book, relabelFrom),
     initial: { ...emptyValues(), ...original?.values },
     resetOnSuccess: true,
-    canConfirmBelowZero: true,
     onSubmit: (submission, { idempotencyKey, confirmed }) => {
       if ("relabelTo" in submission) return onRelabel!(submission.relabelTo);
       const { command, categoryId } = submission;

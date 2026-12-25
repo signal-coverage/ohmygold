@@ -13,7 +13,7 @@ import {
   type PostingContext,
 } from "@/server/domain";
 
-/** Routes a validated command to its domain planner. Costs, values and rates a command may state are ignored. */
+/** Routes a validated command to its domain planner. */
 export function planOperation(
   ctx: PostingContext,
   command: PostCommand,

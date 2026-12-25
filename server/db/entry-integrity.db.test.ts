@@ -72,7 +72,7 @@ const arsLeg = (w: FxWorld, overrides: Partial<PostingValues> = {}): PostingValu
 const arsCounter = (w: FxWorld, amount = "1200.00"): PostingValues =>
   arsLeg(w, { accountId: w.expense, amount: `-${amount}` });
 
-/** A functional-currency leg (negative = credit). */
+/** A USD leg unless said otherwise (negative = credit). */
 const usdLeg = (w: FxWorld, amount: string, overrides: Partial<PostingValues> = {}): PostingValues => ({
   accountId: w.usdAsset,
   currencyId: w.usd,
@@ -218,7 +218,7 @@ describe("posting currency and scale", () => {
     ];
   }
 
-  it("accepts 6 decimals of a currency in a ledger whose functional currency has 2", async () => {
+  it("accepts 6 decimals of a currency beside currencies of 2", async () => {
     const w = await fxWorld();
     await postEntry(w, await usdcPair(w, "0.123456"));
   });

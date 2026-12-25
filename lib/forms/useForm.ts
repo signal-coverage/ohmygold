@@ -17,12 +17,6 @@ export interface UseFormOptions<Values extends object, Output> {
   onSubmit: (output: Output, context: { idempotencyKey: string; confirmed: boolean }) => Promise<unknown> | unknown;
   /** Go back to `initial` once a submit succeeds, for a form whose page stays mounted after it. */
   resetOnSuccess?: boolean;
-  /**
-   * Temporary, while the screens are wired one at a time: turn it on in a form that gives `belowZero` to `Form` and
-   * sends `confirmed` with its request. Without it a refusal below zero is shown like any other. To be removed, and the
-   * behaviour kept on, once every form that can get that refusal turns it on.
-   */
-  canConfirmBelowZero?: boolean;
 }
 
 /** A write the server refused because it leaves money below zero, waiting for the person's answer. */
@@ -46,7 +40,7 @@ export interface FormState<Values extends object> {
   formError: string | undefined;
   /** The application's code of the server's rejection, for a form that can offer a way out of it. */
   errorCode: string | undefined;
-  /** Set instead of `formError` when the server asks before going below zero; give it to `Form`. */
+  /** Set instead of `formError` when the server asks before going below zero: a form whose write can get that refusal gives it to `Form`. */
   belowZero?: BelowZeroPrompt;
   /** Forgets the last rejection. */
   clearError: () => void;
@@ -59,7 +53,6 @@ export function useForm<Values extends object, Output = Values>({
   initial,
   onSubmit,
   resetOnSuccess = false,
-  canConfirmBelowZero = false,
 }: UseFormOptions<Values, Output>): FormState<Values> {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FormState<Values>["errors"]>({});
@@ -118,7 +111,7 @@ export function useForm<Values extends object, Output = Values>({
       reset();
       if (resetOnSuccess) setValues(initial);
     } catch (error) {
-      const accounts = canConfirmBelowZero ? belowZeroOf(error) : undefined;
+      const accounts = belowZeroOf(error);
       if (accounts === undefined) setFormError(submitErrorMessage(error));
       else setRefused({ output, accounts });
       setErrorCode(appCodeOf(error));

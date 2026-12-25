@@ -26,8 +26,8 @@ describe("submitErrorMessage", () => {
   });
 
   it("drops the field paths of a validation message", () => {
-    expect(submitErrorMessage(rejected("VALIDATION", "accountId: the account still holds 10 USD (12000 functional); empty it before closing"))).toBe(
-      "The account still holds 10 USD (12000 functional); empty it before closing",
+    expect(submitErrorMessage(rejected("VALIDATION", "accountId: la cuenta todavía tiene 10 USD; vacíela antes de cerrarla"))).toBe(
+      "La cuenta todavía tiene 10 USD; vacíela antes de cerrarla",
     );
     expect(submitErrorMessage(rejected("VALIDATION", "lines.0.amount: must be greater than zero; description: too long"))).toBe("Must be greater than zero; too long");
   });

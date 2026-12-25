@@ -89,7 +89,6 @@ export function useQuickEntryState(): QuickEntryContextValue {
     schema: commandSchema(tab, book),
     initial: EMPTY_VALUES,
     resetOnSuccess: true,
-    canConfirmBelowZero: true,
     onSubmit: save,
   });
 

@@ -6,6 +6,6 @@ export interface AlertProps {
   tone: AlertTone;
   title: string;
   children?: ReactNode;
-  /** A control that resolves the problem, such as "Add rate". */
+  /** A control that resolves the problem, such as "Reintentar". */
   action?: ReactNode;
 }

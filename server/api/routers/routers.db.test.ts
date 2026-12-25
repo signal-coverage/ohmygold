@@ -29,7 +29,7 @@ async function addMember(ledgerId: string, userId: string, role: "VIEWER" | "EDI
 }
 
 /**
- * A ledger with ARS functional, USDC bank, ARS cash, salary and food. All built through the API but the
+ * A ledger with a USDC bank, ARS cash, salary and food. All built through the API but the
  * salary and food accounts, which it refuses to open (books made before categories hold such accounts).
  */
 async function bootstrap(userId = `owner-${randomUUID()}`) {
@@ -66,7 +66,6 @@ describe("ledger router", () => {
     expect(await api.ledger.list()).toEqual([{ id: ledgerId, name: "API ledger", status: "ACTIVE", role: "OWNER" }]);
     const overview = await api.ledger.overview({ ledgerId });
     expect(overview).toMatchObject({ role: "OWNER", members: [{ userId, role: "OWNER" }] });
-    expect((await api.ledger.systemCurrencies()).map((c) => c.code)).toEqual(expect.arrayContaining(["ARS", "USDC", "BTC"]));
     await api.ledger.archive({ ledgerId });
     expect((await api.ledger.overview({ ledgerId })).ledger.status).toBe("ARCHIVED");
     await expect(api.account.create({ ledgerId, kind: "ASSET", name: "Late", subtype: "X", currency: "ARS", openedAt: "2026-03-01" })).rejects.toMatchObject({ code: "UNPROCESSABLE_CONTENT", message: expect.stringContaining("archivado") });
@@ -154,7 +153,7 @@ describe("operation, report, settings and audit routers", () => {
     await expect(post({ ...command, description: "another description" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
-  it("reports a balance in its own currency, whatever the age of the rates", async () => {
+  it("reports a balance in its own currency, however much later it is read", async () => {
     const { api, ledgerId, commands, clock, post } = await bootstrap();
     await post(commands.income("10"));
     clock.set(new Date("2026-04-20T15:00:00.000Z"));

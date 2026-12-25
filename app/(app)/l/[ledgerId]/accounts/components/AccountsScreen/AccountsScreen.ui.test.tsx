@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ACCOUNTS, BANK_ARS, CASH_ARS, EARNINGS, FOOD, FX_GAIN, OPENING, SALARY, SPENDING, UNRECONCILED, account, type TestAccount } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, CASH_ARS, EARNINGS, FOOD, OPENING, SALARY, SPENDING, UNRECONCILED, account, type TestAccount } from "@/lib/testing/accounts";
 import { LEDGER_A } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
@@ -41,7 +41,7 @@ describe("AccountsScreen", () => {
 
   // They hold what was spent and earned, or keep the books balanced: no money is in them.
   it("leaves out the books' own income and expense accounts, not the person's", async () => {
-    await setup([BANK_ARS, SALARY, OPENING, SPENDING, EARNINGS, FX_GAIN, UNRECONCILED]);
+    await setup([BANK_ARS, SALARY, OPENING, SPENDING, EARNINGS, UNRECONCILED]);
     await screen.findByText("Bank");
     expect(within(screen.getByRole("list", { name: "Ingresos" })).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("list", { name: "Ingresos" })).toHaveTextContent("Salary");
@@ -115,11 +115,11 @@ describe("AccountsScreen", () => {
   it("shows why the server refuses to close an account", async () => {
     await setup([BANK_ARS], {
       "account.close": () => {
-        throw apiError("accountId: the account still holds 10 ARS (10 functional); empty it before closing", { code: "BAD_REQUEST", appCode: "VALIDATION" });
+        throw apiError("accountId: la cuenta todavía tiene 10 ARS; vacíela antes de cerrarla", { code: "BAD_REQUEST", appCode: "VALIDATION" });
       },
     });
     await userEvent.click(await screen.findByRole("button", { name: "Cerrar Bank" }));
-    expect(await screen.findByText("Bank: The account still holds 10 ARS (10 functional); empty it before closing")).toBeInTheDocument();
+    expect(await screen.findByText("Bank: La cuenta todavía tiene 10 ARS; vacíela antes de cerrarla")).toBeInTheDocument();
   });
 
   it("keeps closed accounts behind a toggle and can reopen them", async () => {
