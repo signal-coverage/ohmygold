@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refusingBelowZero } from "@/server/application/below-zero";
 import { IdempotencyConflictError, LedgerNotFoundError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
@@ -15,6 +16,8 @@ export interface RemoveWalletMovementInput {
   actor: Actor;
   operationId: string;
   idempotencyKey: string;
+  /** Annuls even if it leaves money below zero. */
+  confirmed?: boolean;
 }
 
 /** Annuls a movement. The key names one request, so a replay is told by what it reversed. */
@@ -31,13 +34,9 @@ export async function removeWalletMovement(deps: UseCaseDeps, input: RemoveWalle
 
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(ledgerId);
-    const { reversalOperationId } = await reverseAuditedInTx(tx, deps, {
-      ledger,
-      actor,
-      operationId,
-      idempotencyKey,
-      reason: WALLET_REASONS.annul,
-    });
+    const { reversalOperationId } = await refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () =>
+      reverseAuditedInTx(tx, deps, { ledger, actor, operationId, idempotencyKey, reason: WALLET_REASONS.annul }),
+    );
     return { reversalOperationId, replayed: false };
   });
 }

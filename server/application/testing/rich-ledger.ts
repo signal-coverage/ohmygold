@@ -36,7 +36,7 @@ export async function setupRichLedger() {
   const at = (time: string) => ({ effectiveAt: `2026-03-10T${time}:00.000Z` });
   const category = async (type: CategoryType, name: string) => (await createCategory(world.deps, { ledgerId, actor: OWNER, type, name, icon: "other", colour: "neutral" })).id;
   const [food, trips, pay, saving, exchange] = [await category("EXPENSE", "Comida"), await category("EXPENSE", "Viajes"), await category("INCOME", "Sueldo"), await category("TRANSFER", "Ahorro"), await category("CONVERSION", "Cambios")];
-  const file = (command: unknown, categoryId: string) => postOperation(world.deps, { ledgerId, actor: OWNER, command, categoryId });
+  const file = (command: unknown, categoryId: string) => postOperation(world.deps, { ledgerId, actor: OWNER, command, categoryId, confirmed: true });
 
   await post(commands.opening({ ...at("09:00"), amount: { currency: "ARS", amount: "50000" } }));
   await file(commands.transfer({ ...at("09:10"), toAccountId: closed }), saving);
@@ -51,11 +51,11 @@ export async function setupRichLedger() {
   await file(commands.conversion({ ...at("11:40") }), exchange);
   await file(commands.conversion({ ...at("11:50"), fromAccountId: wallet, toAccountId: usd, from: usdc("4"), to: { currency: "USD", amount: "3.99" } }), exchange);
   const undone = await file(commands.expenseUsdc("3"), trips);
-  await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: undone.operationId, idempotencyKey: "undo", reason: "never happened" });
+  await reverseOperation(world.deps, { ledgerId, actor: OWNER, operationId: undone.operationId, idempotencyKey: "undo", reason: "never happened", confirmed: true });
   await deleteCategory(world.deps, { ledgerId, actor: OWNER, categoryId: trips });
   const wrong = await file(commands.expenseUsdc("2.5", { effectiveAt: "2026-03-10T15:00:00.000Z" }), food);
   world.clock.set(new Date("2026-03-11T15:00:00.000Z"));
-  await correctOperation(world.deps, { ledgerId, actor: OWNER, operationId: wrong.operationId, reason: "typo", replacement: commands.expenseUsdc("2.75", { effectiveAt: "2026-03-10T15:00:00.000Z" }) });
+  await correctOperation(world.deps, { ledgerId, actor: OWNER, operationId: wrong.operationId, reason: "typo", replacement: commands.expenseUsdc("2.75", { effectiveAt: "2026-03-10T15:00:00.000Z" }), confirmed: true });
   await post(commands.adjustment({ effectiveAt: "2026-03-11T14:00:00.000Z" }));
   world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
 

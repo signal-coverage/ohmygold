@@ -1,3 +1,5 @@
+import type { BelowZeroAccount } from "@/server/domain";
+
 /** Base of every failure the application layer raises. `code` is stable and safe to route on. */
 export class ApplicationError extends Error {
   constructor(
@@ -71,6 +73,13 @@ export class IdempotencyConflictError extends ApplicationError {
 export class AccountHasMovementsError extends ApplicationError {
   constructor(accountId: string) {
     super("ACCOUNT_HAS_MOVEMENTS", `la cuenta ${accountId} ya tiene movimientos y no admite un saldo inicial`);
+  }
+}
+
+/** A write would leave money accounts below zero. The same request marked as confirmed goes through. */
+export class BalanceBelowZeroError extends ApplicationError {
+  constructor(readonly accounts: BelowZeroAccount[]) {
+    super("BALANCE_BELOW_ZERO", `Esta operación deja en negativo: ${accounts.map((a) => a.name).join(", ")}. Confírmela para registrarla igual.`);
   }
 }
 

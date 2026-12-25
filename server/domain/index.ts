@@ -13,6 +13,7 @@ export {
   assertPostable,
   type PostableInput,
 } from "@/server/domain/guards/postable";
+export { accountsGoingBelowZero, type BelowZeroAccount } from "@/server/domain/guards/below-zero";
 
 export {
   InvalidRateError,

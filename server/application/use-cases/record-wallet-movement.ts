@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refusingBelowZero } from "@/server/application/below-zero";
 import { commandPayload, parsePostCommand, positiveDecimal, type PostCommand } from "@/server/application/commands";
 import type { DuplicateWarning } from "@/server/application/context";
 import { AccountHasMovementsError, IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, StoreInvariantError, ValidationError } from "@/server/application/errors";
@@ -40,6 +41,8 @@ export interface RecordWalletMovementInput {
   actor: Actor;
   /** Untrusted; see `walletMovementSchema`. */
   movement: unknown;
+  /** Records it even if it leaves money below zero. */
+  confirmed?: boolean;
 }
 
 export interface RecordWalletMovementResult {
@@ -49,7 +52,7 @@ export interface RecordWalletMovementResult {
   warnings: DuplicateWarning[];
 }
 
-/** Records a movement of the wallet, or edits one. */
+/** Records a movement of the wallet, or edits one. Unless `confirmed`, never one that leaves money below zero. */
 export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalletMovementInput): Promise<RecordWalletMovementResult> {
   const movement = parseInput(walletMovementSchema, input.movement);
   const { ledgerId, actor } = input;
@@ -58,7 +61,7 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
   // Every other movement is filed under a category, which the write path checks against the type it turns out to be.
   const categoryId = movement.kind === "OPENING" ? undefined : movement.categoryId;
 
-  return deps.uow.run({ ledgerId, actor, mode: "write" }, async (tx) => {
+  const write = async (tx: LedgerTx): Promise<RecordWalletMovementResult> => {
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(ledgerId);
 
@@ -88,7 +91,11 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
     if (movement.kind === "OPENING") await requireNoMovements(tx, movement.accountId);
     const { operationId, warnings } = await postAuditedInTx(tx, deps, { ledger, actor, command, ...(categoryId !== undefined && { categoryId }) });
     return { operationId, replayed: false, warnings };
-  });
+  };
+
+  return deps.uow.run({ ledgerId, actor, mode: "write" }, (tx) =>
+    refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () => write(tx)),
+  );
 }
 
 /** A second opening balance would double the account's money. "Live" is what the home goes by to offer one. */

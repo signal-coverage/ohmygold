@@ -45,15 +45,16 @@ export async function setupWalletWorld() {
     if (found === undefined) throw new Error(`the wallet world has no category "${name}"`);
     return found;
   };
+  // Writes are confirmed unless said otherwise: going below zero is no concern of most tests.
   /** Posts `command` under its `categoryId`, if any; it only needs an idempotency key when the test cares which one. */
-  const post = ({ categoryId, ...command }: Record<string, unknown>) =>
-    postOperation(world.deps, { ledgerId, actor: OWNER, command: { idempotencyKey: randomUUID(), ...command }, ...(categoryId !== undefined && { categoryId: categoryId as string }) });
+  const post = ({ categoryId, ...command }: Record<string, unknown>, confirmed = true) =>
+    postOperation(world.deps, { ledgerId, actor: OWNER, confirmed, command: { idempotencyKey: randomUUID(), ...command }, ...(categoryId !== undefined && { categoryId: categoryId as string }) });
 
   /** Records a wallet movement; like `post`, it only needs a key when the test cares which one. */
-  const record = (movement: Record<string, unknown>, actor: Actor = OWNER) =>
-    recordWalletMovement(world.deps, { ledgerId, actor, movement: { idempotencyKey: randomUUID(), ...movement } });
-  const remove = (operationId: string, idempotencyKey: string = randomUUID(), actor: Actor = OWNER) =>
-    removeWalletMovement(world.deps, { ledgerId, actor, operationId, idempotencyKey });
+  const record = (movement: Record<string, unknown>, actor: Actor = OWNER, confirmed = true) =>
+    recordWalletMovement(world.deps, { ledgerId, actor, confirmed, movement: { idempotencyKey: randomUUID(), ...movement } });
+  const remove = (operationId: string, idempotencyKey: string = randomUUID(), actor: Actor = OWNER, confirmed = true) =>
+    removeWalletMovement(world.deps, { ledgerId, actor, operationId, idempotencyKey, confirmed });
   const overview = () => getWalletOverview(world.deps, { ledgerId, actor: OWNER });
   const movements = async () => (await getWalletMovements(world.deps, { ledgerId, actor: OWNER })).items;
   /** The ledger's last entry number: unchanged means nothing was written to the books. */

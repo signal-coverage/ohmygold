@@ -1,3 +1,4 @@
+import { refusingBelowZero } from "@/server/application/below-zero";
 import { commandPayload, parsePostCommand, requireUuidAccountIds, type PostCommand } from "@/server/application/commands";
 import type { DuplicateWarning } from "@/server/application/context";
 import { LedgerNotFoundError } from "@/server/application/errors";
@@ -18,8 +19,12 @@ export interface PostOperationResult {
 /**
  * Posts one operation (any of the six types) to a ledger, atomically. `command` is untrusted input.
  * The unit of work enforces membership and role and holds the ledger lock for the whole run.
+ * Unless `confirmed`, it is refused when it would leave money below zero (see `refusingBelowZero`).
  */
-export async function postOperation(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor; command: unknown; categoryId?: string }): Promise<PostOperationResult> {
+export async function postOperation(
+  deps: UseCaseDeps,
+  input: { ledgerId: string; actor: Actor; command: unknown; categoryId?: string; confirmed?: boolean },
+): Promise<PostOperationResult> {
   const command = parsePostCommand(input.command);
   requireUuidAccountIds(command);
   const payload = commandPayload(command);
@@ -32,7 +37,10 @@ export async function postOperation(deps: UseCaseDeps, input: { ledgerId: string
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
 
-    return { ...(await postAuditedInTx(tx, deps, { ledger, actor: input.actor, command, ...(categoryId !== undefined && { categoryId }) })), replayed: false };
+    const posted = await refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () =>
+      postAuditedInTx(tx, deps, { ledger, actor: input.actor, command, ...(categoryId !== undefined && { categoryId }) }),
+    );
+    return { ...posted, replayed: false };
   });
 }
 

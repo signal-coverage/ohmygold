@@ -23,10 +23,11 @@ async function setup() {
       ...base,
       operationId,
       reason: "typo",
+      confirmed: true,
       replacement: { idempotencyKey: randomUUID(), ...replacement },
       ...(categoryId !== undefined && { categoryId: categoryId as string }),
     });
-  const reverse = (operationId: string) => reverseOperation(wallet.world.deps, { ...base, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
+  const reverse = (operationId: string) => reverseOperation(wallet.world.deps, { ...base, operationId, idempotencyKey: randomUUID(), reason: "wrong", confirmed: true });
   /** Posts `command` as it could be before the category was required: with none. */
   const postUnlabelled = async (command: Record<string, unknown>) => {
     const posted = await wallet.post(command);

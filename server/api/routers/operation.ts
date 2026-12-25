@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "@/server/api/trpc";
-import { accountId, compact, instant, ledgerId, localDate } from "@/server/api/routers/shared";
+import { accountId, compact, confirmed, instant, ledgerId, localDate } from "@/server/api/routers/shared";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { declareBalanceAssertion } from "@/server/application/use-cases/declare-balance-assertion";
 import { getJournal } from "@/server/application/use-cases/get-journal";
@@ -12,10 +12,10 @@ const command = z.record(z.string(), z.unknown());
 
 export const operationRouter = router({
   post: protectedProcedure
-    .input(z.object({ ledgerId, command, categoryId: z.uuid().optional() }))
+    .input(z.object({ ledgerId, command, categoryId: z.uuid().optional(), confirmed }))
     .mutation(({ ctx, input }) => postOperation(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
   reverse: protectedProcedure
-    .input(z.object({ ledgerId, operationId: z.uuid(), idempotencyKey: z.string(), reason: z.string(), effectiveAt: instant.optional() }))
+    .input(z.object({ ledgerId, operationId: z.uuid(), idempotencyKey: z.string(), reason: z.string(), effectiveAt: instant.optional(), confirmed }))
     .mutation(({ ctx, input }) => reverseOperation(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),
   correct: protectedProcedure
     .input(
@@ -27,6 +27,7 @@ export const operationRouter = router({
         categoryId: z.uuid().optional(),
         reverseAt: instant.optional(),
         redateIfLocked: z.boolean().optional(),
+        confirmed,
       }),
     )
     .mutation(({ ctx, input }) => correctOperation(ctx.getDeps(), { ...compact(input), actor: ctx.actor })),

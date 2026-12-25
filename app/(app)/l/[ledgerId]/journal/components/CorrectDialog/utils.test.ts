@@ -30,7 +30,7 @@ async function roundTrip(prepare: (world: World) => Promise<Record<string, unkno
   const at = { ledgerId: base.ledgerId, actor: OWNER };
   const type = String(command.type);
   const categoryId = isCategoryType(type) ? (await createCategory(base.world.deps, { ...at, type, name: "Filed", icon: "other", colour: "neutral" })).id : undefined;
-  await postOperation(base.world.deps, { ...at, command, ...(categoryId !== undefined && { categoryId }) });
+  await postOperation(base.world.deps, { ...at, command, confirmed: true, ...(categoryId !== undefined && { categoryId }) });
   const accounts = await listAccounts(base.world.deps, at);
   const categories = await listCategories(base.world.deps, at);
   const [item] = (await getJournal(base.world.deps, at)).items;

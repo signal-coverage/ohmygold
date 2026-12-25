@@ -63,9 +63,12 @@ export async function setupPostingWorld() {
   };
 
   const filed = defaultCategories(world.unitOfWork, ledgerId, OWNER);
-  /** Posts `command` under `categoryId`, or else under a category of its type when the type takes one. */
-  const post = async (command: unknown, actor: Actor = OWNER, categoryId?: string) =>
-    postOperation(world.deps, { ledgerId, actor, command, ...(categoryId !== undefined ? { categoryId } : await filed(command)) });
+  /**
+   * Posts `command` under `categoryId`, or else under a category of its type when the type takes one. It is confirmed
+   * unless said otherwise: going below zero is no concern of most tests.
+   */
+  const post = async (command: unknown, actor: Actor = OWNER, categoryId?: string, confirmed = true) =>
+    postOperation(world.deps, { ledgerId, actor, command, confirmed, ...(categoryId !== undefined ? { categoryId } : await filed(command)) });
   const stats = () =>
     run("read", async (tx) => ({
       entries: (await tx.entries.all()).length,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ApplicationError,
+  BalanceBelowZeroError,
   ConcurrencyError,
   ForbiddenError,
   IdempotencyConflictError,
@@ -21,6 +22,7 @@ describe("application errors", () => {
     [IdempotencyConflictError, new IdempotencyConflictError("key-1"), "IDEMPOTENCY_CONFLICT"],
     [ConcurrencyError, new ConcurrencyError("gave up after 3 attempts"), "CONCURRENCY"],
     [StoreInvariantError, new StoreInvariantError("seq went backwards"), "STORE_INVARIANT"],
+    [BalanceBelowZeroError, new BalanceBelowZeroError([{ accountId: "a1", name: "Efectivo", currency: "ARS", current: "1000", resulting: "-500" }]), "BALANCE_BELOW_ZERO"],
   ];
 
   it.each(cases)("%o carries its stable code and is an ApplicationError", (_ctor, error, code) => {

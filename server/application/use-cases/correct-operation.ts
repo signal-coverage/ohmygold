@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refusingBelowZero } from "@/server/application/below-zero";
 import { commandPayload, parsePostCommand, requireUuidAccountIds, type PostCommand } from "@/server/application/commands";
 import { IdempotencyConflictError, LedgerNotFoundError, OperationNotFoundError, StoreInvariantError } from "@/server/application/errors";
 import type { Actor, LedgerRecord, LedgerTx } from "@/server/application/ports";
@@ -32,6 +33,8 @@ export interface CorrectOperationInput {
    * caller says otherwise.
    */
   redateIfLocked?: boolean;
+  /** Corrects even if the net effect leaves money below zero. */
+  confirmed?: boolean;
 }
 
 export interface CorrectOperationResult {
@@ -53,17 +56,19 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
   return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
-    return correctInTx(tx, deps, {
-      ledger,
-      actor: input.actor,
-      operationId,
-      reason,
-      idempotencyKey: requested.idempotencyKey,
-      ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
-      ...(input.reverseAt !== undefined && { reverseAt: input.reverseAt }),
-      // Redating is deterministic for a given lock date, so the stored payload (which carries the date) replays identically.
-      build: async () => (input.redateIfLocked ? redatedAfterLock(requested, ledger) : requested),
-    });
+    return refusingBelowZero(tx, { now: deps.clock.wallNow(), confirmed: input.confirmed === true }, () =>
+      correctInTx(tx, deps, {
+        ledger,
+        actor: input.actor,
+        operationId,
+        reason,
+        idempotencyKey: requested.idempotencyKey,
+        ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
+        ...(input.reverseAt !== undefined && { reverseAt: input.reverseAt }),
+        // Redating is deterministic for a given lock date, so the stored payload (which carries the date) replays identically.
+        build: async () => (input.redateIfLocked ? redatedAfterLock(requested, ledger) : requested),
+      }),
+    );
   });
 }
 
