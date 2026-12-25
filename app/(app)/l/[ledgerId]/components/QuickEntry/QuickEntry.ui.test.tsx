@@ -637,18 +637,38 @@ describe("leaving an account below zero", () => {
     expect(inputsOf("wallet.record").map((input) => input.confirmed)).toEqual([false, false]);
   });
 
-  it("asks again of the same request when it is saved after «Cancelar» with nothing changed", async () => {
+  // Nothing was saved and the person gave the attempt up: keeping its instant would silently backdate a later save.
+  it.each([
+    ["«Cancelar»", () => answer("Cancelar")],
+    // Within the dialog: a toast has a close button of the same name.
+    ["the close button", async () => quickUser().click(within(await question()).getByRole("button", { name: "Cerrar" }))],
+    ["Escape", () => quickUser().keyboard("{Escape}")],
+  ])("dates anew what is saved unchanged after leaving the question with %s", async (_how, leave) => {
     const { sent, inputsOf } = await setup(answers(belowZero));
     await fillExpense("1000");
     await save();
-    await answer("Cancelar");
+    await question();
+    await leave();
     await answered();
     later(30);
     await save();
     await question();
     const [first, second] = sent();
-    expect(second).toEqual(first);
+    expect(second).toEqual({ ...first, at: "2026-12-23T16:00:00.000Z" });
     expect(inputsOf("wallet.record").map((input) => input.confirmed)).toEqual([false, false]);
+  });
+
+  it("keeps the instant when the reply to the confirmation is lost, which may have saved it", async () => {
+    const { sent } = await setup(answers(belowZero, lost(), SAVED));
+    await fillExpense("1000");
+    await save();
+    await answer("Registrar igual");
+    expect(await panel().findByRole("alert")).toHaveTextContent("No se pudo conectar");
+    later(30);
+    await save();
+    await waitFor(() => expect(amountField()).toHaveValue(""));
+    const [first, , third] = sent();
+    expect(third).toEqual(first);
   });
 });
 
