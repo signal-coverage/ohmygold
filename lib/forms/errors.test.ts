@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appCodeOf, submitErrorMessage } from "@/lib/forms/errors";
+import { appCodeOf, belowZeroOf, submitErrorMessage } from "@/lib/forms/errors";
 import { apiError } from "@/lib/testing/apiError";
 
 const rejected = (appCode: string, message: string) => apiError(message, { code: "UNPROCESSABLE_CONTENT", appCode });
@@ -44,5 +44,15 @@ describe("appCodeOf", () => {
     expect(appCodeOf(rejected("RATE_STALE", "x"))).toBe("RATE_STALE");
     expect(appCodeOf(new Error("x"))).toBeUndefined();
     expect(appCodeOf("x")).toBeUndefined();
+  });
+});
+
+describe("belowZeroOf", () => {
+  it("reads the accounts a rejection would leave short and nothing from other errors", () => {
+    const accounts = [{ accountId: ID, name: "Banco", currency: "ARS", current: "100", resulting: "-50" }];
+    expect(belowZeroOf(apiError("x", { code: "UNPROCESSABLE_CONTENT", appCode: "BALANCE_BELOW_ZERO", belowZero: accounts }))).toEqual(accounts);
+    expect(belowZeroOf(rejected("PERIOD_LOCKED", "x"))).toBeUndefined();
+    expect(belowZeroOf(new Error("x"))).toBeUndefined();
+    expect(belowZeroOf("x")).toBeUndefined();
   });
 });

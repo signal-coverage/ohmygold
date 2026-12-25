@@ -1,4 +1,6 @@
-const UNREACHABLE = "No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.";
+import type { BelowZeroAccount } from "@/server/domain";
+
+const UNREACHABLE ="No se pudo conectar con el servidor. Revise su conexión e inténtelo de nuevo.";
 const UNKNOWN = "Algo salió mal. Inténtelo de nuevo.";
 
 /** Rejections whose own message names ids or machine dates, in words a reader can act on. */
@@ -36,10 +38,21 @@ function issueMessages(message: string): string | undefined {
   }
 }
 
+/** What the server attaches to a rejection, beyond its message. */
+function dataOf(error: unknown) {
+  return error instanceof Error && "data" in error ? (error.data as { appCode?: unknown; belowZero?: unknown } | null | undefined) : undefined;
+}
+
 /** The application's own code for a rejection (`RATE_STALE`, `PERIOD_LOCKED`, ...), if the server sent one. */
 export function appCodeOf(error: unknown): string | undefined {
-  const data = error instanceof Error && "data" in error ? (error.data as { appCode?: unknown } | null | undefined) : undefined;
-  return typeof data?.appCode === "string" ? data.appCode : undefined;
+  const code = dataOf(error)?.appCode;
+  return typeof code === "string" ? code : undefined;
+}
+
+/** The accounts a refused write would leave below zero, when that is why it was refused. */
+export function belowZeroOf(error: unknown): BelowZeroAccount[] | undefined {
+  const accounts = dataOf(error)?.belowZero;
+  return Array.isArray(accounts) ? (accounts as BelowZeroAccount[]) : undefined;
 }
 
 /** The sentence to show for whatever a submit threw. */

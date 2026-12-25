@@ -81,7 +81,7 @@ describe("useForm", () => {
     const onSubmit = vi.fn();
     const { result } = renderHook(() => useForm({ schema, initial: VALID, onSubmit }));
     await act(() => result.current.submit());
-    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ name: "Bank", currency: "USD" }, { idempotencyKey: expect.stringMatching(UUID) });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ name: "Bank", currency: "USD" }, { idempotencyKey: expect.stringMatching(UUID), confirmed: false });
   });
 
   it("does not submit again while submitting, not even within the same tick", async () => {
