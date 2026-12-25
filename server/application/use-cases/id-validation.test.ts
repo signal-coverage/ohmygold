@@ -12,7 +12,6 @@ import { getJournal } from "@/server/application/use-cases/get-journal";
 import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reopenAccount } from "@/server/application/use-cases/reopen-account";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
-import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
 import { assignCategory } from "@/server/application/use-cases/assign-category";
 import { deleteCategory } from "@/server/application/use-cases/delete-category";
 import { updateCategory } from "@/server/application/use-cases/update-category";
@@ -30,7 +29,6 @@ describe("id validation", () => {
       ["reopenAccount", () => reopenAccount(world.deps, { ...base, accountId: bad })],
       ["declareBalanceAssertion", () => declareBalanceAssertion(world.deps, { ...base, accountId: bad, asOf: new Date(), nativeAmount: "1" })],
       ["createAccount parentId", () => createAccount(world.deps, { ...base, kind: "ASSET", name: "X", subtype: "X", currency: "ARS", openedAt: "2026-01-01", parentId: bad })],
-      ["addExchangeRate supersedesId", () => addExchangeRate(world.deps, { ...base, base: "BTC", quote: "ARS", rate: "1", effectiveAt: new Date(), source: "MANUAL", sourceType: "MANUAL", supersedesId: bad })],
       ["postOperation accountId", () => postOperation(world.deps, { ...base, command: commands.opening({ accountId: bad }) })],
       ["postOperation line accountId", () => postOperation(world.deps, { ...base, command: commands.expenseArs("1", { lines: [{ accountId: bad, amount: { currency: "ARS", amount: "1" } }] }) })],
       ["getAccountStatement", () => getAccountStatement(world.deps, { ...base, accountId: bad })],

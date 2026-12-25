@@ -325,7 +325,7 @@ describe("a wallet with no money accounts", () => {
   const steps = async () => within(await screen.findByRole("list", { name: "Primeros pasos" })).getAllByRole("listitem");
 
   it("shows the first steps in order, instead of the board", async () => {
-    const { inputsOf } = await setup(EMPTY);
+    await setup(EMPTY);
     const [first, second, ...rest] = await steps();
     expect(rest).toHaveLength(0);
     // They are read down the page, which scrolls as any other.
@@ -334,7 +334,6 @@ describe("a wallet with no money accounts", () => {
     expect(within(second!).getByRole("link", { name: "Registre un saldo inicial" })).toHaveAttribute("href", `/l/${LEDGER_A}/operations/new`);
     // No step, and nothing asked, about exchange rates.
     expect(screen.queryByRole("link", { name: /tipo de cambio/ })).not.toBeInTheDocument();
-    expect(inputsOf("rate.list")).toHaveLength(0);
     expect(screen.queryByText("Hecho")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Disponible" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Restablecer" })).not.toBeInTheDocument();

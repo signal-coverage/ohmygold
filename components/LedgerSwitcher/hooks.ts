@@ -15,7 +15,7 @@ export function useSwitchLedger(): { ledgerId: string | undefined; switchTo: (ne
   function switchTo(next: string) {
     if (next === ledgerId) return;
     // Everything keyed by a ledger. `ledger.list` and `ledger.systemCurrencies` belong to the user and stay fresh.
-    for (const scoped of [utils.ledger.overview, utils.account, utils.rate, utils.operation, utils.report, utils.audit]) {
+    for (const scoped of [utils.ledger.overview, utils.account, utils.operation, utils.report, utils.audit]) {
       void scoped.invalidate(undefined, MARK_STALE);
     }
     router.push(switchLedgerPath(pathname, next));

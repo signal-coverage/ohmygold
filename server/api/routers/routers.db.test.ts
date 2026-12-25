@@ -5,7 +5,7 @@ import { appRouter, createCaller } from "@/server/api/root";
 import { createDb, type Db } from "@/server/db/client";
 import { migratedDatabase, newId } from "@/server/db/testing/database";
 import { defaultCategories } from "@/server/application/testing/default-categories";
-import { openResultAccount, realDeps } from "@/server/infrastructure/prisma/testing/world";
+import { openResultAccount, realDeps, storeRate } from "@/server/infrastructure/prisma/testing/world";
 
 const database = migratedDatabase();
 let db: Db;
@@ -30,7 +30,8 @@ async function addMember(ledgerId: string, userId: string, role: "VIEWER" | "EDI
 
 /**
  * A ledger with ARS functional, USDC bank, ARS cash, salary, food and a USDC/ARS rate. All built through the API but the
- * salary and food accounts, which it refuses to open: books made before categories hold such accounts.
+ * salary and food accounts, which it refuses to open (books made before categories hold such accounts), and the rate,
+ * which it has no procedure for.
  */
 async function bootstrap(userId = `owner-${randomUUID()}`) {
   const w = world();
@@ -45,7 +46,7 @@ async function bootstrap(userId = `owner-${randomUUID()}`) {
     salary: await openResultAccount(w.deps, ledgerId, { userId }, { kind: "INCOME", name: "Salary", subtype: "SALARY" }),
     food: await openResultAccount(w.deps, ledgerId, { userId }, { kind: "EXPENSE", name: "Food", subtype: "FOOD" }),
   };
-  await api.rate.add({ ledgerId, rateId: randomUUID(), base: "USDC", quote: "ARS", rate: "1200", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" });
+  await storeRate(w.deps, ledgerId, { userId }, { base: "USDC", quote: "ARS", rate: "1200" });
   const command = (over: Record<string, unknown>) => ({ idempotencyKey: `key-${randomUUID()}`, effectiveAt: NOON, description: "an operation", ...over });
   const commands = {
     income: (amount: string, over: Record<string, unknown> = {}) => command({ type: "INCOME", assetAccountId: ids.bank, incomeLines: [{ accountId: ids.salary, amount: { currency: "USDC", amount } }], ...over }),
@@ -89,8 +90,8 @@ describe("ledger router", () => {
   });
 });
 
-describe("account and rate routers", () => {
-  it("lists accounts and rates, replays a client id and closes and reopens an account", async () => {
+describe("account router", () => {
+  it("lists accounts, replays a client id and closes and reopens an account", async () => {
     const { api, ledgerId, ids } = await bootstrap();
     const accounts = await api.account.list({ ledgerId });
     expect(accounts.find((a) => a.id === ids.cash)).toMatchObject({ name: "Cash ARS", currency: "ARS" });
@@ -100,10 +101,6 @@ describe("account and rate routers", () => {
     expect((await api.account.list({ ledgerId })).find((a) => a.id === ids.cash)?.status).toBe("CLOSED");
     await api.account.reopen({ ledgerId, accountId: ids.cash });
     expect((await api.account.list({ ledgerId })).find((a) => a.id === ids.cash)?.status).toBe("OPEN");
-
-    const rates = await api.rate.list({ ledgerId });
-    expect(rates).toEqual([expect.objectContaining({ base: "USDC", quote: "ARS", rate: "1200", source: "MANUAL" })]);
-    await expect(api.rate.add({ ledgerId, rateId: rates[0]!.id, base: "USDC", quote: "ARS", rate: "999", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
   it("answers a malformed id as BAD_REQUEST, not as a server error", async () => {
@@ -191,8 +188,6 @@ describe("access control", () => {
       ["account.create", () => stranger.account.create({ ledgerId, kind: "ASSET", name: "X", subtype: "X", currency: "ARS", openedAt: "2026-03-01" })],
       ["account.close", () => stranger.account.close({ ledgerId, accountId: ids.food })],
       ["account.reopen", () => stranger.account.reopen({ ledgerId, accountId: ids.food })],
-      ["rate.list", () => stranger.rate.list({ ledgerId })],
-      ["rate.add", () => stranger.rate.add({ ledgerId, base: "BTC", quote: "ARS", rate: "1", effectiveAt: NOON, source: "MANUAL", sourceType: "MANUAL" })],
       ["operation.post", () => stranger.operation.post({ ledgerId, command: commands.income("1") })],
       ["operation.reverse", () => stranger.operation.reverse({ ledgerId, operationId: randomUUID(), idempotencyKey: "k", reason: "r" })],
       ["operation.correct", () => stranger.operation.correct({ ledgerId, operationId: randomUUID(), reason: "r", replacement: commands.income("1") })],
@@ -393,6 +388,6 @@ describe("category router", () => {
 
 describe("the router", () => {
   it("exposes the expected top-level namespaces", () => {
-    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "category", "ledger", "operation", "rate", "report", "settings", "wallet", "workbook"]);
+    expect(Object.keys(appRouter._def.record).sort()).toEqual(["account", "audit", "category", "ledger", "operation", "report", "settings", "wallet", "workbook"]);
   });
 });

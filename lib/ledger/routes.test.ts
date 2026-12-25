@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { addRatePath, isCurrentPath, ledgerPath, switchLedgerPath } from "@/lib/ledger/routes";
+import { isCurrentPath, ledgerPath, switchLedgerPath } from "@/lib/ledger/routes";
 
 describe("ledger routes", () => {
   it("builds paths under a ledger", () => {
     expect(ledgerPath("a")).toBe("/l/a");
     expect(ledgerPath("a", "/reports/net-worth")).toBe("/l/a/reports/net-worth");
-  });
-
-  it("opens the rates page on a new rate, filled in as far as it is known", () => {
-    expect(addRatePath("a", { base: "USD", quote: "ARS" })).toBe("/l/a/rates?base=USD&quote=ARS");
-    expect(addRatePath("a", { base: "USD", quote: "ARS", at: "2026-12-01T12:00:00Z" })).toBe("/l/a/rates?base=USD&quote=ARS&at=2026-12-01T12%3A00%3A00Z");
   });
 
   it("keeps the section when switching ledger", () => {

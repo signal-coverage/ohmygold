@@ -36,11 +36,8 @@ describe("formSchema", () => {
     expect(problems({ name: "a", amount })).toHaveLength(1);
   });
 
-  it("says what a misplaced separator does instead of reading a rate another way", () => {
-    const rated = formSchema<Values, string>((values, check) => check.rate("amount", values.amount));
-    expect(rated.parse({ name: "", amount: "1.250,5" })).toBe("1250.5");
-    expect(rated.safeParse({ name: "", amount: "1250.50" }).error?.issues[0]?.message).toBe("El punto solo separa los miles, como en 1.500. Para los decimales use la coma, como en 1.234,50.");
-    expect(rated.safeParse({ name: "", amount: "0" }).error?.issues[0]?.message).toBe("Ingrese un tipo de cambio mayor que cero, por ejemplo 1.250,50.");
+  it("says what a misplaced separator does instead of reading an amount another way", () => {
+    expect(problems({ name: "a", amount: "1250.50" })).toEqual([["amount", "El punto solo separa los miles, como en 1.500. Para los decimales use la coma, como en 1.234,50."]]);
   });
 
   it("refuses text longer than the API takes", () => {

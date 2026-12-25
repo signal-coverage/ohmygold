@@ -1,5 +1,5 @@
 import { z, type ZodType } from "zod";
-import { amountErrorMessage, formatDecimal, isLocalDate, parseAmountInput, toInstant, toLocalDateTime, type LocalDateTime } from "@/lib/format";
+import { amountErrorMessage, isLocalDate, parseAmountInput, toInstant, toLocalDateTime, type LocalDateTime } from "@/lib/format";
 
 /** A currency as the forms need it. */
 export interface Scaled {
@@ -7,7 +7,6 @@ export interface Scaled {
   scale: number;
 }
 
-const RATE_SCALE = 18;
 const NOT_ZERO = "Ingrese un importe mayor que cero.";
 
 /**
@@ -26,8 +25,6 @@ export interface Checker<Values> {
   instant: (field: keyof Values & string, value: LocalDateTime, original?: string) => string;
   /** A day of the calendar, `YYYY-MM-DD`. */
   localDate: (field: keyof Values & string, value: string) => string;
-  /** A rate: more than zero, up to the 18 decimals the database keeps. */
-  rate: (field: keyof Values & string, value: string) => string;
 }
 
 export function formSchema<Values extends object, Output>(build: (values: Values, check: Checker<Values>) => Output): ZodType<Output> {
@@ -54,11 +51,6 @@ export function formSchema<Values extends object, Output>(build: (values: Values
       signedAmount(field, value, { code, scale }) {
         const parsed = parseAmountInput(value, scale, { allowNegative: true });
         return parsed.ok ? parsed.value : fail(field, amountErrorMessage(parsed.reason, { currency: code, scale }));
-      },
-      rate(field, value) {
-        const parsed = parseAmountInput(value, RATE_SCALE);
-        if (!parsed.ok && parsed.reason === "MISPLACED_SEPARATOR") return fail(field, amountErrorMessage(parsed.reason, { currency: "", scale: RATE_SCALE }));
-        return parsed.ok && /[1-9]/.test(parsed.value) ? parsed.value : fail(field, `Ingrese un tipo de cambio mayor que cero, por ejemplo ${formatDecimal("1250.5", { scale: 2 })}.`);
       },
       localDate: (field, value) => (isLocalDate(value) ? value : fail(field, "Ingrese una fecha que exista.")),
       instant(field, { date, time }, original) {

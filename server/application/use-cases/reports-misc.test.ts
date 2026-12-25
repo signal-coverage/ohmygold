@@ -12,7 +12,6 @@ import { getIncomeExpense } from "@/server/application/use-cases/get-income-expe
 import { getLedgerOverview } from "@/server/application/use-cases/get-ledger-overview";
 import { listAccounts } from "@/server/application/use-cases/list-accounts";
 import { listLedgers } from "@/server/application/use-cases/list-ledgers";
-import { listRates } from "@/server/application/use-cases/list-rates";
 import { postOperation } from "@/server/application/use-cases/post-operation";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
 import { setDisplayCurrency } from "@/server/application/use-cases/set-display-currency";
@@ -188,13 +187,5 @@ describe("discovery", () => {
     expect(accounts.find((a) => a.id === ids.cash)).toMatchObject({ name: "Cash ARS", kind: "ASSET", currency: "ARS", subtype: "CASH", status: "OPEN", isSystem: false });
     expect(accounts.some((a) => a.isSystem && a.systemKey === "OPENING_BALANCES")).toBe(true);
     expect(accounts.every((a) => !("balance" in a))).toBe(true);
-  });
-
-  it("listRates returns JSON-safe rates", async () => {
-    const { world, ledgerId } = await setup();
-    const rates = await listRates(world.deps, { ledgerId, actor: VIEWER });
-    expect(rates).toEqual([
-      expect.objectContaining({ base: "USDC", quote: "ARS", rate: "1200", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL", createdAt: expect.any(String) }),
-    ]);
   });
 });

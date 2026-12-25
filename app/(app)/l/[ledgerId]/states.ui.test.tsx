@@ -18,7 +18,6 @@ import { ImportExportScreen } from "./import-export/components/ImportExportScree
 import { JournalScreen } from "./journal/components/JournalScreen";
 import { NewOperationScreen } from "./operations/new/components/NewOperationScreen";
 import { PreferencesScreen } from "./preferences/components/PreferencesScreen";
-import { RatesScreen } from "./rates/components/RatesScreen";
 import { CashFlowScreen } from "./reports/cash-flow/components/CashFlowScreen";
 import { IncomeExpenseScreen } from "./reports/income-expense/components/IncomeExpenseScreen";
 import { ReportsScreen } from "./reports/components/ReportsScreen";
@@ -33,14 +32,14 @@ let fetched: ReturnType<typeof vi.fn<typeof fetch>>;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
-  // The statement needs an account and the rates page opens its form from a link: both read the same query.
+  // The statement needs an account, which it reads from the query.
   // The import and export page downloads and uploads files outside tRPC. An empty answer is a download.
   fetched = vi.fn(async () => new Response(new Blob()));
   vi.stubGlobal("fetch", fetched);
   URL.createObjectURL = () => "blob:x";
   URL.revokeObjectURL = () => {};
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  nav.reset(`account=${BANK_ARS.id}&base=USD&quote=ARS`);
+  nav.reset(`account=${BANK_ARS.id}`);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -54,9 +53,6 @@ const DATA: ApiHandlers = {
   "wallet.overview": () => overview(),
   "wallet.movements": () => ({ items: [movement()], hasMore: false }),
   "operation.journal": () => ({ items: [entry(1)] }),
-  "rate.list": () => [
-    { id: "r", base: "USD", quote: "ARS", rate: "1250", effectiveAt: NOW, source: "manual", sourceType: "MANUAL", createdAt: NOW },
-  ],
   "audit.integrityCheck": () => ({ findings: [], checkedEntries: 1 }),
   "workbook.imports.list": () => [],
   "report.netWorth": () => netWorth(),
@@ -71,7 +67,6 @@ const LOADED: [string, ReactNode][] = [
   ["Categorías", <CategoriesScreen key="" />],
   ["Nueva operación", <NewOperationScreen key="" />],
   ["Movimientos", <JournalScreen key="" />],
-  ["Tipos de cambio", <RatesScreen key="" />],
   ["Saldos declarados", <AssertionsScreen key="" />],
   ["Patrimonio neto", <NetWorthScreen key="" />],
   ["Ingresos y gastos", <IncomeExpenseScreen key="" />],
@@ -154,7 +149,6 @@ describe("a ledger with nothing in it", () => {
     "wallet.overview": () => overview({ accounts: [] }),
     "wallet.movements": () => ({ items: [], hasMore: false }),
     "operation.journal": () => ({ items: [] }),
-    "rate.list": () => [],
     "report.netWorth": () => netWorth({ currencies: [] }),
     "report.incomeExpense": () => incomeExpense({ currencies: [] }),
     "report.cashFlow": () => cashFlow({ currencies: [] }),

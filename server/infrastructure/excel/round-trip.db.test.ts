@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CategoryType } from "@/server/application/categories/consts";
 import type { LedgerTx } from "@/server/application/ports";
-import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
 import { assignCategory } from "@/server/application/use-cases/assign-category";
 import { closeAccount } from "@/server/application/use-cases/close-account";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
@@ -23,7 +22,7 @@ import { computeBalances } from "@/server/domain";
 import { readWorkbook } from "@/server/infrastructure/excel/reader";
 import { editZip } from "@/server/infrastructure/excel/testing/zip";
 import { writeWorkbook } from "@/server/infrastructure/excel/writer";
-import { OWNER, bootstrapLedger, openResultAccount, realDeps } from "@/server/infrastructure/prisma/testing/world";
+import { OWNER, bootstrapLedger, openResultAccount, realDeps, storeRate } from "@/server/infrastructure/prisma/testing/world";
 
 const database = migratedDatabase();
 
@@ -50,7 +49,7 @@ async function richLedger() {
   const { accountId: spare } = await createAccount(deps, { ledgerId, actor, kind: "ASSET", name: "Spare", subtype: "CASH", currency: "ARS", openedAt: "2026-01-01" });
   const { accountId: usd } = await createAccount(deps, { ledgerId, actor, kind: "ASSET", name: "Bank USD", subtype: "BANK", currency: "USD", openedAt: "2026-01-01" });
   await closeAccount(deps, { ledgerId, actor, accountId: spare });
-  await addExchangeRate(deps, { ledgerId, actor, base: "USD", quote: "ARS", rate: "1190.123456789", effectiveAt: new Date("2026-03-09T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" });
+  await storeRate(deps, ledgerId, actor, { base: "USD", quote: "ARS", rate: "1190.123456789" });
 
   const category = async (type: CategoryType, name: string) => (await createCategory(deps, { ledgerId, actor, type, name, icon: "other", colour: "neutral" })).id;
   const [food, pay, saving, exchange, abandoned] = [await category("EXPENSE", "Comida"), await category("INCOME", "Sueldo"), await category("TRANSFER", "Ahorro"), await category("CONVERSION", "Cambios"), await category("CONVERSION", "Ventas")];
