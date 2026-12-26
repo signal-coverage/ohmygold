@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refusingBelowZero } from "@/server/application/below-zero";
 import { LedgerNotFoundError } from "@/server/application/errors";
 import type { Actor, LedgerRecord, LedgerTx } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
@@ -17,8 +18,10 @@ export interface ReverseOperationInput {
   operationId: string;
   idempotencyKey: string;
   reason: string;
-  /** Explicit backdating; it must fall in an open period. Defaults to now on the caller's wall clock. */
+  /** Another date, in an open period. Defaults to the original's, or to now on the caller's wall clock if that one is locked. */
   effectiveAt?: Date;
+  /** Annuls even if it leaves money below zero. */
+  confirmed?: boolean;
 }
 
 export interface ReverseOperationResult {
@@ -43,14 +46,16 @@ export async function reverseOperation(deps: UseCaseDeps, input: ReverseOperatio
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
 
-    const reversed = await reverseAuditedInTx(tx, deps, {
-      ledger,
-      actor: input.actor,
-      operationId,
-      idempotencyKey,
-      reason,
-      ...(input.effectiveAt !== undefined && { requestedEffectiveAt: input.effectiveAt }),
-    });
+    const reversed = await refusingBelowZero(tx, { deps, confirmed: input.confirmed === true }, (deps) =>
+      reverseAuditedInTx(tx, deps, {
+        ledger,
+        actor: input.actor,
+        operationId,
+        idempotencyKey,
+        reason,
+        ...(input.effectiveAt !== undefined && { requestedEffectiveAt: input.effectiveAt }),
+      }),
+    );
     return { ...reversed, replayed: false };
   });
 }

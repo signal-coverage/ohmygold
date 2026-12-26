@@ -5,8 +5,8 @@ import { POSTING_SQL, worldBuilders } from "./testing/world";
 const db = migratedDatabase();
 const { newWorld, inNewEntry, insertPostedEntry } = worldBuilders(db);
 
-const POSTING_AT_POSITION = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
-  VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'test', $7)`;
+const POSTING_AT_POSITION = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "createdBy", position)
+  VALUES ($1, $2, $3, $4, $5, $6, 'test', $7)`;
 
 async function insertAccount(
   ledgerId: string,
@@ -63,17 +63,17 @@ describe("posting order", () => {
 describe("system accounts", () => {
   it("requires isSystem exactly when a systemKey is set", async () => {
     const w = await newWorld();
-    await expectSqlError(insertAccount(w.ledgerId, w.currencyId, { isSystem: false, systemKey: "ROUNDING" }), SQLSTATE.checkViolation);
+    await expectSqlError(insertAccount(w.ledgerId, w.currencyId, { isSystem: false, systemKey: "OPENING_BALANCES" }), SQLSTATE.checkViolation);
     await expectSqlError(insertAccount(w.ledgerId, w.currencyId, { isSystem: true, systemKey: null }), SQLSTATE.checkViolation);
-    await insertAccount(w.ledgerId, w.currencyId, { isSystem: true, systemKey: "ROUNDING" });
+    await insertAccount(w.ledgerId, w.currencyId, { isSystem: true, systemKey: "OPENING_BALANCES" });
   });
 
   it("allows one account per system key and ledger", async () => {
     const a = await newWorld();
     const b = await newWorld();
-    await insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "ROUNDING" });
-    await expectSqlError(insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "ROUNDING" }), SQLSTATE.uniqueViolation);
-    await insertAccount(b.ledgerId, b.currencyId, { isSystem: true, systemKey: "ROUNDING" });
+    await insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "OPENING_BALANCES" });
+    await expectSqlError(insertAccount(a.ledgerId, a.currencyId, { isSystem: true, systemKey: "OPENING_BALANCES" }), SQLSTATE.uniqueViolation);
+    await insertAccount(b.ledgerId, b.currencyId, { isSystem: true, systemKey: "OPENING_BALANCES" });
   });
 });
 
@@ -105,26 +105,5 @@ describe("reversal shape", () => {
         SQLSTATE.checkViolation,
       );
     }
-  });
-});
-
-describe("rate settings", () => {
-  it("defaults to MANUAL and 7 days, and rejects a non-positive max age", async () => {
-    const w = await newWorld();
-    const row = (await db.query(`SELECT "defaultRateSource" AS s, "rateMaxAgeDays" AS d FROM ledger WHERE id = $1`, [w.ledgerId])).rows[0];
-    expect(row).toEqual({ s: "MANUAL", d: 7 });
-    await expectSqlError(db.query(`UPDATE ledger SET "rateMaxAgeDays" = 0 WHERE id = $1`, [w.ledgerId]), SQLSTATE.checkViolation);
-  });
-
-  it("lets the application role change the rate settings", async () => {
-    const w = await newWorld();
-    await db.withClient(async (c) => {
-      await c.query("BEGIN");
-      await c.query(`SET LOCAL ROLE ohmygold_app`);
-      await c.query(`SELECT set_config('app.ledger_id', $1, true)`, [w.ledgerId]);
-      const updated = await c.query(`UPDATE ledger SET "defaultRateSource" = 'MEP', "rateMaxAgeDays" = 3 WHERE id = $1`, [w.ledgerId]);
-      expect(updated.rowCount).toBe(1);
-      await c.query("ROLLBACK");
-    });
   });
 });

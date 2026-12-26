@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { ReportConfig, ReportContext } from "./types";
 import { apiDates, readOptions, toQuery } from "./utils";
 
-const CONTEXT: ReportContext = { today: "2026-12-23", currencies: [{ code: "ARS" }, { code: "USD" }], displayCurrency: "ARS" };
-const RANGE: ReportConfig = { period: "range", hasCurrency: true };
+const CONTEXT: ReportContext = { today: "2026-12-23" };
+const RANGE: ReportConfig = { period: "range" };
 const read = (query: string, config = RANGE) => readOptions(new URLSearchParams(query), config, CONTEXT);
 
 describe("readOptions", () => {
-  it("starts with this year up to today, in the reader's currency", () => {
-    expect(read("")).toEqual({ from: "2026-01-01", to: "2026-12-23", currency: "ARS" });
+  it("starts with this year up to today", () => {
+    expect(read("")).toEqual({ from: "2026-01-01", to: "2026-12-23" });
   });
 
   it("takes everything from the link", () => {
-    expect(read("from=2025-02-01&to=2025-03-31&currency=USD&recorded=2025-06-30")).toEqual({ from: "2025-02-01", to: "2025-03-31", currency: "USD", recorded: "2025-06-30" });
+    expect(read("from=2025-02-01&to=2025-03-31&recorded=2025-06-30")).toEqual({ from: "2025-02-01", to: "2025-03-31", recorded: "2025-06-30" });
   });
 
   it("starts in the year of the end when only that is given", () => {
@@ -20,12 +20,11 @@ describe("readOptions", () => {
     expect(read("to=2027-02-28")).toMatchObject({ from: "2026-01-01", to: "2027-02-28" });
   });
 
-  it.each(["from=2026-02-30", "from=0002-01-01", "from=nope", "from=2027-01-01", "from=2026-12-01&to=2026-11-01", "currency=XXX", "recorded=2027-01-01", "recorded=2025-12-31", "recorded=2026-12-23"])(
+  it.each(["from=2026-02-30", "from=0002-01-01", "from=nope", "from=2027-01-01", "from=2026-12-01&to=2026-11-01", "recorded=2027-01-01", "recorded=2025-12-31", "recorded=2026-12-23"])(
     "leaves out what makes no sense: %s",
     (query) => {
       const options = read(query);
       expect(options.from).toBe("2026-01-01");
-      expect(options.currency).toBe("ARS");
       expect(options.recorded).toBeUndefined();
     },
   );
@@ -42,8 +41,8 @@ describe("readOptions", () => {
 
 describe("toQuery", () => {
   it("writes every option, so the link means the same to another reader and on another day", () => {
-    const query = toQuery({ from: "2026-01-01", to: "2026-12-23", currency: "USD", recorded: "2026-12-01", account: "a" });
-    expect(query).toBe("from=2026-01-01&to=2026-12-23&currency=USD&recorded=2026-12-01&account=a");
+    const query = toQuery({ from: "2026-01-01", to: "2026-12-23", recorded: "2026-12-01", account: "a" });
+    expect(query).toBe("from=2026-01-01&to=2026-12-23&recorded=2026-12-01&account=a");
     expect(toQuery({})).toBe("");
   });
 });

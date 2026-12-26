@@ -30,7 +30,7 @@ class DryRunRollback extends Error {}
  *
  * 1. `REPEATABLE READ, READ ONLY` first, when asked (the integrity check).
  * 2. Assume the application role, so row level security applies, and set `app.user_id` / `app.ledger_id`.
- * 3. Check membership (not for `create`), refuse a VIEWER in write mode. `member` mode only checks membership.
+ * 3. Check membership (not for `create`), refuse a VIEWER in write mode.
  * 4. Write mode locks the ledger row with `FOR NO KEY UPDATE` (R16): runs on one ledger are serialized.
  *    `create` takes an advisory lock on the id instead, since there is no row yet.
  * Deadlocks and serialization failures (40P01, 40001) re-run the whole unit, up to three times.
@@ -93,19 +93,17 @@ export function createUnitOfWork(db: Db, opts: UnitOfWorkOptions = {}): UnitOfWo
       await tx.query(tx.raw.sql`SELECT set_config('app.user_id', ${actor.userId}, true) AS v`.returnsRow(text).build());
       const rows = await tx.query(
         tx.raw.sql`
-          SELECT l.id::text AS id, l.name AS name, c.code AS fc, l.status::text AS status, m.role::text AS role,
+          SELECT l.id::text AS id, l.name AS name, l.status::text AS status, m.role::text AS role,
                  coalesce(to_char(l."lockedThrough", 'YYYY-MM-DD'), '') AS locked
           FROM ledger l
           JOIN ledger_member m ON m."ledgerId" = l.id AND m."userId" = ${actor.userId}
-          JOIN currency c ON c.id = l."functionalCurrencyId"
           ORDER BY l.name, l.id`
-          .returnsRow({ id: "pg/text@1", name: "pg/text@1", fc: "pg/text@1", status: "pg/text@1", role: "pg/text@1", locked: "pg/text@1" })
+          .returnsRow({ id: "pg/text@1", name: "pg/text@1", status: "pg/text@1", role: "pg/text@1", locked: "pg/text@1" })
           .build(),
       );
       return rows.map((r) => ({
         id: r.id,
         name: r.name,
-        functionalCurrency: r.fc,
         status: r.status as LedgerSummary["status"],
         role: r.role as LedgerSummary["role"],
         ...(r.locked !== "" && { lockedThrough: r.locked }),

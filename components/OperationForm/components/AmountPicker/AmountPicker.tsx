@@ -5,7 +5,7 @@ import { TextField } from "@/components/ui/TextField";
 import type { AmountPickerProps } from "./types";
 
 /** One of the form's amounts. Its currency comes from an account, so it waits for that account. */
-export function AmountPicker({ form, field, label, currency, description, isOptional = false }: AmountPickerProps) {
+export function AmountPicker({ form, field, label, currency, description }: AmountPickerProps) {
   const value = form.values[field];
   const onChange = (text: string) => form.setField(field, text);
   if (currency === undefined) {
@@ -20,7 +20,7 @@ export function AmountPicker({ form, field, label, currency, description, isOpti
       onChange={onChange}
       description={description}
       errorMessage={form.errors[field]}
-      isRequired={!isOptional}
+      isRequired
     />
   );
 }

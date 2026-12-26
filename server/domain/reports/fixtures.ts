@@ -1,11 +1,11 @@
 import type { Account, AccountKind, PostedEntry } from "@/server/domain/ledger/types";
 import { d } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
-import type { ExchangeRate } from "@/server/domain/rates/rates";
 import type { ReportAccount } from "@/server/domain/reports/types";
-import { ARS, USD, USDC } from "@/server/domain/testing/fixtures";
+import { ARS, BTC, USD, USDC } from "@/server/domain/testing/fixtures";
 
-const CURRENCIES: Record<string, Currency> = { ARS, USD, USDC };
+const ETH: Currency = { code: "ETH", kind: "CRYPTO", scale: 18 };
+const CURRENCIES: Record<string, Currency> = { ARS, BTC, ETH, USD, USDC };
 
 export function acct(
   id: string,
@@ -25,7 +25,7 @@ export function acct(
   };
 }
 
-/** `lines` are `[accountId, currencyCode, native, functional]`, debit positive. The functional currency of the fixtures is ARS. */
+/** `lines` are `[accountId, currencyCode, amount]`, debit positive. */
 export function entry(o: {
   id: string;
   seq: number;
@@ -33,7 +33,7 @@ export function entry(o: {
   op?: string;
   kind?: "POSTING" | "REVERSAL";
   reverses?: string;
-  lines: readonly (readonly [string, string, string, string])[];
+  lines: readonly (readonly [string, string, string])[];
 }): PostedEntry {
   const effectiveAt = new Date(o.at);
   return {
@@ -44,31 +44,8 @@ export function entry(o: {
     effectiveAt,
     kind: o.kind ?? "POSTING",
     ...(o.reverses !== undefined && { reversesEntryId: o.reverses }),
-    postings: o.lines.map(([accountId, code, native, functional], i) => ({
-      id: `${o.id}-p${i}`,
-      accountId,
-      currency: CURRENCIES[code] ?? ARS,
-      amount: d(native),
-      functionalAmount: d(functional),
-      rate: { rate: d("1"), source: "MANUAL", effectiveAt, origin: "TABLE" as const },
-    })),
+    postings: o.lines.map(([accountId, code, amount], i) => ({ id: `${o.id}-p${i}`, accountId, currency: CURRENCIES[code] ?? ARS, amount: d(amount) })),
   };
 }
 
-export function rate(id: string, base: string, quote: string, value: string, at: string, o: { source?: string; created?: string; supersedes?: string } = {}): ExchangeRate {
-  return {
-    id,
-    base,
-    quote,
-    rate: d(value),
-    effectiveAt: new Date(at),
-    source: o.source ?? "MANUAL",
-    sourceType: "MANUAL",
-    createdAt: new Date(o.created ?? at),
-    ...(o.supersedes !== undefined && { supersedesId: o.supersedes }),
-  };
-}
-
-export const FUNCTIONAL = ARS;
-export const DAY = 24 * 3600 * 1000;
 export { ARS, USD, USDC };

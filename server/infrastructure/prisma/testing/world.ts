@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import type { Actor } from "@/server/application/ports";
 import { defaultCategories } from "@/server/application/testing/default-categories";
 import { manualClock } from "@/server/application/testing/deps";
-import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
 import { createAccount } from "@/server/application/use-cases/create-account";
 import { createLedger } from "@/server/application/use-cases/create-ledger";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
@@ -27,10 +26,10 @@ export async function openResultAccount(deps: UseCaseDeps, ledgerId: string, act
   return id;
 }
 
-/** A ledger created through `createLedger` (ARS), with USDC accounts, ARS cash, salary and food, and a USDC/ARS rate of 1200. */
+/** A ledger created through `createLedger`, with USDC accounts, ARS cash, salary and food. */
 export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
   const ledgerId = randomUUID();
-  await createLedger(deps, { ledgerId, name: "End to end", functionalCurrency: "ARS", actor });
+  await createLedger(deps, { ledgerId, name: "End to end", actor });
   const open = async (name: string, subtype: string, currency: string) =>
     (await createAccount(deps, { ledgerId, actor, kind: "ASSET", name, subtype, currency, openedAt: "2026-01-01" })).accountId;
   const ids = {
@@ -40,16 +39,6 @@ export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
     salary: await openResultAccount(deps, ledgerId, actor, { kind: "INCOME", name: "Salary", subtype: "SALARY" }),
     food: await openResultAccount(deps, ledgerId, actor, { kind: "EXPENSE", name: "Food", subtype: "FOOD" }),
   };
-  await addExchangeRate(deps, {
-    ledgerId,
-    actor,
-    base: "USDC",
-    quote: "ARS",
-    rate: "1200",
-    effectiveAt: new Date("2026-03-09T00:00:00.000Z"),
-    source: "MANUAL",
-    sourceType: "MANUAL",
-  });
 
   let counter = 0;
   const common = (over: Record<string, unknown>) => ({ idempotencyKey: `key-${randomUUID()}`, effectiveAt: NOON, description: `operation ${++counter}`, ...over });
@@ -69,4 +58,4 @@ export async function bootstrapLedger(deps: UseCaseDeps, actor: Actor = OWNER) {
   return { ledgerId, actor, ids, commands, post };
 }
 
-export const WRITE_TABLES = ["exchange_rate", "account", "operation", "journal_entry", "posting", "lot", "lot_consumption", "balance_assertion", "audit_log"] as const;
+export const WRITE_TABLES = ["account", "operation", "journal_entry", "posting", "balance_assertion", "audit_log"] as const;

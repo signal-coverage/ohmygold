@@ -3,23 +3,7 @@ import { SQLSTATE, expectSqlError, migratedDatabase, newId } from "./testing/dat
 import { worldBuilders, type World } from "./testing/world";
 
 const db = migratedDatabase();
-const { newWorld, insertOperation, bumpSeq, insertEntry, inNewEntry, insertPostedEntry, insertLot } = worldBuilders(db);
-
-async function insertSystemCurrency(): Promise<string> {
-  const id = newId();
-  await db.query(`INSERT INTO currency (id, code, name, kind, scale, "createdBy") VALUES ($1, $2, 'Sys', 'FIAT', 2, 'test')`, [id, `S${id.slice(0, 7)}`]);
-  return id;
-}
-
-async function insertRate(ledgerId: string, base: string, quote: string, supersedesId: string | null = null): Promise<string> {
-  const id = newId();
-  await db.query(
-    `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "supersedesId", "createdBy")
-     VALUES ($1, $2, $3, $4, 2, '2026-03-01T00:00:00Z', 'MANUAL', 'MANUAL', $5, 'test')`,
-    [id, ledgerId, base, quote, supersedesId],
-  );
-  return id;
-}
+const { newWorld, insertOperation, bumpSeq, insertEntry, inNewEntry, insertPostedEntry } = worldBuilders(db);
 
 async function insertAccountWithParent(w: World, parentId: string | null): Promise<string> {
   const id = newId();
@@ -49,6 +33,10 @@ describe("entry seq allocation", () => {
     const w = await newWorld();
     await insertPostedEntry(w);
     await expectSqlError(insertEntry(w.ledgerId, await insertOperation(w.ledgerId), 2), SQLSTATE.checkViolation);
+  });
+
+  it("starts a new ledger at lastSeq 0", async () => {
+    await expectSqlError(db.query(`INSERT INTO ledger (id, name, "lastSeq", "createdBy") VALUES ($1, 'Test', 1, 'test')`, [newId()]), SQLSTATE.checkViolation);
   });
 
   it("lets the ledger counter move by exactly one", async () => {
@@ -95,30 +83,6 @@ describe("currency codes", () => {
 });
 
 describe("references never cross ledgers", () => {
-  it("lot.sourcePostingId", async () => {
-    const a = await newWorld();
-    const b = await newWorld();
-    const { postingIds } = await insertPostedEntry(a);
-    await expectSqlError(insertLot(b, postingIds[0], b.accountA), SQLSTATE.foreignKeyViolation);
-  });
-
-  it("lot_consumption.postingId", async () => {
-    const a = await newWorld();
-    const b = await newWorld();
-    const ofA = await insertPostedEntry(a);
-    const ofB = await insertPostedEntry(b);
-    const lot = await insertLot(b, ofB.postingIds[0], b.accountA);
-    await expectSqlError(
-      db.query(`INSERT INTO lot_consumption (id, "ledgerId", "lotId", "postingId", qty, "costFunctional", "createdBy") VALUES ($1, $2, $3, $4, 1, 1, 'test')`, [
-        newId(),
-        b.ledgerId,
-        lot,
-        ofA.postingIds[0],
-      ]),
-      SQLSTATE.foreignKeyViolation,
-    );
-  });
-
   it("journal_entry.operationId", async () => {
     const a = await newWorld();
     const b = await newWorld();
@@ -131,15 +95,6 @@ describe("references never cross ledgers", () => {
     const b = await newWorld();
     const original = await insertPostedEntry(a);
     await expectSqlError(insertPostedEntry(b, "1", { kind: "REVERSAL", reversesEntryId: original.entryId }), SQLSTATE.foreignKeyViolation);
-  });
-
-  it("exchange_rate.supersedesId", async () => {
-    const a = await newWorld();
-    const b = await newWorld();
-    const base = await insertSystemCurrency();
-    const quote = await insertSystemCurrency();
-    const rateOfA = await insertRate(a.ledgerId, base, quote);
-    await expectSqlError(insertRate(b.ledgerId, base, quote, rateOfA), SQLSTATE.foreignKeyViolation);
   });
 
   it("operation.supersedesOperationId", async () => {

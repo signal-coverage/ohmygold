@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { SYSTEM_ACCOUNT_OPENED_AT, SYSTEM_ACCOUNT_SPECS } from "@/server/application/system-keys";
 import type { Actor, LedgerScope, NewEntry, NewOperation, UnitOfWork } from "@/server/application/ports";
-import { d, identityRate, type Currency, type DecimalInput } from "@/server/domain";
+import { RULE_VERSION, d, type Currency, type DecimalInput } from "@/server/domain";
 import { ARS } from "@/server/domain/testing/fixtures";
 
 export const OWNER: Actor = { userId: "u1" };
@@ -16,14 +16,14 @@ export const SEEDED = {
 
 
 /**
- * Creates a ledger (ARS functional, owner `u1`) through the store itself, so any `UnitOfWork` can seed with it:
+ * Creates a ledger (owner `u1`) through the store itself, so any `UnitOfWork` can seed with it:
  * the system accounts of `SYSTEM_ACCOUNT_SPECS` plus the accounts named in `SEEDED`.
  */
 export async function seedLedgerVia(unitOfWork: UnitOfWork, actor: Actor = OWNER): Promise<{ ledgerId: string; actor: Actor }> {
   const ledgerId = randomUUID();
   const scope: LedgerScope = { ledgerId, actor, mode: "create" };
   await unitOfWork.run(scope, async (tx) => {
-    await tx.ledgers.create({ id: ledgerId, name: "Test ledger", functionalCurrency: "ARS" });
+    await tx.ledgers.create({ id: ledgerId, name: "Test ledger" });
     await tx.members.add(actor.userId, "OWNER");
     for (const spec of SYSTEM_ACCOUNT_SPECS) {
       await tx.accounts.create({ id: randomUUID(), kind: spec.kind, name: spec.name, subtype: spec.subtype, systemKey: spec.key, openedAt: SYSTEM_ACCOUNT_OPENED_AT });
@@ -47,7 +47,7 @@ export function newOperation(over: Partial<NewOperation> = {}): NewOperation {
     effectiveDate: "2026-03-10",
     description: "test operation",
     payload: { type: "EXPENSE" },
-    ruleVersion: 1,
+    ruleVersion: RULE_VERSION,
     idempotencyKey: randomUUID(),
     ...over,
   };
@@ -56,13 +56,11 @@ export function newOperation(over: Partial<NewOperation> = {}): NewOperation {
 export interface PostingSpec {
   accountId: string;
   amount: DecimalInput;
-  /** Defaults to ARS at rate 1, so `functionalAmount` equals `amount`. */
+  /** Defaults to ARS. */
   currency?: Currency;
-  functionalAmount?: DecimalInput;
-  rate?: DecimalInput;
 }
 
-/** A balanced-by-construction entry: callers pass the postings, this fills ids and rate snapshots. */
+/** A balanced-by-construction entry: callers pass the postings, this fills the ids. */
 export function newEntry(o: {
   operationId: string;
   seq: number;
@@ -80,13 +78,6 @@ export function newEntry(o: {
     effectiveAt,
     kind: o.kind ?? "POSTING",
     ...(o.reversesEntryId && { reversesEntryId: o.reversesEntryId }),
-    postings: o.postings.map((p) => ({
-      id: randomUUID(),
-      accountId: p.accountId,
-      currency: p.currency ?? ARS,
-      amount: d(p.amount),
-      functionalAmount: d(p.functionalAmount ?? p.amount),
-      rate: p.rate === undefined ? identityRate(effectiveAt) : { rate: d(p.rate), source: "MANUAL", effectiveAt, origin: "TABLE" },
-    })),
+    postings: o.postings.map((p) => ({ id: randomUUID(), accountId: p.accountId, currency: p.currency ?? ARS, amount: d(p.amount) })),
   };
 }

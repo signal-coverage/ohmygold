@@ -8,16 +8,6 @@ import type { CategoryType } from "@/server/application/categories/consts";
 import type { CategoryListItem } from "@/server/application/use-cases/list-categories";
 import type { WalletMovementInput } from "@/server/application/use-cases/record-wallet-movement";
 
-export interface ReceivedInput {
-  /** As typed, in the currency that leaves. */
-  amount: string;
-  /** As typed: what one unit of the foreign currency is worth in the functional one. */
-  rate: string;
-  fromIsFunctional: boolean;
-  /** The decimals of the currency that arrives. */
-  scale: number;
-}
-
 /** One per type of category: the last two are the ways of moving between own accounts, both of kind `MOVE`. */
 export type QuickEntryTab = CategoryType;
 export type MoveTab = Extract<QuickEntryTab, "TRANSFER" | "CONVERSION">;
@@ -29,14 +19,11 @@ export interface QuickEntryValues {
   toAccountId: string | null;
   categoryId: string | null;
   amount: string;
-  rate: string;
-  /** What arrives in a move between currencies. Null while it is worked out from the rate. */
-  received: string | null;
+  /** What arrives in a move between currencies, as typed. */
+  received: string;
   /** The day the person picked, `YYYY-MM-DD`, empty once deleted. Null while it is today, or the movement's own day in an edit. */
   date: string | null;
   note: string;
-  /** The currency the server had no rate for, so an income in it asks for one. */
-  rateAskedFor: string | null;
 }
 
 /** What the panel knows of the ledger. */
@@ -44,15 +31,14 @@ export interface Book {
   accounts: readonly Account[];
   /** Every type together. */
   categories: readonly CategoryListItem[];
+  /** In the order to list them: the first is the one assumed until an account says which. */
   currencies: readonly Scaled[];
-  functional: string;
 }
 
 /** The two currencies of a move that changes currency. */
 export interface Exchange {
   from: Scaled;
   to: Scaled;
-  foreign: string;
 }
 
 type WithoutRequestFields<Movement> = Movement extends unknown ? Omit<Movement, "idempotencyKey" | "at" | "replaces"> : never;

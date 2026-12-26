@@ -1,0 +1,515 @@
+[
+  {
+    "id": "dropConstraint.posting.posting_ledgerId_rateId_fkey",
+    "label": "Drop constraint \"posting_ledgerId_rateId_fkey\" on \"posting\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "posting_ledgerId_rateId_fkey",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"posting_ledgerId_rateId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_ledgerId_rateId_fkey",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"posting_ledgerId_rateId_fkey\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"posting_ledgerId_rateId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP CONSTRAINT \"posting_ledgerId_rateId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"posting_ledgerId_rateId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_ledgerId_rateId_fkey",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"posting_ledgerId_rateId_fkey\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.posting.posting_rateOrigin_check_61f1fd1a",
+    "label": "Drop check constraint \"posting_rateOrigin_check_61f1fd1a\" on \"posting\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "posting_rateOrigin_check_61f1fd1a",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"posting_rateOrigin_check_61f1fd1a\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_rateOrigin_check_61f1fd1a",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"posting_rateOrigin_check_61f1fd1a\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"posting_rateOrigin_check_61f1fd1a\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP CONSTRAINT \"posting_rateOrigin_check_61f1fd1a\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"posting_rateOrigin_check_61f1fd1a\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_rateOrigin_check_61f1fd1a",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"posting_rateOrigin_check_61f1fd1a\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.posting.functionalAmount",
+    "label": "Drop column \"functionalAmount\" from \"posting\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "functionalAmount",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"functionalAmount\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "functionalAmount"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"functionalAmount\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"functionalAmount\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP COLUMN \"functionalAmount\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"functionalAmount\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "functionalAmount"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"functionalAmount\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.posting.rate",
+    "label": "Drop column \"rate\" from \"posting\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "rate",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"rate\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rate"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"rate\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"rate\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP COLUMN \"rate\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"rate\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rate"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"rate\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.posting.rateEffectiveAt",
+    "label": "Drop column \"rateEffectiveAt\" from \"posting\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "rateEffectiveAt",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"rateEffectiveAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rateEffectiveAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"rateEffectiveAt\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"rateEffectiveAt\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP COLUMN \"rateEffectiveAt\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"rateEffectiveAt\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rateEffectiveAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"rateEffectiveAt\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.posting.rateOrigin",
+    "label": "Drop column \"rateOrigin\" from \"posting\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "rateOrigin",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"rateOrigin\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rateOrigin"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"rateOrigin\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"rateOrigin\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP COLUMN \"rateOrigin\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"rateOrigin\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rateOrigin"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"rateOrigin\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.posting.rateSource",
+    "label": "Drop column \"rateSource\" from \"posting\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "rateSource",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"rateSource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rateSource"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"rateSource\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"rateSource\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP COLUMN \"rateSource\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"rateSource\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rateSource"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"rateSource\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropTable.exchange_rate",
+    "label": "Drop table \"exchange_rate\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "exchange_rate"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"exchange_rate\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"exchange_rate\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop table \"exchange_rate\"",
+        "sql": "DROP TABLE \"public\".\"exchange_rate\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"exchange_rate\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"exchange_rate\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"exchange_rate\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.posting.posting_ledgerId_rateId_idx_ad535992",
+    "label": "Drop index \"posting_ledgerId_rateId_idx_ad535992\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "posting_ledgerId_rateId_idx_ad535992",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"posting_ledgerId_rateId_idx_ad535992\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_rateId_idx_ad535992\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"posting_ledgerId_rateId_idx_ad535992\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"posting_ledgerId_rateId_idx_ad535992\"",
+        "sql": "DROP INDEX \"public\".\"posting_ledgerId_rateId_idx_ad535992\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"posting_ledgerId_rateId_idx_ad535992\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"posting_ledgerId_rateId_idx_ad535992\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"posting_ledgerId_rateId_idx_ad535992\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.posting.rateId",
+    "label": "Drop column \"rateId\" from \"posting\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "rateId",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"rateId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rateId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"rateId\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"rateId\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP COLUMN \"rateId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"rateId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "posting",
+          "rateId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"rateId\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "function.ledger_guard_currency.no_exchange_rate",
+    "label": "Guard the currency catalog without exchange rates",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "currency"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the currency guard",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_currency() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF OLD.\"ledgerId\" IS NULL THEN\n    RAISE EXCEPTION 'system catalog currency % is read-only', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n  IF NEW.\"ledgerId\" IS DISTINCT FROM OLD.\"ledgerId\" THEN\n    RAISE EXCEPTION 'currency ledger is immutable' USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  IF NEW.scale IS DISTINCT FROM OLD.scale AND (\n    EXISTS (SELECT 1 FROM public.account WHERE \"currencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.posting WHERE \"currencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.ledger WHERE \"functionalCurrencyId\" = OLD.id)\n  ) THEN\n    RAISE EXCEPTION 'currency % scale is immutable once referenced', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  }
+]

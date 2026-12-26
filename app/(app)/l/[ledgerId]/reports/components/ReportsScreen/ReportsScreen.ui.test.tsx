@@ -13,7 +13,6 @@ describe("Reportes", () => {
       ["Ingresos y gastos", `/l/${LEDGER_A}/reports/income-expense`],
       ["Flujo de fondos", `/l/${LEDGER_A}/reports/cash-flow`],
       ["Extracto", `/l/${LEDGER_A}/reports/statement`],
-      ["Variación del patrimonio", `/l/${LEDGER_A}/reports/bridge`],
     ]);
   });
 });

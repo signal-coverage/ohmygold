@@ -24,7 +24,6 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
   const fields: [MetaField, string][] = [
     ["SchemaVersion", String(meta.schemaVersion)],
     ["ExportCode", meta.exportCode],
-    ["FunctionalCurrency", meta.functionalCurrency],
     ["RuleVersion", String(meta.ruleVersion)],
     ["ExportedAt", meta.exportedAt],
     ...(meta.auditHead ? ([["AuditHeadSeq", String(meta.auditHead.seq)], ["AuditHeadHash", meta.auditHead.hash]] as [MetaField, string][]) : []),
@@ -37,19 +36,6 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
     Categories: table(
       "Categories",
       data.categories.map((c) => ({ Key: c.key, Type: valueLabel(c.type), Name: c.name, Icon: valueLabel(c.icon), Colour: valueLabel(c.colour), Status: valueLabel(c.status) })),
-    ),
-    Rates: table(
-      "Rates",
-      data.rates.map((r) => ({
-        Key: r.key,
-        Base: r.base,
-        Quote: r.quote,
-        Rate: r.rate,
-        EffectiveAt: r.effectiveAt,
-        Source: r.source,
-        SourceType: valueLabel(r.sourceType),
-        Supersedes: r.supersedes,
-      })),
     ),
     Operations: table(
       "Operations",
@@ -67,10 +53,9 @@ export function toRows(data: WorkbookData): Record<DataSheet, string[][]> {
         Category: o.category,
         OriginalRecordedAt: o.originalRecordedAt,
         OriginalCreatedBy: o.originalCreatedBy,
-        LotOrder: o.lotOrder?.join(" "),
         Summary: o.summary,
       })),
     ),
-    Journal: table("Journal", data.journal.map((j) => ({ AccountKey: j.accountKey, Currency: j.currency, Native: j.native, Functional: j.functional }))),
+    Journal: table("Journal", data.journal.map((j) => ({ AccountKey: j.accountKey, Currency: j.currency, Native: j.native }))),
   };
 }

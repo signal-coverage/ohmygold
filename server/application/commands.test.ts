@@ -8,11 +8,11 @@ const usdc = (amount: string) => ({ currency: "USDC", amount });
 const ars = (amount: string) => ({ currency: "ARS", amount });
 
 const VALID = {
-  OPENING_BALANCE: { type: "OPENING_BALANCE", accountId: "bank-usdc", amount: usdc("100"), cost: { kind: "EXPLICIT", functional: ars("120000") } },
+  OPENING_BALANCE: { type: "OPENING_BALANCE", accountId: "bank-usdc", amount: usdc("100") },
   INCOME: { type: "INCOME", assetAccountId: "bank-usdc", incomeLines: [{ accountId: "income-salary", amount: usdc("1000") }] },
   EXPENSE: { type: "EXPENSE", assetAccountId: "bank-usdc", lines: [{ accountId: "expense-food", amount: usdc("10") }] },
   TRANSFER: { type: "TRANSFER", fromAccountId: "bank-usdc", toAccountId: "wallet-usdc-2", amount: usdc("5") },
-  CONVERSION: { type: "CONVERSION", fromAccountId: "bank-usdc", toAccountId: "bank-usd", from: usdc("1000"), to: { currency: "USD", amount: "998" }, executedFunctional: ars("1250000") },
+  CONVERSION: { type: "CONVERSION", fromAccountId: "bank-usdc", toAccountId: "bank-usd", from: usdc("1000"), to: { currency: "USD", amount: "998" } },
   ADJUSTMENT: { type: "ADJUSTMENT", accountId: "bank-ars", direction: "INCREASE", amount: ars("50"), reason: "cash count" },
 } as const;
 
@@ -78,11 +78,12 @@ describe("parsePostCommand", () => {
     expect(() => parsePostCommand({ ...common, type: "CONVERSION", from: { currency: "ARS", amount: "10" }, to: { currency: "USD", amount: "1" }, fee })).toThrow(ValidationError);
   });
 
-  it("requires a reason for every rate override", () => {
-    const ok = { ...META, ...VALID.INCOME, rateOverrides: [{ base: "USDC", quote: "ARS", rate: "1300", reason: "bank receipt" }] };
-    expect(parsePostCommand(ok).rateOverrides).toHaveLength(1);
-    const blank = { ...ok, rateOverrides: [{ base: "USDC", quote: "ARS", rate: "1300", reason: "  " }] };
-    expect(issuesOf(blank).length).toBeGreaterThan(0);
+  it.each([
+    ["cost", "OPENING_BALANCE", { kind: "EXPLICIT", functional: ars("120000") }],
+    ["executedFunctional", "CONVERSION", ars("1250000")],
+    ["rateOverrides", "INCOME", [{ base: "USDC", quote: "ARS", rate: "1300", reason: "bank receipt" }]],
+  ] as const)("refuses a stated %s: a command records only amounts", (key, type, value) => {
+    expect(issuesOf({ ...META, ...VALID[type], [key]: value }).join(" ")).toContain(key);
   });
 });
 

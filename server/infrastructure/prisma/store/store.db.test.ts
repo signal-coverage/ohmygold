@@ -5,7 +5,6 @@ import { newEntry, newOperation, SEEDED, seedLedgerVia } from "@/server/applicat
 import { runStoreContract } from "@/server/application/testing/store-contract";
 import { createDb, type Db } from "@/server/db/client";
 import { migratedDatabase, newId } from "@/server/db/testing/database";
-import { d } from "@/server/domain";
 import { findSqlError } from "@/server/infrastructure/prisma/errors";
 import type { DbTx } from "@/server/infrastructure/prisma/types";
 import { createUnitOfWork } from "@/server/infrastructure/prisma/unit-of-work";
@@ -123,10 +122,10 @@ describe("prisma store, part 2", () => {
           operationId: operation.id,
           seq: await tx.ledgers.bumpSeq(),
           postings: [
-            { accountId: wallet, currency: eth, amount: smallest, functionalAmount: "0", rate: "1" },
-            { accountId: salary, currency: eth, amount: `-${smallest}`, functionalAmount: "0", rate: "1" },
-            { accountId: wallet, currency: eth, amount: widest, functionalAmount: "99999999999999999999.99", rate: "1" },
-            { accountId: salary, currency: eth, amount: `-${widest}`, functionalAmount: "-99999999999999999999.99", rate: "1" },
+            { accountId: wallet, currency: eth, amount: smallest },
+            { accountId: salary, currency: eth, amount: `-${smallest}` },
+            { accountId: wallet, currency: eth, amount: widest },
+            { accountId: salary, currency: eth, amount: `-${widest}` },
           ],
         }),
       );
@@ -208,28 +207,4 @@ describe("prisma store, part 2", () => {
     expect(await rowCounts(ledgerId)).toEqual({ operations: 0, entries: 0, postings: 0, audit: 0 });
   });
 
-  it("applies a lot update to the three mutable columns and nothing else", async () => {
-    const unitOfWork = applicationUnitOfWork();
-    const { ledgerId } = await seedLedgerVia(unitOfWork, actor);
-    const { cash, salary } = await accountsOf(unitOfWork, ledgerId);
-    const lotId = randomUUID();
-    const operation = newOperation();
-    const entry = newEntry({ operationId: operation.id, seq: 1, postings: [{ accountId: cash, amount: "10" }, { accountId: salary, amount: "-10" }] });
-    await unitOfWork.run({ ledgerId, actor, mode: "write" }, async (tx) => {
-      await tx.operations.insert(operation);
-      await tx.ledgers.bumpSeq();
-      await tx.entries.insert(entry);
-      await tx.lots.insert(
-        { id: lotId, accountId: cash, currency: "ARS", acquiredAt: entry.effectiveAt, heldSince: entry.effectiveAt, qtyInitial: d("10"), qtyRemaining: d("10"), unitCostFunctional: d("1"), costRemainingFunctional: d("10"), sourcePostingRef: "posting#0", voided: false },
-        entry.postings[0]!.id,
-      );
-    });
-    const snapshot = async () => (await database.query(`SELECT to_jsonb(l) - ARRAY['qtyRemaining', 'costRemainingFunctional', 'voided'] AS fixed FROM lot l WHERE id = $1`, [lotId])).rows[0].fixed;
-    const fixedBefore = await snapshot();
-    await unitOfWork.run({ ledgerId, actor, mode: "write" }, async (tx) => {
-      const [lot] = await tx.lots.all();
-      await tx.lots.apply([{ ...lot!, qtyRemaining: d("0"), costRemainingFunctional: d("0"), voided: true }]);
-    });
-    expect(await snapshot()).toEqual(fixedBefore);
-  });
 });

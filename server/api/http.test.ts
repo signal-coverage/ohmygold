@@ -34,8 +34,8 @@ describe("tRPC HTTP handler", () => {
       },
       deps,
     });
-    await call(handler, "ledger.systemCurrencies");
-    expect(seen).toEqual(["/api/trpc/ledger.systemCurrencies"]);
+    await call(handler, "ledger.list");
+    expect(seen).toEqual(["/api/trpc/ledger.list"]);
   });
 
   it("rejects a verb tRPC does not serve", async () => {

@@ -3,14 +3,13 @@ import { SYSTEM_ACCOUNT_SPECS, SYSTEM_KEYS, fxClearingKey } from "@/server/appli
 import { CHOICES, META_LABELS, SHEETS, SHEET_NAMES, WORKBOOK_SCHEMA_VERSION, columnLabel, escapeCell, sheetLabel, subtypeCode, subtypeLabel, systemKeyOf, systemLabel, unescapeCell, valueLabel } from "@/server/application/workbook/schema";
 
 describe("the format", () => {
-  it("is version 3 with a stable sheet and column order", () => {
-    expect(WORKBOOK_SCHEMA_VERSION).toBe(3);
+  it("is version 4 with a stable sheet and column order", () => {
+    expect(WORKBOOK_SCHEMA_VERSION).toBe(4);
     expect(SHEET_NAMES.map((name) => [name, SHEETS[name].columns])).toEqual([
       ["Meta", ["Field", "Value"]],
       ["Currencies", ["Code", "Kind", "Scale"]],
       ["Accounts", ["Key", "Parent", "Name", "Kind", "Subtype", "Currency", "OpenedAt", "Status", "System"]],
       ["Categories", ["Key", "Type", "Name", "Icon", "Colour", "Status"]],
-      ["Rates", ["Key", "Base", "Quote", "Rate", "EffectiveAt", "Source", "SourceType", "Supersedes"]],
       [
         "Operations",
         [
@@ -27,12 +26,11 @@ describe("the format", () => {
           "Category",
           "OriginalRecordedAt",
           "OriginalCreatedBy",
-          "LotOrder",
           "Summary",
         ],
       ],
       ["Tags", ["Key", "Name"]],
-      ["Journal", ["AccountKey", "Currency", "Native", "Functional"]],
+      ["Journal", ["AccountKey", "Currency", "Native"]],
       ["Instructions", ["Instructions"]],
     ]);
   });
@@ -45,13 +43,12 @@ describe("the names the file shows", () => {
       ["Monedas", ["Código", "Tipo", "Decimales"]],
       ["Cuentas", ["Clave", "Cuenta superior", "Nombre", "Tipo", "Subtipo", "Moneda", "Fecha de apertura", "Estado", "Sistema"]],
       ["Categorías", ["Clave", "Tipo", "Nombre", "Icono", "Color", "Estado"]],
-      ["Tipos de cambio", ["Clave", "Moneda base", "Moneda cotizada", "Cotización", "Fecha", "Fuente", "Origen", "Reemplaza"]],
       [
         "Operaciones",
-        ["Clave", "Tipo", "Fecha", "Descripción", "Referencia externa", "Comprobante", "Anula", "Reemplaza", "Versión de reglas", "Datos", "Categoría", "Registro original", "Autor original", "Orden de lotes", "Resumen"],
+        ["Clave", "Tipo", "Fecha", "Descripción", "Referencia externa", "Comprobante", "Anula", "Reemplaza", "Versión de reglas", "Datos", "Categoría", "Registro original", "Autor original", "Resumen"],
       ],
       ["Etiquetas", ["Clave", "Nombre"]],
-      ["Control", ["Clave de cuenta", "Moneda", "Saldo en su moneda", "Saldo en moneda funcional"]],
+      ["Control", ["Clave de cuenta", "Moneda", "Saldo"]],
       ["Instrucciones", ["Instrucciones"]],
     ]);
   });
@@ -67,7 +64,6 @@ describe("the names the file shows", () => {
         ["Naranja", "Celeste", "Ámbar", "Rosa", "Violeta", "Fucsia", "Esmeralda", "Turquesa", "Gris"],
         ["Activa", "Eliminada"],
       ],
-      Rates: [["Manual", "Importado", "Automático"]],
       Operations: [["Saldo inicial", "Ingreso", "Gasto", "Transferencia", "Conversión", "Ajuste", "Anulación"]],
     });
   });
@@ -76,9 +72,6 @@ describe("the names the file shows", () => {
     const keys = [...SYSTEM_ACCOUNT_SPECS.map((spec) => spec.key), fxClearingKey("ARS")];
     expect(keys.map(systemLabel)).toEqual([
       "Saldos iniciales",
-      "Ganancia por diferencia de cambio",
-      "Pérdida por diferencia de cambio",
-      "Redondeo",
       "Diferencia sin conciliar",
       "Gastos",
       "Ingresos",
@@ -99,7 +92,6 @@ describe("the names the file shows", () => {
     expect(Object.entries(META_LABELS)).toEqual([
       ["SchemaVersion", "Versión de formato"],
       ["ExportCode", "Código de exportación"],
-      ["FunctionalCurrency", "Moneda funcional"],
       ["RuleVersion", "Versión de reglas"],
       ["ExportedAt", "Fecha de exportación"],
       ["AuditHeadSeq", "Último registro de auditoría"],

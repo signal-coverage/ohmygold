@@ -13,12 +13,12 @@ const read = <T>(world: TestWorld, ledgerId: string, fn: Parameters<typeof world
 const ownAccounts = (world: TestWorld, ledgerId: string) => read(world, ledgerId, async (tx) => (await tx.accounts.info()).filter((a) => !a.isSystem));
 
 describe("createStarterWallet", () => {
-  it("gives a new user a wallet in pesos with its money accounts", async () => {
+  it("gives a new user a wallet with its money accounts", async () => {
     const world = testWorld();
     const first = await createStarterWallet(world.deps, { actor: OWNER });
     expect(first.created).toBe(true);
     expect(z.uuid().safeParse(first.ledgerId).success).toBe(true);
-    expect(await world.deps.uow.listLedgers(OWNER)).toMatchObject([{ id: first.ledgerId, name: "Mi billetera", functionalCurrency: "ARS", role: "OWNER" }]);
+    expect(await world.deps.uow.listLedgers(OWNER)).toEqual([{ id: first.ledgerId, name: "Mi billetera", status: "ACTIVE", role: "OWNER" }]);
     const own = await ownAccounts(world, first.ledgerId);
     expect(own.map((a) => [a.name, a.kind, a.subtype, a.currency, a.openedAt]).sort()).toEqual(
       [
@@ -68,7 +68,7 @@ describe("createStarterWallet", () => {
     // The id comes from the user id alone, so the same user gets the same one anywhere.
     const { ledgerId } = await createStarterWallet(testWorld().deps, { actor: OWNER });
     const world = testWorld();
-    await createLedger(world.deps, { ledgerId, name: "Mi billetera", functionalCurrency: "ARS", actor: { userId: "someone-else" } });
+    await createLedger(world.deps, { ledgerId, name: "Mi billetera", actor: { userId: "someone-else" } });
     await expect(createStarterWallet(world.deps, { actor: OWNER })).rejects.toBeInstanceOf(NotAMemberError);
     expect(await world.deps.uow.listLedgers(OWNER)).toEqual([]);
   });

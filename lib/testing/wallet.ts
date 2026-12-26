@@ -37,7 +37,6 @@ export function flow(currency: string, spent: string, earned: string): TestWalle
 /** A month of a new wallet: 250 pesos spent on food and 500 earned, with some dollars aside. */
 export function overview(over: Partial<TestWalletOverview> = {}): TestWalletOverview {
   return {
-    currency: "ARS",
     month: "2026-12",
     available: [
       { currency: "ARS", amount: "1210" },

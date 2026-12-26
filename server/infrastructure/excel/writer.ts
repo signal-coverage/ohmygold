@@ -19,7 +19,7 @@ interface WithValidations {
 }
 
 /**
- * Renders a workbook as `.xlsx`. Every cell is text, amounts and rates included, because an Excel number is a binary
+ * Renders a workbook as `.xlsx`. Every cell is text, amounts included, because an Excel number is a binary
  * double; whole columns are formatted as text so that what a person types stays text too. `template` only opens the
  * file on the instructions: the format is the same.
  */
@@ -58,7 +58,7 @@ function limitIssues(sheet: SheetName, rows: readonly string[][]): WorkbookIssue
 function totalIssues(rows: Record<SheetName, string[][]>): WorkbookIssue[] {
   const chars = (sheet: SheetName, counts: (column: string) => boolean = () => true) =>
     rows[sheet].reduce((sum, row) => row.reduce((total, text, c) => (counts(SHEETS[sheet].columns[c]!) ? total + text.length : total), sum), 0);
-  if (chars("Operations", (column) => column === "Payload" || column === "LotOrder") > MAX_PARSED_CHARS) return [shownIssue({ sheet: "Operations", column: "Payload", message: TOO_MUCH_PAYLOAD })];
+  if (chars("Operations", (column) => column === "Payload") > MAX_PARSED_CHARS) return [shownIssue({ sheet: "Operations", column: "Payload", message: TOO_MUCH_PAYLOAD })];
   return SHEET_NAMES.reduce((sum, name) => sum + chars(name), 0) > MAX_TEXT_CHARS ? [{ sheet: WHOLE_FILE, message: TOO_MUCH_TEXT }] : [];
 }
 

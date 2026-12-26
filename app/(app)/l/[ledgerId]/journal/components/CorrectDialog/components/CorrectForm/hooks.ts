@@ -13,10 +13,7 @@ import type { CorrectFormProps } from "./types";
 export function useCorrection({ item, accounts, onDone }: Pick<CorrectFormProps, "item" | "accounts" | "onDone">) {
   const { ledgerId, ledger } = useCurrentLedger();
   const toast = useToast();
-  const original = useMemo(
-    () => originalValues(item, accounts, { functional: ledger.functionalCurrency }),
-    [item, accounts, ledger.functionalCurrency],
-  );
+  const original = useMemo(() => originalValues(item, accounts), [item, accounts]);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string>();
   const [redateIfLocked, setRedate] = useState(false);
@@ -40,8 +37,8 @@ export function useCorrection({ item, accounts, onDone }: Pick<CorrectFormProps,
     firstOpenDay: ledger.lockedThrough === undefined ? undefined : formatLocalDate(addDays(ledger.lockedThrough, 1)),
     /** For a change of category alone. Asking to move the operation to another day asks for a correction. */
     relabel: redateIfLocked ? undefined : assignCategory,
-    async save(replacement: OperationCommand, { categoryId }: OperationExtra) {
-      await correct.mutateAsync({ ledgerId, operationId: item.operationId, reason: reason.trim(), replacement, redateIfLocked, ...(categoryId !== undefined && { categoryId }) });
+    async save(replacement: OperationCommand, { categoryId, confirmed }: OperationExtra) {
+      await correct.mutateAsync({ ledgerId, operationId: item.operationId, reason: reason.trim(), replacement, redateIfLocked, confirmed, ...(categoryId !== undefined && { categoryId }) });
       toast.success(`Se corrigió ${titleOf(item)}.`);
       onDone();
     },

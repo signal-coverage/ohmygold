@@ -13,29 +13,10 @@ export function createEntries(tx: DbTx, env: StoreEnv, currencies: CurrencyCatal
     accountId: string;
     currencyId: string;
     amount: string;
-    functionalAmount: string;
-    rate: string;
-    rateSource: string;
-    rateId: string | null;
-    rateEffectiveAt: Date;
-    rateOrigin: PostedPosting["rate"]["origin"];
   }): Promise<PostedPosting> => {
     const currency = (await currencies.byId()).get(row.currencyId);
     if (!currency) throw new StoreInvariantError(`posting ${row.id} has an unknown currency`);
-    return {
-      id: row.id,
-      accountId: row.accountId,
-      currency,
-      amount: fromDbDecimal(row.amount),
-      functionalAmount: fromDbDecimal(row.functionalAmount),
-      rate: {
-        rate: fromDbDecimal(row.rate),
-        source: row.rateSource,
-        effectiveAt: row.rateEffectiveAt,
-        origin: row.rateOrigin,
-        ...(row.rateId !== null && { rateId: row.rateId }),
-      },
-    };
+    return { id: row.id, accountId: row.accountId, currency, amount: fromDbDecimal(row.amount) };
   };
 
   const toEntry = async (
@@ -77,15 +58,9 @@ export function createEntries(tx: DbTx, env: StoreEnv, currencies: CurrencyCatal
           accountId: p.accountId,
           currencyId,
           amount: toDbDecimal(p.amount),
-          functionalAmount: toDbDecimal(p.functionalAmount),
-          rate: toDbDecimal(p.rate.rate),
-          rateSource: p.rate.source,
-          rateEffectiveAt: p.rate.effectiveAt,
-          rateOrigin: p.rate.origin,
           position,
           createdAt: now,
           createdBy: actor.userId,
-          ...(p.rate.rateId !== undefined && { rateId: p.rate.rateId }),
         });
       }
     },

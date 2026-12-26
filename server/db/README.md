@@ -54,6 +54,10 @@ Never run `prisma db update` on a hardened database: it reconciles to the contra
 | `access_control` | `@@rls` + policies on 13 tables, `@@index([userId])` | Role `ohmygold_app` (first step). Grants (last step): SELECT/INSERT, plus column-limited UPDATE on mutable tables |
 | `drop_timezone` | Drops `Ledger.timezone` (destructive) | Replaces `ledger_stamp_operation()` (`effectiveDate = (effectiveAt AT TIME ZONE 'UTC')::date`) and `ledger_guard_ledger()` (no timezone to freeze) |
 | `categories` | `Category` and `MovementCategory` (the category of an operation), `@@rls` + policies | Grants for both: SELECT/INSERT, plus UPDATE on `category` (`name`, `icon`, `colour`, `status`) and `movement_category` (`categoryId`) |
+| `unvalued_postings` | Drops the check `posting.rate > 0` | Replaces `ledger_validate_posting()`: sealing, account currency match and the currency's amount scale only. It no longer reads the ledger or checks `functionalAmount` and `rate`. The balance trigger is unchanged |
+| `per_currency_balance` | Drops `lot` and `lot_consumption` (destructive) | Replaces `ledger_guard_currency()` without the lots, drops `ledger_guard_lot()` and `ledger_validate_lot()`, and replaces `ledger_check_entry_balanced()` (declared `SECURITY DEFINER` again): the amounts of an entry must net to zero in each currency separately, whatever its `functionalAmount` |
+| `drop_exchange_rates` | Drops `exchange_rate` and the posting columns `functionalAmount`, `rate`, `rateSource`, `rateId`, `rateEffectiveAt`, `rateOrigin` (destructive) | Replaces `ledger_guard_currency()` without the rates, now `SECURITY DEFINER` (a currency's scale is frozen by an account, a posting or a ledger). The triggers, grants and policy of `exchange_rate` go with the table |
+| `drop_ledger_valuation_settings` | Drops the ledger columns `functionalCurrencyId`, `defaultRateSource`, `rateMaxAgeDays` and their checks, and `ledger_member.displayCurrencyId` (destructive) | Drops the triggers `ledger_currency_in_scope` and `ledger_member_currency_in_scope` before their columns. Replaces `ledger_guard_ledger()` (only the `lastSeq` rules remain) and `ledger_guard_currency()` (a currency's scale is frozen by an account or a posting), both `SECURITY DEFINER` as before. The column `UPDATE` grants go with the columns |
 
 `migrations.db.test.ts` pins this matrix: the exact table list, the exact trigger list, RLS enabled everywhere, and that `ohmygold_app` holds only SELECT/INSERT (plus column UPDATE, never on append-only tables). **A new table or trigger fails that test until you add it there**, which is the point: a new table also needs a `GRANT` and a policy.
 
@@ -119,10 +123,9 @@ The ledger row is the only lock. Under it a use case reads what it needs, plans 
 ### Read side and API
 
 - Reports are pure functions of one snapshot: `readReport` loads the ledger in a single `REPEATABLE READ` read-only transaction (any member, archived ledgers included) and the domain computes from it. They never lock and never write.
-- `recordedUpTo` reproduces what the ledger said at a recording time (R18). Without `asOf`, a report is also dated at `recordedUpTo`; with neither, at now. Entries dated after that instant are future and stay out of balances, net worth and the bridge (R17) but remain in the journal and statements.
-- A holding with no usable rate is listed in `unvalued` and the report is `complete: false`. The net worth bridge then returns `null` for the unrealized FX change (and the display-currency translation difference) rather than a figure that would pass the missing value off as a loss.
-- The bridge of a period that has not ended closes at now (`closingAt`), not at its last day.
-- Cash flow takes a reversal back out of the side of the entry it reverses; realized FX from a conversion still counts as inflow or outflow (decision 7).
+- `recordedUpTo` reproduces what the ledger said at a recording time (R18). Without `asOf`, a report is also dated at `recordedUpTo`; with neither, at now. Entries dated after that instant are future and stay out of balances and net worth (R17) but remain in the journal and statements.
+- Reports give one set of figures per currency: nothing is converted or added across currencies.
+- Cash flow counts a reversal in the column of the entry it reverses, so an annulled movement cancels itself out there. Conversions have a column of their own, apart from money in and money out.
 - tRPC (`server/api`): every data procedure is `protectedProcedure`; a non-member gets FORBIDDEN, never an empty report. Application and domain errors keep their message and map to a tRPC code; database errors (`STORE_CONSTRAINT`, `STORE_INVARIANT`) become a generic 500 and a concurrency failure says only "try again". Money crosses the wire as decimal text and instants as ISO strings (no superjson).
 - Running it: set `DATABASE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in the environment, then `npm run dev`. `proxy.ts` protects pages (sign-in and sign-up stay public) and leaves `/api` to answer 401 as JSON.
 
@@ -132,7 +135,7 @@ The ledger row is the only lock. Under it a use case reads what it needs, plans 
 | --- | --- | --- |
 | 0 | `npm test` | Domain and every use case over the in-memory store. |
 | 1 | `npm run test:db` | The store contract and the use cases end to end (`end-to-end.db.test.ts`) on the embedded Postgres, as `ohmygold_app`. |
-| 2 | `TEST_DATABASE_URL=postgres://... npm run test:db` | `concurrency.db.test.ts`: overlapping transactions (20 concurrent postings, 10 identical keys, two expenses on one lot) and the lock test in `spike.db.test.ts`. The embedded server serves one connection, so these are skipped without a real server. |
+| 2 | `TEST_DATABASE_URL=postgres://... npm run test:db` | `concurrency.db.test.ts`: overlapping transactions (20 concurrent postings, 10 identical keys) and the lock test in `spike.db.test.ts`. The embedded server serves one connection, so these are skipped without a real server. |
 
 Tier 2 needs a role that can `CREATE DATABASE`: the harness creates a uniquely named database, migrates it, and drops it afterwards. Run it before the first deploy.
 
@@ -142,16 +145,15 @@ One `.xlsx` format serves the export, the template and the import (spec section 
 
 ### Format
 
-The file is written in Spanish: sheet names, column headers, dropdown values, account subtypes, the `Sistema` column, the field names of `Información`, the keys an export or the template makes up (`CTA-1`, `CAT-1`, `TC-1`, `OP-1`) and the `EJEMPLO-` prefix of the template's example rows. The code uses English ids, and `workbook/schema.ts` maps them; only the field names and codes inside the `Datos` JSON stay in English in the file. Keys are free text: an import accepts whatever a person chose.
+The file is written in Spanish: sheet names, column headers, dropdown values, account subtypes, the `Sistema` column, the field names of `Información`, the keys an export or the template makes up (`CTA-1`, `CAT-1`, `OP-1`) and the `EJEMPLO-` prefix of the template's example rows. The code uses English ids, and `workbook/schema.ts` maps them; only the field names and codes inside the `Datos` JSON stay in English in the file. Keys are free text: an import accepts whatever a person chose.
 
 | Sheet | Content |
 | --- | --- |
-| `Información` | Layout version, export code, functional currency, rule version, date, end of the source's audit trail (informational). |
+| `Información` | Layout version, export code, rule version, date, end of the source's audit trail (informational). |
 | `Monedas` | The currencies the file may use. They must match the system catalog. |
 | `Cuentas` | Every account, income and expense ones included. `Sistema` marks the ones every ledger owns; expenses and incomes post to `Gastos` and `Ingresos`. |
 | `Categorías` | The labels of the movements, one list per type, deleted ones included. They are not accounts. |
-| `Tipos de cambio` | The rate table, corrections included. Operations never read it during an import. |
-| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids and explicit rates. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). `Orden de lotes` keeps FIFO ties as they were. |
+| `Operaciones` | One row per operation, in the order they were recorded. `Datos` is the command as JSON, with local keys instead of ids. Reversals are rows of their own. `Categoría` is the movement's current category: required on an expense, income, transfer and conversion, blank on the rest (a reversal takes its original's). |
 | `Control` | Totals per account and currency that the import must reproduce. |
 | `Etiquetas`, `Instrucciones` | Ignored by the import. |
 
@@ -174,11 +176,11 @@ The upload is refused by `Content-Length` and again while it is read, so an over
 ### Import
 
 - **A copy, never a restore.** The import creates a new ledger, owned by whoever imports, with new ids, a new hash chain and one `LEDGER_IMPORTED` audit row. The original date of recording and author survive only as provenance columns.
-- **A replay.** Each operation goes through the normal posting and reversal rules, with the file's own rates, in one `create` transaction. The resulting balances must equal the `Control` sheet, or everything rolls back. A file with another `ruleVersion` is refused.
+- **A replay.** Each operation goes through the normal posting and reversal rules, in one `create` transaction. The resulting balances must equal the `Control` sheet, or everything rolls back. A file with another `ruleVersion` is refused.
 - **The preview is the same replay, rolled back** (`dryRun`). It takes as long as the import and stores nothing.
 - **Idempotent.** The client chooses the new ledger's id. The same id with the same file (SHA-256) returns the first result; with another file it is a conflict. The same file under a new id is allowed, with a warning in the preview.
-- **Replace is two steps**, because a unit of work covers one ledger. The new ledger is imported and committed; then the old one is locked and archived, if its `lastSeq` is still the one the preview saw. Otherwise both stay active and the answer is `replaced: false`. `lastSeq` moves only with entries: accounts, rates or settings changed meanwhile are not noticed.
-- Not in the format: members, rate settings, the period lock, display currencies and balance assertions.
+- **Replace is two steps**, because a unit of work covers one ledger. The new ledger is imported and committed; then the old one is locked and archived, if its `lastSeq` is still the one the preview saw. Otherwise both stay active and the answer is `replaced: false`. `lastSeq` moves only with entries: accounts or settings changed meanwhile are not noticed.
+- Not in the format: members, the period lock and balance assertions. A file of an earlier layout version is refused and says so.
 
 ## Conventions
 

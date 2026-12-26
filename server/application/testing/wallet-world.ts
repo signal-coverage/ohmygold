@@ -19,7 +19,7 @@ const CATEGORIES: readonly (readonly [name: string, type: CategoryType])[] = [
 ];
 
 /**
- * A starter wallet (ARS functional, owner u1) with a manual clock at 2026-03-10T15:00Z, plus some categories of its
+ * A starter wallet (owner u1) with a manual clock at 2026-03-10T15:00Z, plus some categories of its
  * own. For the wallet's use-case tests.
  */
 export async function setupWalletWorld() {
@@ -45,15 +45,16 @@ export async function setupWalletWorld() {
     if (found === undefined) throw new Error(`the wallet world has no category "${name}"`);
     return found;
   };
+  // Writes are confirmed unless said otherwise: going below zero is no concern of most tests.
   /** Posts `command` under its `categoryId`, if any; it only needs an idempotency key when the test cares which one. */
-  const post = ({ categoryId, ...command }: Record<string, unknown>) =>
-    postOperation(world.deps, { ledgerId, actor: OWNER, command: { idempotencyKey: randomUUID(), ...command }, ...(categoryId !== undefined && { categoryId: categoryId as string }) });
+  const post = ({ categoryId, ...command }: Record<string, unknown>, confirmed = true) =>
+    postOperation(world.deps, { ledgerId, actor: OWNER, confirmed, command: { idempotencyKey: randomUUID(), ...command }, ...(categoryId !== undefined && { categoryId: categoryId as string }) });
 
   /** Records a wallet movement; like `post`, it only needs a key when the test cares which one. */
-  const record = (movement: Record<string, unknown>, actor: Actor = OWNER) =>
-    recordWalletMovement(world.deps, { ledgerId, actor, movement: { idempotencyKey: randomUUID(), ...movement } });
-  const remove = (operationId: string, idempotencyKey: string = randomUUID(), actor: Actor = OWNER) =>
-    removeWalletMovement(world.deps, { ledgerId, actor, operationId, idempotencyKey });
+  const record = (movement: Record<string, unknown>, actor: Actor = OWNER, confirmed = true) =>
+    recordWalletMovement(world.deps, { ledgerId, actor, confirmed, movement: { idempotencyKey: randomUUID(), ...movement } });
+  const remove = (operationId: string, idempotencyKey: string = randomUUID(), actor: Actor = OWNER, confirmed = true) =>
+    removeWalletMovement(world.deps, { ledgerId, actor, operationId, idempotencyKey, confirmed });
   const overview = () => getWalletOverview(world.deps, { ledgerId, actor: OWNER });
   const movements = async () => (await getWalletMovements(world.deps, { ledgerId, actor: OWNER })).items;
   /** The ledger's last entry number: unchanged means nothing was written to the books. */
@@ -68,10 +69,9 @@ const money = (currency: string, amount: string) => ({ currency, amount });
 
 /**
  * Valid commands on the starter wallet, each with the `categoryId` it is filed under, which `post` passes beside the
- * command. Dollar operations state their own rate, since the wallet has no rate table.
+ * command.
  */
 export function walletCommands({ id, category: categoryId }: WalletWorld) {
-  const dollarRate = (rate: string) => ({ rateOverrides: [{ base: "USD", quote: "ARS", rate, reason: "test rate" }] });
   return {
     opening: (account: string, amount: string, over: Record<string, unknown> = {}) => ({
       type: "OPENING_BALANCE",
@@ -81,11 +81,10 @@ export function walletCommands({ id, category: categoryId }: WalletWorld) {
       description: "Saldo inicial",
       ...over,
     }),
-    openingUsd: (amount: string, cost: string) => ({
+    openingUsd: (amount: string) => ({
       type: "OPENING_BALANCE",
       accountId: id("Dólares"),
       amount: money("USD", amount),
-      cost: { kind: "EXPLICIT", functional: money("ARS", cost) },
       effectiveAt: "2000-01-01T00:00:00.000Z",
       description: "Saldo inicial en dólares",
     }),
@@ -105,7 +104,6 @@ export function walletCommands({ id, category: categoryId }: WalletWorld) {
       categoryId: categoryId(category),
       effectiveAt: `${date}T12:00:00.000Z`,
       description: category,
-      ...dollarRate("1000"),
       ...over,
     }),
     income: (amount: string, date: string, over: Record<string, unknown> = {}) => ({

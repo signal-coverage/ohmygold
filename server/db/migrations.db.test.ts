@@ -21,24 +21,12 @@ const EXPECTED_TRIGGERS = [
   "audit_log.audit_log_no_update_delete",
   "currency.currency_code_scope",
   "currency.currency_guard",
-  "exchange_rate.exchange_rate_currency_in_scope",
-  "exchange_rate.exchange_rate_no_truncate",
-  "exchange_rate.exchange_rate_no_update_delete",
   "journal_entry.journal_entry_no_truncate",
   "journal_entry.journal_entry_no_update_delete",
   "journal_entry.journal_entry_not_empty",
   "journal_entry.journal_entry_seq",
   "journal_entry.journal_entry_stamp",
-  "ledger.ledger_currency_in_scope",
   "ledger.ledger_guard",
-  "ledger_member.ledger_member_currency_in_scope",
-  "lot.lot_currency_in_scope",
-  "lot.lot_guard",
-  "lot.lot_no_delete",
-  "lot.lot_no_truncate",
-  "lot.lot_validate",
-  "lot_consumption.lot_consumption_no_truncate",
-  "lot_consumption.lot_consumption_no_update_delete",
   "operation.operation_no_truncate",
   "operation.operation_no_update_delete",
   "operation.operation_stamp",
@@ -55,19 +43,16 @@ const EXPECTED_TABLES = [
   "balance_assertion",
   "category",
   "currency",
-  "exchange_rate",
   "import_record",
   "journal_entry",
   "ledger",
   "ledger_member",
-  "lot",
-  "lot_consumption",
   "movement_category",
   "operation",
   "posting",
 ];
 
-const APPEND_ONLY = ["operation", "journal_entry", "posting", "audit_log", "exchange_rate", "lot_consumption"];
+const APPEND_ONLY = ["operation", "journal_entry", "posting", "audit_log"];
 
 describe("migration hygiene", () => {
   it("applies to an empty database and leaves it matching the contract, with nothing extra (db verify --strict)", async () => {
@@ -119,6 +104,49 @@ describe("hardening matrix", () => {
       )
     ).rows.map((r) => r.name);
     expect(rows).toEqual(EXPECTED_TRIGGERS);
+  });
+
+  it("keeps a posting to an account, a currency and an amount, with no rate or converted value", async () => {
+    const columns = (await db.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'posting'`)).rows.map((r) => r.column_name);
+    expect(columns.sort()).toEqual(["accountId", "amount", "createdAt", "createdBy", "currencyId", "entryId", "id", "ledgerId", "position"]);
+  });
+
+  it("keeps a ledger and a membership free of currencies and rate settings", async () => {
+    const columnsOf = async (table: string) =>
+      (await db.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`, [table])).rows.map((r) => r.column_name).sort();
+    expect(await columnsOf("ledger")).toEqual(["createdAt", "createdBy", "id", "lastSeq", "lockedThrough", "name", "sourceExportCode", "status"]);
+    expect(await columnsOf("ledger_member")).toEqual(["createdAt", "createdBy", "id", "ledgerId", "role", "userId"]);
+  });
+
+  it("keeps no function that names exchange rates, converted values or ledger currencies", async () => {
+    const rows = (
+      await db.query(
+        `SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+         AND prosrc ~* 'exchange_rate|functionalAmount|rateSource|rateId|rateEffectiveAt|rateOrigin|functionalCurrency|displayCurrency|rateMaxAge' ORDER BY 1`,
+      )
+    ).rows;
+    expect(rows).toEqual([]);
+  });
+
+  it("runs the posting validators and the ledger and currency guards with the owner rights and a pinned search_path (a replaced function loses both)", async () => {
+    const rows = (
+      await db.query(
+        `SELECT proname, prosecdef, proconfig FROM pg_proc
+         WHERE pronamespace = 'public'::regnamespace AND proname IN ('ledger_check_entry_balanced', 'ledger_guard_currency', 'ledger_guard_ledger', 'ledger_validate_posting') ORDER BY 1`,
+      )
+    ).rows;
+    const hardened = { prosecdef: true, proconfig: ["search_path=pg_catalog, public"] };
+    expect(rows).toEqual([
+      { proname: "ledger_check_entry_balanced", ...hardened },
+      { proname: "ledger_guard_currency", ...hardened },
+      { proname: "ledger_guard_ledger", ...hardened },
+      { proname: "ledger_validate_posting", ...hardened },
+    ]);
+  });
+
+  it("keeps no function of the cost lots", async () => {
+    const rows = (await db.query(`SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname LIKE '%lot%' ORDER BY 1`)).rows;
+    expect(rows).toEqual([]);
   });
 
   it("enables row-level security on every table", async () => {

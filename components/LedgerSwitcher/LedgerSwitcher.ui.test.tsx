@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LedgerBoundary } from "@/components/LedgerBoundary";
 import { LedgerSwitcher } from "@/components/LedgerSwitcher";
 import { trpc } from "@/lib/trpc/client";
 import { LEDGER_A, LEDGER_B, summary } from "@/lib/testing/ledgers";
@@ -32,7 +33,6 @@ describe("LedgerSwitcher", () => {
   it("changes the URL segment, keeps the section and marks ledger-scoped data stale", async () => {
     function Accounts() {
       trpc.account.list.useQuery({ ledgerId: LEDGER_B });
-      trpc.ledger.systemCurrencies.useQuery();
       return null;
     }
     const { queryClient } = renderWithApi(
@@ -40,7 +40,7 @@ describe("LedgerSwitcher", () => {
         <LedgerSwitcher />
         <Accounts />
       </>,
-      { "ledger.list": () => LEDGERS, "account.list": () => [], "ledger.systemCurrencies": () => [] },
+      { "ledger.list": () => LEDGERS, "account.list": () => [] },
     );
     const isStale = (path: string) =>
       queryClient
@@ -53,7 +53,6 @@ describe("LedgerSwitcher", () => {
     expect(nav.push).toHaveBeenCalledExactlyOnceWith(`/l/${LEDGER_B}/journal`);
     expect(isStale("account.list")).toBe(true);
     expect(isStale("ledger.list")).toBe(false);
-    expect(isStale("ledger.systemCurrencies")).toBe(false);
   });
 
   it("does nothing when the current ledger is chosen again", async () => {
@@ -61,6 +60,28 @@ describe("LedgerSwitcher", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Libro/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Personal" }));
     expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("still lists every ledger and offers a new one when the current one fails to open", async () => {
+    renderWithApi(
+      <>
+        <LedgerSwitcher />
+        <LedgerBoundary ledgerId={LEDGER_A}>
+          <p>The pages of the ledger</p>
+        </LedgerBoundary>
+      </>,
+      {
+        "ledger.list": () => LEDGERS,
+        "ledger.overview": () => {
+          throw apiError("Algo salió mal.", { code: "INTERNAL_SERVER_ERROR" });
+        },
+      },
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo abrir el libro");
+    expect(screen.getByRole("link", { name: "Nuevo libro" })).toHaveAttribute("href", "/ledgers/new");
+    await userEvent.click(await screen.findByRole("button", { name: /Personal/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Business (archivado)" }));
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith(`/l/${LEDGER_B}/journal`);
   });
 
   it("always offers a new ledger, also when the list is empty or fails", async () => {

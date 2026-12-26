@@ -4,6 +4,7 @@ import type { Actor } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import { categoryOf, entriesAsOf, readReport, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
 import { isCategory, isMoney } from "@/server/application/wallet/accounts";
+import { movementsByCurrency, orderByUse } from "@/server/application/wallet/currency-order";
 import { liveEntries } from "@/server/application/wallet/live-entries";
 import { compareText, computeBalances, d, dateOf, roundHalfEven, type AccountKind, type Decimal } from "@/server/domain";
 
@@ -46,8 +47,10 @@ export interface CategorySpending {
   name: string;
   icon: CategoryIconKey;
   colour: CategoryColourKey;
+  /** Below zero when the month annulled more than it recorded. */
   amount: string;
-  percent: number;
+  /** Its share of the categories above zero; absent for one below zero. */
+  percent?: number;
 }
 
 export interface CurrencySpending {
@@ -57,16 +60,14 @@ export interface CurrencySpending {
 }
 
 export interface WalletOverview {
-  /** The functional currency. */
-  currency: string;
   /** `YYYY-MM` of the caller's wall clock. */
   month: string;
-  /** The functional currency first, always, then the others by code. */
+  /** A figure per currency with a money account. This and the two lists below are in the order of `orderByUse`. */
   available: Figure[];
   accounts: WalletAccount[];
-  /** The functional currency first, always, then the others that moved in the trend's months. */
+  /** The currencies of `available`, and any other with spending or income in the trend's months. */
   flows: CurrencyFlow[];
-  /** This month's, largest category first; the functional currency first, always. */
+  /** This month's, for the currencies of `flows`, largest category first. */
   spending: CurrencySpending[];
 }
 
@@ -86,33 +87,38 @@ interface CategoryPosting {
 }
 
 /**
- * The home's figures, never converted between currencies. Balances count every entry dated up to now; spending, income
- * and `hasMovements` count only live operations.
+ * The home's figures, never converted between currencies. Balances, spending and income count every entry dated up to now,
+ * so an annulment counts on its own date, as in the period reports; `hasMovements` counts only live operations.
  */
 export async function getWalletOverview(deps: UseCaseDeps, input: { ledgerId: string; actor: Actor }): Promise<WalletOverview> {
   return readReport(deps, parseInput(schema, input), overviewOf);
 }
 
 function overviewOf(ctx: ReportContext): WalletOverview {
-  const functional = ctx.functional.code;
   const month = dateOf(ctx.now).slice(0, 7);
-  const live = liveEntries(ctx.entries);
-  const accounts = walletAccounts(ctx, live);
-  const postings = categoryPostings(ctx, entriesAsOf(live, ctx.now));
+  const accounts = walletAccounts(ctx, liveEntries(ctx.entries));
+  const nets = netByCategory(categoryPostings(ctx, entriesAsOf(ctx.entries, ctx.now)));
   const months = monthsUpTo(ctx.now);
-  const inTrend = postings.filter((p) => months.includes(p.month));
+  const inTrend = nets.filter((p) => months.includes(p.month));
+  const held = new Set(accounts.map((a) => a.currency));
+  const shown = new Set([...held, ...inTrend.map((p) => p.currency)]);
+  const order = orderByUse(
+    ctx.currencies.filter((c) => shown.has(c.code)),
+    movementsByCurrency(ctx.entries),
+  ).map((c) => c.code);
 
   return {
-    currency: functional,
     month,
-    available: currencyOrder(functional, accounts).map((currency) => ({
-      currency,
-      amount: total(accounts.filter((a) => a.currency === currency).map((a) => d(a.balance))).toFixed(),
-    })),
+    available: order
+      .filter((currency) => held.has(currency))
+      .map((currency) => ({
+        currency,
+        amount: total(accounts.filter((a) => a.currency === currency).map((a) => d(a.balance))).toFixed(),
+      })),
     accounts,
-    flows: currencyOrder(functional, inTrend).map((currency) => flowOf(currency, months, inTrend)),
+    flows: order.map((currency) => flowOf(currency, months, inTrend)),
     spending: spendingOf(
-      functional,
+      order,
       inTrend.filter((p) => p.month === month && p.kind === "EXPENSE"),
     ),
   };
@@ -150,18 +156,22 @@ function categoryPostings(ctx: ReportContext, entries: ReportContext["entries"])
   });
 }
 
+/** One amount per month, currency, kind and category, leaving out those that add up to nothing. */
+function netByCategory(postings: readonly CategoryPosting[]): CategoryPosting[] {
+  const nets = new Map<string, CategoryPosting>();
+  for (const posting of postings) {
+    const key = [posting.month, posting.currency, posting.kind, posting.group.categoryId].join(" ");
+    const net = nets.get(key);
+    nets.set(key, net ? { ...net, amount: net.amount.plus(posting.amount) } : posting);
+  }
+  return [...nets.values()].filter((net) => !net.amount.isZero());
+}
+
 /** The `YYYY-MM` of the trend's months, oldest first, ending in the month of `now`. */
 function monthsUpTo(now: Date): string[] {
   return Array.from({ length: TREND_MONTHS }, (_, i) =>
     new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (TREND_MONTHS - 1 - i), 1)).toISOString().slice(0, 7),
   );
-}
-
-/** The functional currency, then every other currency among `items`, by code. */
-function currencyOrder(functional: string, items: readonly { currency: string }[]): string[] {
-  const others = new Set(items.map((i) => i.currency));
-  others.delete(functional);
-  return [functional, ...[...others].sort(compareText)];
 }
 
 const total = (amounts: readonly Decimal[]): Decimal => amounts.reduce((sum, amount) => sum.plus(amount), d("0"));
@@ -176,19 +186,19 @@ function flowOf(currency: string, months: readonly string[], postings: readonly 
   return { currency, spent, earned, trend };
 }
 
-function spendingOf(functional: string, postings: readonly CategoryPosting[]): CurrencySpending[] {
-  return currencyOrder(functional, postings).map((currency) => {
-    const mine = postings.filter((p) => p.currency === currency);
-    const spent = total(mine.map((p) => p.amount));
-    const groups = new Map(mine.map((p) => [p.group.categoryId, p.group]));
-    const categories = [...groups.values()]
-      .map((group) => ({ group, amount: total(mine.filter((p) => p.group.categoryId === group.categoryId).map((p) => p.amount)) }))
+/** `nets` are one month's expenses: one per category and currency. */
+function spendingOf(currencies: readonly string[], nets: readonly CategoryPosting[]): CurrencySpending[] {
+  return currencies.map((currency) => {
+    const mine = nets.filter((p) => p.currency === currency);
+    // What the shares add up to, as the chart draws them: a category below zero takes no part.
+    const shared = total(mine.map((p) => p.amount).filter((amount) => amount.isPositive()));
+    const categories = mine
       .sort((a, b) => b.amount.comparedTo(a.amount) || compareText(a.group.name, b.group.name))
       .map(({ group, amount }) => ({
         ...group,
         amount: amount.toFixed(),
-        percent: roundHalfEven(amount.times(d("100")).dividedBy(spent), 0).toNumber(),
+        ...(amount.isPositive() && { percent: roundHalfEven(amount.times(d("100")).dividedBy(shared), 0).toNumber() }),
       }));
-    return { currency, total: spent.toFixed(), categories };
+    return { currency, total: total(mine.map((p) => p.amount)).toFixed(), categories };
   });
 }

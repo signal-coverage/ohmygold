@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nav } from "@/lib/testing/navigation";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
-import { choose, clearField, dateValue, optionsOf, typeDate } from "@/lib/testing/user";
+import { clearField, dateValue, typeDate } from "@/lib/testing/user";
 import { ReportToolbar, useReportOptions } from ".";
 import type { ReportConfig } from "./types";
 
@@ -28,23 +28,22 @@ const type = (label: string, value: string) => (value === "" ? clearField(label)
 const update = () => userEvent.click(screen.getByRole("button", { name: "Actualizar informe" }));
 
 describe("ReportToolbar", () => {
-  it("writes the dates, the currency and the recording day to the URL, all of them, when asked to", async () => {
-    await renderInLedger(<Report period="range" hasCurrency />);
+  it("writes the dates and the recording day to the URL, all of them, when asked to", async () => {
+    await renderInLedger(<Report period="range" />);
     await type("Desde", "2026-11-01");
     await type("Según lo registrado al", "2026-12-10");
-    expect(await optionsOf("Moneda")).toEqual(["ARS", "USD"]);
-    await choose("Moneda", "USD");
+    expect(screen.queryByRole("button", { name: /Moneda/ })).not.toBeInTheDocument();
     expect(nav.push).not.toHaveBeenCalled();
     await update();
-    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/l/x/reports/r?from=2026-11-01&to=2026-12-23&currency=USD&recorded=2026-12-10");
-    expect(screen.getByRole("status")).toHaveTextContent('"currency":"USD"');
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith("/l/x/reports/r?from=2026-11-01&to=2026-12-23&recorded=2026-12-10");
+    expect(screen.getByRole("status")).toHaveTextContent('"recorded":"2026-12-10"');
   });
 
   it("shows what the link says, also after going back", async () => {
-    nav.reset("from=2026-03-01&to=2026-03-31&currency=USD");
-    await renderInLedger(<Report period="range" hasCurrency />);
+    nav.reset("from=2026-03-01&to=2026-03-31");
+    await renderInLedger(<Report period="range" />);
     expect(dateValue("Desde")).toBe("2026-03-01");
-    act(() => nav.go("/r?from=2026-04-01&to=2026-04-30&currency=ARS"));
+    act(() => nav.go("/r?from=2026-04-01&to=2026-04-30"));
     await waitFor(() => expect(dateValue("Desde")).toBe("2026-04-01"));
     expect(dateValue("Hasta")).toBe("2026-04-30");
   });
@@ -56,7 +55,7 @@ describe("ReportToolbar", () => {
     ["Según lo registrado al", "2026-12-24", "Elija un día hasta hoy."],
     ["Según lo registrado al", "2025-12-31", "Elija un día igual o posterior al inicio del período."],
   ])("refuses %s %j", async (label, value, message) => {
-    await renderInLedger(<Report period="range" hasCurrency />);
+    await renderInLedger(<Report period="range" />);
     await type(label, value);
     await update();
     expect(await screen.findByText(message)).toBeInTheDocument();
@@ -67,7 +66,6 @@ describe("ReportToolbar", () => {
     await renderInLedger(<Report period="day" />);
     expect(dateValue("A la fecha")).toBe("");
     for (const label of ["Desde", "Hasta"]) expect(screen.queryByRole("group", { name: label })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Moneda/ })).not.toBeInTheDocument();
     await type("A la fecha", "2026-12-24");
     await update();
     expect(await screen.findByText("Elija un día hasta hoy.")).toBeInTheDocument();

@@ -1,22 +1,24 @@
-import type { LedgerRecord, LedgerTx } from "@/server/application/ports";
+import type { LedgerRecord } from "@/server/application/ports";
 import { dateOf, type PostedEntry } from "@/server/domain";
 
-/** The one thing of a transaction asked here, so that a caller with many entries can answer it once per account. */
-export interface LotActivity {
-  lots: Pick<LedgerTx["lots"], "lastActivity">;
+const isLocked = (ledger: LedgerRecord, at: Date) => ledger.lockedThrough !== undefined && dateOf(at) <= ledger.lockedThrough;
+
+/**
+ * The entry's own date, so that its reversal cancels it where it was counted. Undefined when that date is in a locked
+ * period, which means the reversal is dated "now".
+ */
+export function reversalDateFor(ledger: LedgerRecord, entry: PostedEntry): Date | undefined {
+  return isLocked(ledger, entry.effectiveAt) ? undefined : entry.effectiveAt;
 }
 
 /**
- * The entry's own date when its reversal may carry it, so that the movement can be entered again with that date.
- * Otherwise undefined, which means the reversal is dated "now": the date is in a locked period, or the dollars (any
- * currency but the functional one) of an account it touched have moved since.
+ * R12: in a correction, the reversal of a locked entry takes the replacement's instant, never later than `now`, so the open
+ * period moves by the difference alone. A replacement that is itself dated in a locked period is left to be refused: the
+ * answer is then `reversalDateFor`'s.
  */
-export async function reversalDateFor(tx: LotActivity, ledger: LedgerRecord, entry: PostedEntry): Promise<Date | undefined> {
-  if (ledger.lockedThrough !== undefined && dateOf(entry.effectiveAt) <= ledger.lockedThrough) return undefined;
-  for (const { accountId, currency } of entry.postings) {
-    if (currency.code === ledger.functional.code) continue;
-    const latest = await tx.lots.lastActivity(accountId, currency.code);
-    if (latest && latest.getTime() > entry.effectiveAt.getTime()) return undefined;
-  }
-  return entry.effectiveAt;
+export function correctionReversalDateFor(ledger: LedgerRecord, entry: PostedEntry, correction: { replacementAt: Date; now: Date }): Date | undefined {
+  const { replacementAt, now } = correction;
+  const own = reversalDateFor(ledger, entry);
+  if (own !== undefined || isLocked(ledger, replacementAt)) return own;
+  return replacementAt < now ? replacementAt : now;
 }

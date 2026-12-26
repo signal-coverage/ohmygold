@@ -1,6 +1,7 @@
 import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import type { WorkbookData } from "@/server/application/workbook/model";
 import { SHEETS, SHEET_NAMES, columnLabel, sheetLabel } from "@/server/application/workbook/schema";
+import { RULE_VERSION } from "@/server/domain";
 
 /**
  * An issue with the names the file shows turned back into the code's ids, so a test can say where it is in the same
@@ -17,10 +18,9 @@ export function inCodeNames(issue: WorkbookIssue): WorkbookIssue {
 export function sampleWorkbook(): WorkbookData {
   return {
     meta: {
-      schemaVersion: 3,
+      schemaVersion: 4,
       exportCode: "7d3a7a0e-6a55-4a0b-9f0b-0d8f4a4f6a10",
-      functionalCurrency: "ARS",
-      ruleVersion: 1,
+      ruleVersion: RULE_VERSION,
       exportedAt: "2026-03-11T15:00:00.000Z",
       auditHead: { seq: 12, hash: "ab".repeat(32) },
     },
@@ -38,10 +38,6 @@ export function sampleWorkbook(): WorkbookData {
       { at: { sheet: "Categories", row: 2 }, key: "CAT-1", type: "EXPENSE", name: "+Food", icon: "food", colour: "orange", status: "ACTIVE" },
       { at: { sheet: "Categories", row: 3 }, key: "CAT-2", type: "TRANSFER", name: "Old", icon: "other", colour: "neutral", status: "DELETED" },
     ],
-    rates: [
-      { at: { sheet: "Rates", row: 2 }, key: "RATE-1", base: "ETH", quote: "ARS", rate: "3000000.123456789012345678", effectiveAt: "2026-03-09T00:00:00.000Z", source: "MANUAL", sourceType: "MANUAL" },
-      { at: { sheet: "Rates", row: 3 }, key: "RATE-2", base: "ETH", quote: "ARS", rate: "0.1", effectiveAt: "2026-03-09T00:00:00.000Z", source: "@blue", sourceType: "IMPORTED", supersedes: "RATE-1" },
-    ],
     operations: [
       {
         at: { sheet: "Operations", row: 2 },
@@ -51,12 +47,11 @@ export function sampleWorkbook(): WorkbookData {
         description: '=HYPERLINK("http://evil.example","click")',
         externalRef: "-7",
         evidenceRef: "line one\r\nline two\ttab \u0007 _x0041_ _x0042\u0001",
-        ruleVersion: 1,
+        ruleVersion: RULE_VERSION,
         payload: { type: "EXPENSE", assetAccountId: "ACC-2", lines: [{ accountId: "ACC-4", amount: { currency: "ETH", amount: "0.000000000000000001" } }] },
         originalRecordedAt: "2026-03-10T15:00:00.000Z",
         originalCreatedBy: "u1",
         category: "CAT-1",
-        lotOrder: [2, 1],
         summary: "+Food 0.000000000000000001 ETH",
       },
       {
@@ -66,13 +61,13 @@ export function sampleWorkbook(): WorkbookData {
         effectiveAt: "2026-03-11T12:00:00.000Z",
         description: "'=already escaped",
         reverses: "OP-1",
-        ruleVersion: 1,
+        ruleVersion: RULE_VERSION,
         payload: { type: "REVERSAL", reversesOperationId: "OP-1", reason: "'=already escaped", effectiveAt: "2026-03-11T12:00:00.000Z" },
       },
     ],
     journal: [
-      { at: { sheet: "Journal", row: 2 }, accountKey: "ACC-2", currency: "ETH", native: "-0.000000000000000001", functional: "-12345678901234567890.12" },
-      { at: { sheet: "Journal", row: 3 }, accountKey: "ACC-4", currency: "ETH", native: "0.000000000000000001", functional: "12345678901234567890.12" },
+      { at: { sheet: "Journal", row: 2 }, accountKey: "ACC-2", currency: "ETH", native: "-0.000000000000000001" },
+      { at: { sheet: "Journal", row: 3 }, accountKey: "ACC-4", currency: "ETH", native: "12345678901234567890.000000000000000001" },
     ],
   };
 }

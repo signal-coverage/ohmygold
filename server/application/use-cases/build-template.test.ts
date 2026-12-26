@@ -13,9 +13,9 @@ import { RULE_VERSION } from "@/server/domain";
 const isExample = (row: { key?: string; accountKey?: string }) => (row.key ?? row.accountKey)!.startsWith(EXAMPLE_PREFIX);
 
 describe("buildTemplate", () => {
-  it("leaves the functional currency for the user to choose", () => {
+  it("asks for nothing in its information sheet", () => {
     const { meta } = buildTemplate({ exportCode: "code", exportedAt: new Date("2026-03-10T15:00:00.000Z") });
-    expect(meta).toEqual({ schemaVersion: 3, exportCode: "code", functionalCurrency: "", ruleVersion: RULE_VERSION, exportedAt: "2026-03-10T15:00:00.000Z" });
+    expect(meta).toEqual({ schemaVersion: 4, exportCode: "code", ruleVersion: RULE_VERSION, exportedAt: "2026-03-10T15:00:00.000Z" });
   });
 
   it("gives every download its own export code", () => {
@@ -25,7 +25,7 @@ describe("buildTemplate", () => {
   it("marks its examples in Spanish and shows one category of spending and one of income", () => {
     const { accounts, categories } = buildTemplate();
     expect(accounts.filter(isExample).map((a) => a.key)).toEqual(["EJEMPLO-CTA-1", "EJEMPLO-CTA-2"]);
-    expect(buildTemplate().rates.map((r) => r.key)).toEqual(["EJEMPLO-TC-1", "EJEMPLO-TC-2"]);
+    expect(buildTemplate()).not.toHaveProperty("rates");
     expect(categories).toMatchObject([
       { key: "EJEMPLO-CAT-1", type: "EXPENSE", name: "Comida", status: "ACTIVE" },
       { key: "EJEMPLO-CAT-2", type: "INCOME", name: "Sueldo", status: "ACTIVE" },
@@ -33,9 +33,9 @@ describe("buildTemplate", () => {
   });
 
   it("has two rows marked as examples in every sheet of the user's own data", () => {
-    const { accounts, categories, rates, operations, journal } = buildTemplate();
-    for (const rows of [accounts, categories, rates, operations, journal]) expect(rows.filter(isExample)).toHaveLength(2);
-    for (const rows of [categories, rates, operations, journal]) expect(rows.every(isExample)).toBe(true);
+    const { accounts, categories, operations, journal } = buildTemplate();
+    for (const rows of [accounts, categories, operations, journal]) expect(rows.filter(isExample)).toHaveLength(2);
+    for (const rows of [categories, operations, journal]) expect(rows.every(isExample)).toBe(true);
   });
 
   it("brings the accounts every ledger owns and the currency catalog as real rows", () => {
@@ -71,17 +71,16 @@ describe("buildTemplate", () => {
     const gastos = gastosOf(template).key;
     // The total of the Gastos account is marked as an example too, though the account itself is not one.
     const mine = JSON.parse(JSON.stringify(template).replaceAll(`${EXAMPLE_PREFIX}-${gastos}`, gastos).replaceAll(`${EXAMPLE_PREFIX}-`, "MIA-")) as WorkbookData;
-    mine.meta.functionalCurrency = "ARS";
     // The template leaves the other side of the opening balance for whoever fills it in.
     const opening = mine.accounts.find((a) => a.systemKey === SYSTEM_KEYS.openingBalances)!;
-    mine.journal.push({ at: { sheet: "Journal", row: 90 }, accountKey: opening.key, currency: "ARS", native: "-1000", functional: "-1000" });
+    mine.journal.push({ at: { sheet: "Journal", row: 90 }, accountKey: opening.key, currency: "ARS", native: "-1000" });
     const { deps } = testWorld();
     expect(await previewImport(deps, { actor: OWNER, data: mine, fileHash: FILE_HASH, name: "Template" })).toMatchObject({ ok: true, issues: [] });
   });
 
   it("numbers the rows of each sheet from 2", () => {
     const template = buildTemplate();
-    for (const rows of [template.currencies, template.accounts, template.categories, template.rates, template.operations, template.journal]) {
+    for (const rows of [template.currencies, template.accounts, template.categories, template.operations, template.journal]) {
       expect(rows.map((r) => r.at.row)).toEqual(rows.map((_, i) => i + 2));
     }
   });

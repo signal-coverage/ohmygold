@@ -51,11 +51,10 @@ describe("AppShell", () => {
     ["/journal", "Movimientos"],
     ["/operations/new", "Movimientos"],
     ["/reports", "Reportes"],
-    ["/reports/bridge", "Reportes"],
+    ["/reports/net-worth", "Reportes"],
     ["/preferences", "Ajustes"],
     ["/accounts", "Ajustes"],
     ["/categories", "Ajustes"],
-    ["/rates", "Ajustes"],
     ["/assertions", "Ajustes"],
     ["/audit", "Ajustes"],
     ["/import-export", "Ajustes"],
@@ -65,6 +64,11 @@ describe("AppShell", () => {
     const current = sections().filter((link) => link.hasAttribute("aria-current"));
     expect(current.map((link) => link.getAttribute("title"))).toEqual([section]);
     expect(current[0]).toHaveAttribute("aria-current", "page");
+  });
+
+  it("has no section for exchange rates, which the app no longer keeps", () => {
+    renderAt(`/l/${LEDGER_A}/rates`, LEDGER_A);
+    expect(sections().filter((link) => link.hasAttribute("aria-current"))).toEqual([]);
   });
 
   it("renders the ledger switcher, the account menu and the page inside main", async () => {

@@ -4,7 +4,7 @@ import { SQLSTATE, expectSqlError, newId, migratedDatabase } from "./testing/dat
 import { type World, worldBuilders } from "./testing/world";
 
 const db = migratedDatabase();
-const { newWorld, insertPostedEntry, insertLot } = worldBuilders(db);
+const { newWorld, insertPostedEntry } = worldBuilders(db);
 
 const APP_ROLE = "ohmygold_app";
 
@@ -13,12 +13,9 @@ const SCOPED: ReadonlyArray<readonly [table: string, column: string]> = [
   ["ledger", "id"],
   ["ledger_member", `"ledgerId"`],
   ["account", `"ledgerId"`],
-  ["exchange_rate", `"ledgerId"`],
   ["operation", `"ledgerId"`],
   ["journal_entry", `"ledgerId"`],
   ["posting", `"ledgerId"`],
-  ["lot", `"ledgerId"`],
-  ["lot_consumption", `"ledgerId"`],
   ["balance_assertion", `"ledgerId"`],
   ["audit_log", `"ledgerId"`],
   ["import_record", `"resultingLedgerId"`],
@@ -35,8 +32,7 @@ interface Tenant extends World {
 async function seedTenant(): Promise<Tenant> {
   const w = await newWorld();
   const userId = `user_${newId().slice(0, 8)}`;
-  const { postingIds, entryId } = await insertPostedEntry(w);
-  const lotId = await insertLot(w, postingIds[0], w.accountA);
+  const { entryId } = await insertPostedEntry(w);
   const operationId = (await db.query(`SELECT "operationId" FROM journal_entry WHERE id = $1`, [entryId])).rows[0].operationId as string;
   const customCurrencyId = newId();
   await db.query(`INSERT INTO currency (id, "ledgerId", code, name, kind, scale, "createdBy") VALUES ($1, $2, $3, 'Custom', 'FIAT', 2, 'test')`, [
@@ -45,12 +41,6 @@ async function seedTenant(): Promise<Tenant> {
     `X${customCurrencyId.slice(0, 7)}`,
   ]);
   await db.query(`INSERT INTO ledger_member (id, "ledgerId", "userId", "createdBy") VALUES ($1, $2, $3, 'test')`, [newId(), w.ledgerId, userId]);
-  await db.query(`INSERT INTO lot_consumption (id, "ledgerId", "lotId", "postingId", qty, "costFunctional", "createdBy") VALUES ($1, $2, $3, $4, 1, 1, 'test')`, [
-    newId(),
-    w.ledgerId,
-    lotId,
-    postingIds[0],
-  ]);
   await db.query(`INSERT INTO balance_assertion (id, "ledgerId", "accountId", "asOf", "nativeAmount", "createdBy") VALUES ($1, $2, $3, now(), 1, 'test')`, [newId(), w.ledgerId, w.accountA]);
   await db.query(`INSERT INTO audit_log (id, "ledgerId", "actorId", action, "entityType", "entityId", seq, "prevHash", hash) VALUES ($1, $2, 'u', 'CREATE', 'Operation', 'x', 1, $3, $4)`, [
     newId(),
@@ -58,12 +48,6 @@ async function seedTenant(): Promise<Tenant> {
     "0".repeat(64),
     "a".repeat(64),
   ]);
-  const otherCurrency = newId();
-  await db.query(`INSERT INTO currency (id, code, name, kind, scale, "createdBy") VALUES ($1, $2, 'o', 'FIAT', 2, 'test')`, [otherCurrency, `O${otherCurrency.slice(0, 7)}`]);
-  await db.query(
-    `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "createdBy") VALUES ($1, $2, $3, $4, 2, now(), 's', 'MANUAL', 'test')`,
-    [newId(), w.ledgerId, w.currencyId, otherCurrency],
-  );
   await db.query(`INSERT INTO import_record (id, "exportCode", "fileHash", "resultingLedgerId", "createdBy") VALUES ($1, 'EXP', $2, $3, 'test')`, [newId(), "f".repeat(64), w.ledgerId]);
   const categoryId = newId();
   await db.query(`INSERT INTO category (id, "ledgerId", type, name, icon, colour, "createdBy") VALUES ($1, $2, 'EXPENSE', 'Comida', 'food', 'orange', 'test')`, [categoryId, w.ledgerId]);
@@ -108,7 +92,7 @@ describe("application role", () => {
     expect(owned.rows[0].n).toBe(0);
   });
 
-  it.each(["posting", "account", "lot", "operation"])("cannot DELETE from, TRUNCATE or DROP %s", async (table) => {
+  it.each(["posting", "account", "operation"])("cannot DELETE from, TRUNCATE or DROP %s", async (table) => {
     await asApp({ ledgerId: tenantA.ledgerId }, async (c) => {
       for (const statement of [`DELETE FROM ${table}`, `TRUNCATE ${table}`, `DROP TABLE ${table}`]) {
         await c.query("SAVEPOINT s");
@@ -141,7 +125,7 @@ describe("application role", () => {
 
   it("can only UPDATE the granted columns of a mutable table", async () => {
     await asApp({ ledgerId: tenantA.ledgerId }, async (c) => {
-      await expectSqlError(c.query(`UPDATE ledger SET "functionalCurrencyId" = "functionalCurrencyId"`), SQLSTATE.insufficientPrivilege);
+      await expectSqlError(c.query(`UPDATE ledger SET "createdBy" = "createdBy"`), SQLSTATE.insufficientPrivilege);
     });
     await asApp({ ledgerId: tenantA.ledgerId }, async (c) => {
       const updated = await c.query(`UPDATE ledger SET name = 'Renamed'`);
@@ -265,8 +249,8 @@ describe("the application role can run the real write path", () => {
     );
     for (const [index, amount] of amounts.entries()) {
       await c.query(
-        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
-         VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'app', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
+        `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "createdBy", position)
+         VALUES ($1, $2, $3, $4, $5, $6, 'app', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`,
         [newId(), tenantA.ledgerId, entryId, index % 2 === 0 ? tenantA.accountA : tenantA.accountB, tenantA.currencyId, amount],
       );
     }

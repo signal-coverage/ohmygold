@@ -7,8 +7,6 @@ export interface CurrentLedger {
   ledgerId: string;
   role: Role;
   ledger: LedgerOverview["ledger"];
-  /** The caller's own reporting currency. */
-  displayCurrency: string;
   /** Every currency of the ledger, with the scale amounts are validated against. */
   currencies: LedgerOverview["currencies"];
   isArchived: boolean;

@@ -101,38 +101,35 @@ describe("a good file", () => {
 
   it("reads formatted text and styled rows as their text", async () => {
     const bytes = await resaved((workbook) => {
-      const sheet = workbook.getWorksheet("Tipos de cambio")!;
-      sheet.getRow(2).getCell(4).value = { richText: [{ text: "3000000.", font: { bold: true } }, { text: "5" }] };
-      sheet.getRow(2).getCell(6).value = { text: "MANUAL", hyperlink: "https://example.com" };
+      const sheet = workbook.getWorksheet("Cuentas")!;
+      sheet.getRow(3).getCell(3).value = { richText: [{ text: "Bille", font: { bold: true } }, { text: "tera" }] };
+      sheet.getRow(4).getCell(3).value = { text: "Linked", hyperlink: "https://example.com" };
       sheet.getRow(3).font = { italic: true };
     });
-    expect((await readWorkbook(bytes, "x.xlsx")).rates[0]).toMatchObject({ rate: "3000000.5", source: "MANUAL" });
+    expect((await readWorkbook(bytes, "x.xlsx")).accounts.slice(1, 3).map((a) => a.name)).toEqual(["Billetera", "Linked"]);
   });
 
   it("accepts numeric cells that hold exactly the number they show", async () => {
     const bytes = await resaved((workbook) => {
-      workbook.getWorksheet("Tipos de cambio")!.getRow(2).getCell(4).value = 1200;
-      workbook.getWorksheet("Tipos de cambio")!.getRow(3).getCell(4).value = 0.5;
       workbook.getWorksheet("Control")!.getRow(2).getCell(3).value = -3;
+      workbook.getWorksheet("Control")!.getRow(3).getCell(3).value = 0.5;
     });
     const data = await readWorkbook(bytes, "x.xlsx");
-    expect(data.rates.map((r) => r.rate)).toEqual(["1200", "0.5"]);
-    expect(data.journal[0]!.native).toBe("-3");
+    expect(data.journal.map((j) => j.native)).toEqual(["-3", "0.5"]);
   });
 
-  it("refuses the template until its examples are gone and its Meta is filled in", async () => {
+  it("refuses the template until its examples are gone", async () => {
     const template = buildTemplate();
     const issues = await issuesOf(await writeWorkbook(template, { template: true }));
-    expect(issues.filter((i) => /fila de ejemplo/.test(i.message))).toHaveLength(10);
-    expect(issues.map((i) => i.message)).toEqual(expect.arrayContaining(["Moneda funcional es obligatorio"]));
+    expect(issues.filter((i) => /fila de ejemplo/.test(i.message))).toHaveLength(8);
+    // Nothing to fill in on the information sheet; `issuesOf` names sheets by the code's ids.
+    expect(issues.filter((i) => i.sheet === "Meta")).toEqual([]);
 
     const real = <T extends { key?: string; accountKey?: string }>(rows: T[]) => rows.filter((r) => !(r.key ?? r.accountKey)!.startsWith("EJEMPLO"));
     const filled = {
       ...template,
-      meta: { ...template.meta, functionalCurrency: "ARS" },
       accounts: real(template.accounts),
       categories: real(template.categories),
-      rates: real(template.rates),
       operations: real(template.operations),
       journal: real(template.journal),
     };
@@ -142,16 +139,16 @@ describe("a good file", () => {
 
 describe("numeric cells", () => {
   it.each([0.1, 1e21, 12345678901234567890, 1200.55, -0.3, 1e-7])("rejects %d stored as a double, naming the cell", async (value) => {
-    expect(await issuesOf(await withCell("Rates", 2, "Rate", value))).toEqual([{ sheet: "Rates", row: 2, column: "Rate", message: expect.stringMatching(/número.*texto/) }]);
-    expect(await issuesOf(await withCell("Journal", 3, "Functional", value))).toEqual([{ sheet: "Journal", row: 3, column: "Functional", message: expect.stringMatching(/número.*texto/) }]);
+    expect(await issuesOf(await withCell("Journal", 2, "Native", value))).toEqual([{ sheet: "Journal", row: 2, column: "Native", message: expect.stringMatching(/número.*texto/) }]);
+    expect(await issuesOf(await withCell("Journal", 3, "Native", value))).toEqual([{ sheet: "Journal", row: 3, column: "Native", message: expect.stringMatching(/número.*texto/) }]);
   });
 
   it("quotes the refused number with a decimal comma", async () => {
-    expect(await issuesOf(await withCell("Rates", 2, "Rate", 1200.55))).toEqual([{ sheet: "Rates", row: 2, column: "Rate", message: expect.stringContaining("tiene el número 1.200,55, que") }]);
+    expect(await issuesOf(await withCell("Journal", 2, "Native", 1200.55))).toEqual([{ sheet: "Journal", row: 2, column: "Native", message: expect.stringContaining("tiene el número 1.200,55, que") }]);
   });
 
   it.each(["100.00000000000000001", "9007199254740993", "1234567890123456", "1E3", "0x10", "1200 "])("rejects %j in the file even when the double looks round", async (raw) => {
-    expect(await issuesOf(rawCell("Rates", "D2", `<c r="D2"><v>${raw}</v></c>`))).toMatchObject([{ sheet: "Rates", row: 2, column: "Rate" }]);
+    expect(await issuesOf(rawCell("Journal", "C2", `<c r="C2"><v>${raw}</v></c>`))).toMatchObject([{ sheet: "Journal", row: 2, column: "Native" }]);
   });
 
   it("rejects dates, booleans and error values", async () => {
@@ -163,15 +160,15 @@ describe("numeric cells", () => {
 
 describe("formulas", () => {
   it("are rejected wherever they are, whatever value they last had", async () => {
-    expect(await issuesOf(await withCell("Rates", 2, "Rate", { formula: "600*2", result: 1200 }))).toEqual([{ sheet: "Rates", row: 2, column: "Rate", message: expect.stringMatching(/fórmula/) }]);
+    expect(await issuesOf(await withCell("Journal", 2, "Native", { formula: "600*2", result: 1200 }))).toEqual([{ sheet: "Journal", row: 2, column: "Native", message: expect.stringMatching(/fórmula/) }]);
     expect(await issuesOf(await withCell("Operations", 2, "Description", { formula: '"a"&"b"', result: "ab" }))).toMatchObject([{ sheet: "Operations", row: 2, column: "Description" }]);
     // Column "A": this sheet is free text, so the issue gives the letter.
     expect(await issuesOf(await withCell("Instructions", 4, "Instructions", { formula: "NOW()", result: 1 }))).toMatchObject([{ sheet: "Instructions", row: 4, column: "A", message: expect.stringMatching(/fórmula/) }]);
   });
 
   it("are recognised when they are empty or shared", async () => {
-    for (const f of ["<f/>", '<f t="shared" si="0"/>', '<f t="array" ref="D2">1</f>']) {
-      expect(await issuesOf(rawCell("Rates", "D2", `<c r="D2">${f}<v>1200</v></c>`))).toMatchObject([{ sheet: "Rates", row: 2, column: "Rate", message: expect.stringMatching(/fórmula/) }]);
+    for (const f of ["<f/>", '<f t="shared" si="0"/>', '<f t="array" ref="C2">1</f>']) {
+      expect(await issuesOf(rawCell("Journal", "C2", `<c r="C2">${f}<v>1200</v></c>`))).toMatchObject([{ sheet: "Journal", row: 2, column: "Native", message: expect.stringMatching(/fórmula/) }]);
     }
   });
 });
@@ -200,8 +197,8 @@ describe("files refused before any sheet is read", () => {
     const bomb = Buffer.alloc(MAX_INFLATED_BYTES + 1, "<c/>");
     const parts = (declaredSize?: number) => {
       const kept: { name: string; data: string }[] = [];
-      editZip(sample, (all) => kept.push(...[...all].filter(([name]) => name !== partOf("Rates")).map(([name, data]) => ({ name, data }))));
-      return rawZip([...kept, { name: partOf("Rates"), data: bomb, ...(declaredSize !== undefined && { declaredSize }) }]);
+      editZip(sample, (all) => kept.push(...[...all].filter(([name]) => name !== partOf("Journal")).map(([name, data]) => ({ name, data }))));
+      return rawZip([...kept, { name: partOf("Journal"), data: bomb, ...(declaredSize !== undefined && { declaredSize }) }]);
     };
     expect(parts().length).toBeLessThan(MAX_FILE_BYTES);
     expect(await issuesOf(parts())).toEqual(wholeFile(/descomprimido/));
@@ -261,36 +258,36 @@ describe("files refused before any sheet is read", () => {
 
 describe("the layout", () => {
   it("comes back in the file's names: sheet and column of every problem", async () => {
-    const bytes = await withCell("Rates", 2, "Rate", 0.1);
-    await expect(readWorkbook(bytes, "x.xlsx")).rejects.toMatchObject({ issues: [{ sheet: "Tipos de cambio", row: 2, column: "Cotización" }] });
+    const bytes = await withCell("Journal", 2, "Native", 0.1);
+    await expect(readWorkbook(bytes, "x.xlsx")).rejects.toMatchObject({ issues: [{ sheet: "Control", row: 2, column: "Saldo" }] });
   });
 
   it("reports unknown and missing sheets and columns", async () => {
     const bytes = await resaved((workbook) => {
       workbook.addWorksheet("Notes");
       workbook.removeWorksheet(workbook.getWorksheet("Control")!.id);
-      workbook.getWorksheet("Tipos de cambio")!.getRow(1).getCell(4).value = "Price";
+      workbook.getWorksheet("Monedas")!.getRow(1).getCell(3).value = "Price";
     });
     expect(await issuesOf(bytes)).toEqual([
       { sheet: "Notes", message: expect.stringMatching(/hoja desconocida/) },
       { sheet: "Journal", message: expect.stringMatching(/falta/) },
-      { sheet: "Rates", row: 1, column: "Price", message: expect.stringMatching(/columna desconocida/) },
-      { sheet: "Rates", row: 1, column: "Rate", message: expect.stringMatching(/falta/) },
+      { sheet: "Currencies", row: 1, column: "Price", message: expect.stringMatching(/columna desconocida/) },
+      { sheet: "Currencies", row: 1, column: "Scale", message: expect.stringMatching(/falta/) },
     ]);
   });
 
   it("reports duplicate keys and another schema version", async () => {
     expect(await issuesOf(await withCell("Accounts", 3, "Key", "ACC-1"))).toMatchObject([{ sheet: "Accounts", row: 3, column: "Key" }]);
-    expect(await issuesOf(await withCell("Meta", 2, "Value", "1"))).toMatchObject([{ sheet: "Meta", row: 2, column: "Value", message: expect.stringMatching(/versión de formato 1/) }]);
-    expect(await issuesOf(await withCell("Meta", 2, "Value", 1))).toMatchObject([{ sheet: "Meta", row: 2, message: expect.stringMatching(/versión de formato 1/) }]);
+    expect(await issuesOf(await withCell("Meta", 2, "Value", "1"))).toMatchObject([{ sheet: "Meta", row: 2, column: "Value", message: expect.stringMatching(/versión anterior.*\(formato 1\)/) }]);
+    expect(await issuesOf(await withCell("Meta", 2, "Value", 1))).toMatchObject([{ sheet: "Meta", row: 2, message: expect.stringMatching(/versión anterior.*\(formato 1\)/) }]);
   });
 });
 
 describe("hostile XML", () => {
   it("ignores parts that would make a spreadsheet library expand huge ranges", async () => {
     const hostile = editZip(sample, (parts) => {
-      parts.set(partOf("Rates"), parts.get(partOf("Rates"))!.replace("</sheetData>", '</sheetData><mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells>').replace(/sqref="[^"]*"/, 'sqref="A1:XFD1048576"').replace(/<cols>/, '<cols><col min="1" max="999999999" width="5"/>'));
-      parts.set("xl/workbook.xml", parts.get("xl/workbook.xml")!.replace("</sheets>", "</sheets><definedNames><definedName name=\"big\">Rates!$A$1:$XFD$1048576</definedName></definedNames>"));
+      parts.set(partOf("Journal"), parts.get(partOf("Journal"))!.replace("</sheetData>", '</sheetData><mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells>').replace(/sqref="[^"]*"/, 'sqref="A1:XFD1048576"').replace(/<cols>/, '<cols><col min="1" max="999999999" width="5"/>'));
+      parts.set("xl/workbook.xml", parts.get("xl/workbook.xml")!.replace("</sheets>", "</sheets><definedNames><definedName name=\"big\">Control!$A$1:$XFD$1048576</definedName></definedNames>"));
     });
     expect(await readWorkbook(hostile, "x.xlsx")).toEqual(sampleWorkbook());
   }, 10_000);
@@ -306,19 +303,19 @@ describe("hostile XML", () => {
     ["a string that does not exist", (xml: string) => xml.replace("</sheetData>", '<row r="9"><c r="A9" t="s"><v>99999</v></c></row></sheetData>')],
     ["unclosed XML", (xml: string) => xml.replace("</sheetData>", '<row r="9"></sheetData>')],
   ])("refuses %s", async (_, edit) => {
-    expect(await issuesOf(editPart(partOf("Rates"), edit))).toEqual([{ sheet: expect.stringMatching(/Archivo|Rates/), message: expect.stringMatching(/dañado/) }]);
+    expect(await issuesOf(editPart(partOf("Journal"), edit))).toEqual([{ sheet: expect.stringMatching(/Archivo|Journal/), message: expect.stringMatching(/dañado/) }]);
   });
 
   it("is not slowed down by a tag made of millions of characters", async () => {
-    const bytes = editPart(partOf("Rates"), (xml) => xml.replace("</sheetData>", `<row ${"a".repeat(3_000_000)}/></sheetData>`));
+    const bytes = editPart(partOf("Journal"), (xml) => xml.replace("</sheetData>", `<row ${"a".repeat(3_000_000)}/></sheetData>`));
     expect(await issuesOf(bytes)).toMatchObject([{ message: expect.stringMatching(/dañado/) }]);
   }, 5_000);
 
   it("refuses rows and columns far outside the format, which cost time to walk", async () => {
-    const wide = editPart(partOf("Rates"), (xml) => xml.replace("</sheetData>", '<row r="9"><c r="XFD9" t="str"><v>x</v></c></row></sheetData>'));
-    expect(await issuesOf(wide)).toEqual([{ sheet: "Rates", row: 9, column: "XFD", message: expect.stringMatching(/100 columnas/) }]);
-    const tall = editPart(partOf("Rates"), (xml) => xml.replace("</sheetData>", '<row r="9999999"/></sheetData>'));
-    expect(await issuesOf(tall)).toMatchObject([{ sheet: "Rates", message: expect.stringMatching(/dañado/) }]);
+    const wide = editPart(partOf("Journal"), (xml) => xml.replace("</sheetData>", '<row r="9"><c r="XFD9" t="str"><v>x</v></c></row></sheetData>'));
+    expect(await issuesOf(wide)).toEqual([{ sheet: "Journal", row: 9, column: "XFD", message: expect.stringMatching(/100 columnas/) }]);
+    const tall = editPart(partOf("Journal"), (xml) => xml.replace("</sheetData>", '<row r="9999999"/></sheetData>'));
+    expect(await issuesOf(tall)).toMatchObject([{ sheet: "Journal", message: expect.stringMatching(/dañado/) }]);
   });
 
   it("refuses text longer than a cell can hold", async () => {

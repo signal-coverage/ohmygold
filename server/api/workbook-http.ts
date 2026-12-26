@@ -52,8 +52,6 @@ export interface WorkbookHandlerOptions {
 
 /** The body of a preview: what the use case reports, with what a person needs to read the balances. */
 export interface WorkbookPreview extends Omit<ImportPreview, "balances"> {
-  /** Currency of every `functional` amount. */
-  functionalCurrency: string;
   balances: (ImportPreview["balances"][number] & { accountName: string })[];
 }
 
@@ -193,7 +191,6 @@ function withNames(preview: ImportPreview, data: WorkbookData): WorkbookPreview 
   const names = new Map(data.accounts.map((a) => [a.key, a.name]));
   return {
     ...preview,
-    functionalCurrency: data.meta.functionalCurrency,
     balances: preview.balances.map((b) => ({ ...b, accountName: names.get(b.accountKey) ?? b.accountKey })),
   };
 }

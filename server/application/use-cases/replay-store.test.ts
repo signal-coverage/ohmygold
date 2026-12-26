@@ -20,15 +20,8 @@ describe("replayStore", () => {
         const view = replayStore(tx);
         const compare = async () => {
           compared++;
-          expect(byId(await view.lots.all())).toEqual(byId(await tx.lots.all()));
           expect(byId(await view.accounts.all())).toEqual(byId(await tx.accounts.all()));
           expect(await view.accounts.systemKeys()).toEqual(await tx.accounts.systemKeys());
-          for (const { id, currency } of (await tx.accounts.all()).filter((a) => a.currency !== undefined)) {
-            for (const ignoreReversalOf of [undefined, (await tx.entries.all()).at(-1)?.reversesEntryId]) {
-              const opts = ignoreReversalOf === undefined ? undefined : { ignoreReversalOf };
-              expect(await view.lots.lastActivity(id, currency!, opts)).toEqual(await tx.lots.lastActivity(id, currency!, opts));
-            }
-          }
         };
         const observed: LedgerTx = { ...view, ledgers: { ...view.ledgers, bumpSeq: async () => (await compare(), view.ledgers.bumpSeq()) } };
         expect((await replayWorkbook(observed, world.deps, { ledgerId, actor: OWNER, name: "Copy", fileHash: FILE_HASH, data: file })).issues).toEqual([]);

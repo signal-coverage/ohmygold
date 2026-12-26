@@ -17,12 +17,12 @@ export interface OperationOptions {
   effectiveDate?: string;
 }
 
-export const POSTING_SQL = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "functionalAmount", rate, "rateSource", "rateEffectiveAt", "rateOrigin", "createdBy", position)
-  VALUES ($1, $2, $3, $4, $5, $6, $6, 1, 'identity', '2026-03-01T12:00:00Z', 'DERIVED', 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`;
+export const POSTING_SQL = `INSERT INTO posting (id, "ledgerId", "entryId", "accountId", "currencyId", amount, "createdBy", position)
+  VALUES ($1, $2, $3, $4, $5, $6, 'test', (SELECT count(*) FROM posting p0 WHERE p0."entryId" = $3))`;
 
 /**
- * Row builders for schema tests. Worlds use a ledger whose functional currency has 18 decimals, in UTC, so that
- * every builder keeps producing rows that satisfy the entry-integrity triggers (rate 1, balanced pairs).
+ * Row builders for schema tests. Worlds use a currency with 18 decimals, in UTC, so that every builder keeps
+ * producing rows that satisfy the entry-integrity triggers (balanced pairs).
  */
 export function worldBuilders(db: MigratedDatabase) {
   async function newWorld(): Promise<World> {
@@ -32,7 +32,7 @@ export function worldBuilders(db: MigratedDatabase) {
       `T${currencyId.slice(0, 7)}`,
     ]);
     const ledgerId = newId();
-    await db.query(`INSERT INTO ledger (id, name, "functionalCurrencyId", "createdBy") VALUES ($1, 'Test', $2, 'test')`, [ledgerId, currencyId]);
+    await db.query(`INSERT INTO ledger (id, name, "createdBy") VALUES ($1, 'Test', 'test')`, [ledgerId]);
     const account = async (name: string) => {
       const id = newId();
       await db.query(
@@ -125,7 +125,7 @@ export function worldBuilders(db: MigratedDatabase) {
     });
   }
 
-  /** A committed, balanced entry: +amount on account A and -amount on account B (rate 1). */
+  /** A committed, balanced entry: +amount on account A and -amount on account B. */
   async function insertPostedEntry(
     w: World,
     amount = "1",
@@ -140,15 +140,5 @@ export function worldBuilders(db: MigratedDatabase) {
     return { entryId, postingIds };
   }
 
-  async function insertLot(w: World, postingId: string, accountId: string, ledgerId = w.ledgerId): Promise<string> {
-    const id = newId();
-    await db.query(
-      `INSERT INTO lot (id, "ledgerId", "accountId", "currencyId", "acquiredAt", "heldSince", "qtyInitial", "qtyRemaining", "unitCostFunctional", "costRemainingFunctional", "sourcePostingId", "createdBy")
-       VALUES ($1, $2, $3, $4, '2026-03-01T12:00:00Z', '2026-03-01T12:00:00Z', 1, 1, 1, 1, $5, 'test')`,
-      [id, ledgerId, accountId, w.currencyId, postingId],
-    );
-    return id;
-  }
-
-  return { newWorld, insertOperation, bumpSeq, insertEntry, insertPosting, inNewEntry, insertPostedEntry, insertLot };
+  return { newWorld, insertOperation, bumpSeq, insertEntry, insertPosting, inNewEntry, insertPostedEntry };
 }

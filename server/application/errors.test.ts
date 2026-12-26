@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   ApplicationError,
+  BalanceBelowZeroError,
   ConcurrencyError,
   ForbiddenError,
   IdempotencyConflictError,
   LedgerNotFoundError,
   NotAMemberError,
   OperationNotFoundError,
-  OutOfOrderLotActivityError,
   StoreInvariantError,
   ValidationError,
 } from "@/server/application/errors";
@@ -20,9 +20,9 @@ describe("application errors", () => {
     [LedgerNotFoundError, new LedgerNotFoundError("L1"), "LEDGER_NOT_FOUND"],
     [OperationNotFoundError, new OperationNotFoundError("op-1"), "OPERATION_NOT_FOUND"],
     [IdempotencyConflictError, new IdempotencyConflictError("key-1"), "IDEMPOTENCY_CONFLICT"],
-    [OutOfOrderLotActivityError, new OutOfOrderLotActivityError("acc-1", "USDC", new Date("2026-03-01T00:00:00Z")), "LOT_ACTIVITY_OUT_OF_ORDER"],
     [ConcurrencyError, new ConcurrencyError("gave up after 3 attempts"), "CONCURRENCY"],
     [StoreInvariantError, new StoreInvariantError("seq went backwards"), "STORE_INVARIANT"],
+    [BalanceBelowZeroError, new BalanceBelowZeroError([{ accountId: "a1", name: "Efectivo", currency: "ARS", current: "1000", resulting: "-500" }]), "BALANCE_BELOW_ZERO"],
   ];
 
   it.each(cases)("%o carries its stable code and is an ApplicationError", (_ctor, error, code) => {

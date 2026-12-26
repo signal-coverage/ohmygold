@@ -12,19 +12,18 @@ export interface StatementLine {
   kind: "POSTING" | "REVERSAL";
   description: string;
   type: string;
-  /** Debit positive. */
-  native: string;
-  functional: string;
-  runningNative: string;
-  runningFunctional: string;
+  /** Debit positive, in the account's currency. */
+  amount: string;
+  /** The balance after this line. */
+  running: string;
 }
 
 export interface AccountStatement {
   accountId: string;
   currency?: string;
-  opening: { native: string; functional: string };
+  opening: string;
   lines: StatementLine[];
-  closing: { native: string; functional: string };
+  closing: string;
 }
 
 export interface StatementInput {
@@ -36,24 +35,21 @@ export interface StatementInput {
   to?: string;
 }
 
-/** Every posting on one account in `seq` order with its running balance. Reversal pairs are both listed (R10). */
+/** Every posting on one account, which holds a single currency, in `seq` order with its running balance. Reversal pairs are both listed (R10). */
 export function accountStatement(input: StatementInput): AccountStatement {
   const dated = input.entries.map((entry) => ({ entry, date: dateOf(entry.effectiveAt) }));
-  let native = d("0");
-  let functional = d("0");
+  let balance = d("0");
 
   // The opening balance is everything dated before `from`, whatever order it was recorded in (a backdated entry has a later seq).
   if (input.from !== undefined) {
     for (const { entry, date } of dated) {
       if (date >= input.from) continue;
       for (const p of entry.postings) {
-        if (p.accountId !== input.account.id) continue;
-        native = native.plus(p.amount);
-        functional = functional.plus(p.functionalAmount);
+        if (p.accountId === input.account.id) balance = balance.plus(p.amount);
       }
     }
   }
-  const opening = { native: native.toFixed(), functional: functional.toFixed() };
+  const opening = balance.toFixed();
 
   const lines: StatementLine[] = [];
   const inRange = dated
@@ -63,8 +59,7 @@ export function accountStatement(input: StatementInput): AccountStatement {
     const operation = input.operations.get(entry.operationId);
     for (const p of entry.postings) {
       if (p.accountId !== input.account.id) continue;
-      native = native.plus(p.amount);
-      functional = functional.plus(p.functionalAmount);
+      balance = balance.plus(p.amount);
       lines.push({
         date,
         entryId: entry.id,
@@ -73,10 +68,8 @@ export function accountStatement(input: StatementInput): AccountStatement {
         kind: entry.kind,
         description: operation?.description ?? "",
         type: operation?.type ?? "",
-        native: p.amount.toFixed(),
-        functional: p.functionalAmount.toFixed(),
-        runningNative: native.toFixed(),
-        runningFunctional: functional.toFixed(),
+        amount: p.amount.toFixed(),
+        running: balance.toFixed(),
       });
     }
   }
@@ -86,6 +79,6 @@ export function accountStatement(input: StatementInput): AccountStatement {
     ...(input.account.currency !== undefined && { currency: input.account.currency }),
     opening,
     lines,
-    closing: { native: native.toFixed(), functional: functional.toFixed() },
+    closing: balance.toFixed(),
   };
 }

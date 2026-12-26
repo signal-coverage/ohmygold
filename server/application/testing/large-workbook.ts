@@ -6,11 +6,11 @@ import { exportLedger } from "@/server/application/use-cases/export-ledger";
 import { previewImport } from "@/server/application/use-cases/preview-import";
 import type { AccountRow, CategoryRow, OperationRow, WorkbookData } from "@/server/application/workbook/model";
 import { SYSTEM_ACCOUNT_OPENED_AT, fxClearingSpec } from "@/server/application/system-keys";
+import { RULE_VERSION } from "@/server/domain";
 
 /**
- * A valid workbook with `count` operations, one a minute: USDC salaries (each opens a lot), ARS purchases of USDC,
- * expenses that draw on several lots, transfers and reversals, each movement under a category of its type. Its Journal
- * comes from the in-memory import.
+ * A valid workbook with `count` operations, one a minute: USDC salaries, ARS purchases of USDC, USDC expenses,
+ * transfers and reversals, each movement under a category of its type. Its Journal comes from the in-memory import.
  */
 export async function largeWorkbook(count: number): Promise<WorkbookData> {
   const { world, ledgerId } = await setupPostingWorld();
@@ -20,7 +20,6 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
   const start = Date.parse("2026-03-01T12:00:00.000Z");
   const usdc = (amount: string) => ({ currency: "USDC", amount });
   const ars = (amount: string) => ({ currency: "ARS", amount });
-  const rate = (n: number) => ({ rateOverrides: [{ base: "USDC", quote: "ARS", rate: `${1000 + (n % 97)}.${10 + (n % 89)}`, reason: "bank rate" }] });
 
   const categories = CATEGORY_TYPES.map((type, i): CategoryRow => ({ at: { sheet: "Categories", row: i + 2 }, key: `CAT-${type}`, type, name: `Any ${type}`, icon: "other", colour: "neutral", status: "ACTIVE" }));
 
@@ -33,7 +32,7 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
       key: `OP-${i + 1}`,
       type: payload.type,
       ...head,
-      ruleVersion: 1,
+      ruleVersion: RULE_VERSION,
       ...(isCategoryType(payload.type) && { category: `CAT-${payload.type}` }),
       payload: { ...payload, ...head },
     });
@@ -41,17 +40,17 @@ export async function largeWorkbook(count: number): Promise<WorkbookData> {
     switch (i % 8) {
       case 1:
       case 4:
-        return post({ type: "INCOME", assetAccountId: bank, incomeLines: [{ accountId: salary, amount: usdc(`${20 + (i % 7)}.123456`) }], ...rate(i) });
+        return post({ type: "INCOME", assetAccountId: bank, incomeLines: [{ accountId: salary, amount: usdc(`${20 + (i % 7)}.123456`) }] });
       case 2:
         return post({ type: "CONVERSION", fromAccountId: cash, toAccountId: bank, from: ars("12345.67"), to: usdc("10.5") });
       case 3:
       case 5:
-        return post({ type: "EXPENSE", assetAccountId: bank, lines: [{ accountId: food, amount: usdc("23.9") }], ...rate(i) });
+        return post({ type: "EXPENSE", assetAccountId: bank, lines: [{ accountId: food, amount: usdc("23.9") }] });
       case 6:
         return post({ type: "TRANSFER", fromAccountId: cash, toAccountId: savings, amount: ars("100.01") });
       case 7:
         // Undoes the expense two rows above.
-        return { at, key: `OP-${i + 1}`, type: "REVERSAL", ...head, reverses: `OP-${i - 1}`, ruleVersion: 1, payload: { type: "REVERSAL", reversesOperationId: `OP-${i - 1}`, reason: head.description, effectiveAt } };
+        return { at, key: `OP-${i + 1}`, type: "REVERSAL", ...head, reverses: `OP-${i - 1}`, ruleVersion: RULE_VERSION, payload: { type: "REVERSAL", reversesOperationId: `OP-${i - 1}`, reason: head.description, effectiveAt } };
       default:
         return post({ type: "EXPENSE", assetAccountId: cash, lines: [{ accountId: food, amount: ars("55.5") }] });
     }

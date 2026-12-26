@@ -1,0 +1,580 @@
+[
+  {
+    "id": "trigger.ledger.ledger_currency_in_scope.drop",
+    "label": "Drop the currency scope trigger of ledger",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Drop the currency scope trigger of ledger",
+        "sql": "DROP TRIGGER ledger_currency_in_scope ON public.ledger"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "trigger.ledger_member.ledger_member_currency_in_scope.drop",
+    "label": "Drop the currency scope trigger of ledger_member",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger_member"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Drop the currency scope trigger of ledger_member",
+        "sql": "DROP TRIGGER ledger_member_currency_in_scope ON public.ledger_member"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "dropConstraint.ledger.ledger_functionalCurrencyId_fkey",
+    "label": "Drop constraint \"ledger_functionalCurrencyId_fkey\" on \"ledger\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ledger_functionalCurrencyId_fkey",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ledger_functionalCurrencyId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_functionalCurrencyId_fkey",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"ledger_functionalCurrencyId_fkey\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"ledger_functionalCurrencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" DROP CONSTRAINT \"ledger_functionalCurrencyId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"ledger_functionalCurrencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_functionalCurrencyId_fkey",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ledger_functionalCurrencyId_fkey\" on \"ledger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropConstraint.ledger_member.ledger_member_displayCurrencyId_fkey",
+    "label": "Drop constraint \"ledger_member_displayCurrencyId_fkey\" on \"ledger_member\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ledger_member_displayCurrencyId_fkey",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ledger_member_displayCurrencyId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_member_displayCurrencyId_fkey",
+          "public",
+          "\"public\".\"ledger_member\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"ledger_member_displayCurrencyId_fkey\" on \"ledger_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop constraint \"ledger_member_displayCurrencyId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_member\" DROP CONSTRAINT \"ledger_member_displayCurrencyId_fkey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"ledger_member_displayCurrencyId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_member_displayCurrencyId_fkey",
+          "public",
+          "\"public\".\"ledger_member\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ledger_member_displayCurrencyId_fkey\" on \"ledger_member\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.ledger.ledger_default_rate_source_present_c10ce0d7",
+    "label": "Drop check constraint \"ledger_default_rate_source_present_c10ce0d7\" on \"ledger\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "ledger_default_rate_source_present_c10ce0d7",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ledger_default_rate_source_present_c10ce0d7\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_default_rate_source_present_c10ce0d7",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"ledger_default_rate_source_present_c10ce0d7\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"ledger_default_rate_source_present_c10ce0d7\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" DROP CONSTRAINT \"ledger_default_rate_source_present_c10ce0d7\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"ledger_default_rate_source_present_c10ce0d7\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_default_rate_source_present_c10ce0d7",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ledger_default_rate_source_present_c10ce0d7\" on \"ledger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropCheckConstraint.ledger.ledger_rate_max_age_positive_1bf3bed8",
+    "label": "Drop check constraint \"ledger_rate_max_age_positive_1bf3bed8\" on \"ledger\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "ledger_rate_max_age_positive_1bf3bed8",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ledger_rate_max_age_positive_1bf3bed8\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_rate_max_age_positive_1bf3bed8",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"ledger_rate_max_age_positive_1bf3bed8\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"ledger_rate_max_age_positive_1bf3bed8\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" DROP CONSTRAINT \"ledger_rate_max_age_positive_1bf3bed8\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"ledger_rate_max_age_positive_1bf3bed8\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ledger_rate_max_age_positive_1bf3bed8",
+          "public",
+          "\"public\".\"ledger\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"ledger_rate_max_age_positive_1bf3bed8\" on \"ledger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.ledger.defaultRateSource",
+    "label": "Drop column \"defaultRateSource\" from \"ledger\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "defaultRateSource",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"defaultRateSource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "defaultRateSource"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"defaultRateSource\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"defaultRateSource\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" DROP COLUMN \"defaultRateSource\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"defaultRateSource\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "defaultRateSource"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"defaultRateSource\" on \"ledger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.ledger.rateMaxAgeDays",
+    "label": "Drop column \"rateMaxAgeDays\" from \"ledger\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "rateMaxAgeDays",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"rateMaxAgeDays\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "rateMaxAgeDays"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"rateMaxAgeDays\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"rateMaxAgeDays\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" DROP COLUMN \"rateMaxAgeDays\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"rateMaxAgeDays\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "rateMaxAgeDays"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"rateMaxAgeDays\" on \"ledger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.ledger.ledger_functionalCurrencyId_idx_e1701ecf",
+    "label": "Drop index \"ledger_functionalCurrencyId_idx_e1701ecf\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ledger_functionalCurrencyId_idx_e1701ecf",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ledger_functionalCurrencyId_idx_e1701ecf\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_functionalCurrencyId_idx_e1701ecf\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"ledger_functionalCurrencyId_idx_e1701ecf\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"ledger_functionalCurrencyId_idx_e1701ecf\"",
+        "sql": "DROP INDEX \"public\".\"ledger_functionalCurrencyId_idx_e1701ecf\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ledger_functionalCurrencyId_idx_e1701ecf\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_functionalCurrencyId_idx_e1701ecf\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ledger_functionalCurrencyId_idx_e1701ecf\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.ledger.functionalCurrencyId",
+    "label": "Drop column \"functionalCurrencyId\" from \"ledger\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "functionalCurrencyId",
+        "table": "ledger"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"functionalCurrencyId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "functionalCurrencyId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"functionalCurrencyId\" on \"ledger\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"functionalCurrencyId\"",
+        "sql": "ALTER TABLE \"public\".\"ledger\" DROP COLUMN \"functionalCurrencyId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"functionalCurrencyId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger",
+          "functionalCurrencyId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"functionalCurrencyId\" on \"ledger\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.ledger_member.ledger_member_displayCurrencyId_idx_561cc802",
+    "label": "Drop index \"ledger_member_displayCurrencyId_idx_561cc802\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ledger_member_displayCurrencyId_idx_561cc802",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ledger_member_displayCurrencyId_idx_561cc802\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member_displayCurrencyId_idx_561cc802\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"ledger_member_displayCurrencyId_idx_561cc802\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"ledger_member_displayCurrencyId_idx_561cc802\"",
+        "sql": "DROP INDEX \"public\".\"ledger_member_displayCurrencyId_idx_561cc802\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ledger_member_displayCurrencyId_idx_561cc802\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ledger_member_displayCurrencyId_idx_561cc802\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ledger_member_displayCurrencyId_idx_561cc802\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.ledger_member.displayCurrencyId",
+    "label": "Drop column \"displayCurrencyId\" from \"ledger_member\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "displayCurrencyId",
+        "table": "ledger_member"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"displayCurrencyId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger_member",
+          "displayCurrencyId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"displayCurrencyId\" on \"ledger_member\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"displayCurrencyId\"",
+        "sql": "ALTER TABLE \"public\".\"ledger_member\" DROP COLUMN \"displayCurrencyId\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"displayCurrencyId\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ledger_member",
+          "displayCurrencyId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"displayCurrencyId\" on \"ledger_member\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "function.ledger_guard_ledger.no_functional_currency",
+    "label": "Guard the ledger without a functional currency",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ledger"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Guard the ledger without a functional currency",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_ledger() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF TG_OP = 'INSERT' AND NEW.\"lastSeq\" <> 0 THEN\n    RAISE EXCEPTION 'a new ledger starts with lastSeq 0' USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  IF TG_OP = 'UPDATE' AND NEW.\"lastSeq\" NOT IN (OLD.\"lastSeq\", OLD.\"lastSeq\" + 1) THEN\n    RAISE EXCEPTION 'ledger.lastSeq moves forward by one at a time (% -> %)', OLD.\"lastSeq\", NEW.\"lastSeq\" USING ERRCODE = 'check_violation', TABLE = 'ledger';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "function.ledger_guard_currency.no_ledger",
+    "label": "Guard the currency catalog without ledger currencies",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "currency"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Guard the currency catalog without ledger currencies",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_guard_currency() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nBEGIN\n  IF OLD.\"ledgerId\" IS NULL THEN\n    RAISE EXCEPTION 'system catalog currency % is read-only', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n  IF NEW.\"ledgerId\" IS DISTINCT FROM OLD.\"ledgerId\" THEN\n    RAISE EXCEPTION 'currency ledger is immutable' USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  IF NEW.scale IS DISTINCT FROM OLD.scale AND (\n    EXISTS (SELECT 1 FROM public.account WHERE \"currencyId\" = OLD.id)\n    OR EXISTS (SELECT 1 FROM public.posting WHERE \"currencyId\" = OLD.id)\n  ) THEN\n    RAISE EXCEPTION 'currency % scale is immutable once referenced', OLD.code USING ERRCODE = 'check_violation', TABLE = 'currency';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  }
+]

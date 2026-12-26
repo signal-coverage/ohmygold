@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { ForbiddenError } from "@/server/application/errors";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupPostingWorld } from "@/server/application/testing/posting-world";
-import { addExchangeRate } from "@/server/application/use-cases/add-exchange-rate";
 import { advanceLockedThrough } from "@/server/application/use-cases/advance-locked-through";
 import { archiveLedger } from "@/server/application/use-cases/archive-ledger";
 import { closeAccount } from "@/server/application/use-cases/close-account";
@@ -67,7 +66,6 @@ describe("archiveLedger", () => {
       ["createAccount", () => createAccount(deps, { ...base, kind: "ASSET", name: "New", subtype: "X", currency: "ARS", openedAt: "2026-03-01" })],
       ["closeAccount", () => closeAccount(deps, { ...base, accountId: ids.savings })],
       ["reopenAccount", () => reopenAccount(deps, { ...base, accountId: ids.savings })],
-      ["addExchangeRate", () => addExchangeRate(deps, { ...base, base: "BTC", quote: "ARS", rate: "1", effectiveAt: new Date("2026-03-09T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" })],
       ["advanceLockedThrough", () => advanceLockedThrough(deps, { ...base, date: "2026-03-05" })],
       ["reopenPeriod", () => reopenPeriod(deps, { ...base, date: "2026-03-01", reason: "r" })],
       ["declareBalanceAssertion", () => declareBalanceAssertion(deps, { ...base, accountId: ids.cash, asOf: new Date("2026-03-10T00:00:00.000Z"), nativeAmount: "490" })],

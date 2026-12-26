@@ -201,7 +201,7 @@ describe("a request that makes no sense", () => {
     expect(res.status).toBe(422);
     const { error } = await res.json();
     expect(error).toMatchObject({ code: "UNPROCESSABLE_CONTENT", appCode: "WORKBOOK_INVALID" });
-    expect(error.issues[0]).toMatchObject({ sheet: "Control", row: 2, column: "Saldo en su moneda" });
+    expect(error.issues[0]).toMatchObject({ sheet: "Control", row: 2, column: "Saldo" });
 
     const renamed = await handlers.preview(post({ ...good(), file: new File(["a,b"], NAME) }));
     expect(renamed.status).toBe(422);
@@ -288,16 +288,17 @@ describe("requests at the same time", () => {
 });
 
 describe("a good file", () => {
-  it("previews what an import would do, naming accounts and the currency, and stores nothing", async () => {
+  it("previews what an import would do, naming accounts, and stores nothing", async () => {
     const { handlers, good, data, ledgerId, ledgers } = await setup();
     const res = await handlers.preview(post({ ...good(), replaceLedgerId: ledgerId }));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const preview = await res.json();
-    expect(preview).toMatchObject({ ok: true, issues: [], warnings: [], functionalCurrency: "ARS", summary: { entries: data.operations.length }, target: { ledgerId, lastSeq: String(data.operations.length) } });
+    expect(preview).toMatchObject({ ok: true, issues: [], warnings: [], summary: { entries: data.operations.length }, target: { ledgerId, lastSeq: String(data.operations.length) } });
+    expect(preview).not.toHaveProperty("functionalCurrency");
     const cash = data.accounts.find((a) => a.name === "Cash ARS")!;
     const journal = data.journal.find((row) => row.accountKey === cash.key)!;
-    expect(preview.balances).toContainEqual({ accountKey: cash.key, accountName: "Cash ARS", currency: "ARS", native: journal.native, functional: journal.functional });
+    expect(preview.balances).toContainEqual({ accountKey: cash.key, accountName: "Cash ARS", currency: "ARS", native: journal.native });
     expect(await ledgers()).toHaveLength(1);
   });
 
@@ -328,7 +329,8 @@ describe("a good file", () => {
     expect(await ledgers()).toHaveLength(2);
     expect(await listImports(deps, { ledgerId, actor: OWNER })).toMatchObject([{ fileHash: createHash("sha256").update(bytes).digest("hex") }]);
 
-    const other = new File([(await files.write({ ...(await files.read(bytes, NAME)), rates: [] })) as BlobPart], NAME);
+    const read = await files.read(bytes, NAME);
+    const other = new File([(await files.write({ ...read, meta: { ...read.meta, exportCode: "another" } })) as BlobPart], NAME);
     expect((await handlers.importWorkbook(post({ ...fields, file: other }))).status).toBe(409);
     expect(await ledgers()).toHaveLength(2);
   });

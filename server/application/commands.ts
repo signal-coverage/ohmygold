@@ -20,13 +20,6 @@ const line = z.strictObject({ accountId, amount: money });
 /** What it was for is a category, a label beside the command, so an expense or an income is one line. */
 const oneLine = z.array(line).length(1, "debe tener exactamente una línea");
 
-const rateOverride = z.strictObject({
-  base: currencyCode,
-  quote: currencyCode,
-  rate: positiveDecimal,
-  reason: z.string().trim().min(1, "un tipo de cambio propio necesita un motivo"),
-});
-
 const note = z.string().trim().max(500);
 
 const common = {
@@ -35,31 +28,17 @@ const common = {
   description: note.min(1),
   externalRef: z.string().trim().min(1).max(200).optional(),
   evidenceRef: z.string().trim().min(1).max(500).optional(),
-  rateOverrides: z.array(rateOverride).optional(),
 };
 
 /** For the types that take a category: its name titles the movement when there is no description. */
 const categorized = { ...common, description: note };
 
-const openingCost = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("EXPLICIT"), functional: money }),
-  z.strictObject({ kind: z.literal("ASSUMED_AT_MARKET") }),
-]);
-
 export const postCommandSchema = z.discriminatedUnion("type", [
-  z.strictObject({ ...common, type: z.literal("OPENING_BALANCE"), accountId, amount: money, cost: openingCost.optional() }),
+  z.strictObject({ ...common, type: z.literal("OPENING_BALANCE"), accountId, amount: money }),
   z.strictObject({ ...categorized, type: z.literal("INCOME"), assetAccountId: accountId, incomeLines: oneLine }),
   z.strictObject({ ...categorized, type: z.literal("EXPENSE"), assetAccountId: accountId, lines: oneLine }),
   z.strictObject({ ...categorized, type: z.literal("TRANSFER"), fromAccountId: accountId, toAccountId: accountId, amount: money }),
-  z.strictObject({
-    ...categorized,
-    type: z.literal("CONVERSION"),
-    fromAccountId: accountId,
-    toAccountId: accountId,
-    from: money,
-    to: money,
-    executedFunctional: money.optional(),
-  }),
+  z.strictObject({ ...categorized, type: z.literal("CONVERSION"), fromAccountId: accountId, toAccountId: accountId, from: money, to: money }),
   z.strictObject({
     ...common,
     type: z.literal("ADJUSTMENT"),
@@ -110,7 +89,7 @@ export function requireUuidAccountIds(command: PostCommand): void {
 }
 
 /**
- * What the operation records as its payload: the whole validated command except the idempotency key.
+ * What the operation records as its payload: the validated command except the idempotency key.
  * Two submissions with the same key are "the same request" exactly when their payloads are equal.
  */
 export function commandPayload(command: PostCommand): Record<string, unknown> {

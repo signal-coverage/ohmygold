@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEDGER_A, overview } from "@/lib/testing/ledgers";
 import { renderInLedger } from "@/lib/testing/renderInLedger";
 import { apiError, type ApiHandlers } from "@/lib/testing/renderWithApi";
-import { choose, selectTrigger, typeDate } from "@/lib/testing/user";
+import { typeDate } from "@/lib/testing/user";
 import { SettingsScreen } from ".";
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") }));
@@ -18,7 +18,6 @@ async function setup(start: Ledger = {}, handlers: ApiHandlers = {}) {
   const change = (ledger: Partial<typeof current.ledger>) => void (current = { ...current, ledger: { ...current.ledger, ...ledger } });
   return renderInLedger(<SettingsScreen />, {
     "ledger.overview": () => current,
-    "settings.setDisplayCurrency": ({ currency }: { currency: string }) => void (current = { ...current, displayCurrency: currency }),
     "ledger.lockPeriod": ({ date }: { date: string }) => change({ lockedThrough: date }),
     "ledger.reopenPeriod": ({ date }: { date: string }) => change({ lockedThrough: date }),
     "ledger.archive": () => change({ status: "ARCHIVED" }),
@@ -32,29 +31,12 @@ const READERS: [string, Ledger][] = [
   ["an archived ledger", { ledger: { status: "ARCHIVED" } }],
 ];
 
-describe("display currency", () => {
-  it.each([["an owner", {}] as [string, Ledger], ...READERS])("is saved for %s, and what depends on it is read again", async (_who, ledger) => {
-    const { inputsOf } = await setup(ledger);
-    expect(selectTrigger("Moneda de visualización")).toHaveTextContent("ARS");
-    await choose("Moneda de visualización", "USD");
-    await press("Guardar moneda de visualización");
-    await waitFor(() => expect(inputsOf("settings.setDisplayCurrency")).toEqual([{ ledgerId: LEDGER_A, currency: "USD" }]));
-    await waitFor(() => expect(inputsOf("ledger.overview")).toHaveLength(2));
-    // The toasts of earlier tests share one region.
-    expect((await screen.findAllByText("Moneda de visualización guardada.")).length).toBeGreaterThan(0);
-  });
-
-  it("shows why it could not be saved", async () => {
-    await setup(
-      {},
-      {
-        "settings.setDisplayCurrency": () => {
-          throw new Error("Failed to fetch");
-        },
-      },
-    );
-    await press("Guardar moneda de visualización");
-    expect(await screen.findByText(/No se pudo conectar con el servidor/)).toBeInTheDocument();
+describe("what the page offers", () => {
+  it("is the period lock and archiving: no display currency, rate source or rate age", async () => {
+    await setup();
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Bloqueo de período", "Archivar"]);
+    expect(screen.getByText("Qué se puede todavía modificar en este libro.")).toBeInTheDocument();
+    expect(screen.queryByText(/visualización|tipos? de cambio|cotizaci|antigüedad|se abren los informes/i)).not.toBeInTheDocument();
   });
 });
 

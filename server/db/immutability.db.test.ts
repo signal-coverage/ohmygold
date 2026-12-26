@@ -3,7 +3,7 @@ import { SQLSTATE, expectSqlError, newId, migratedDatabase } from "./testing/dat
 import { worldBuilders } from "./testing/world";
 
 const db = migratedDatabase();
-const { newWorld, insertOperation, insertPostedEntry, insertLot } = worldBuilders(db);
+const { newWorld, insertOperation, insertPostedEntry } = worldBuilders(db);
 
 interface Fixture {
   ledgerId: string;
@@ -16,26 +16,10 @@ async function seedAppendOnlyRows(): Promise<Fixture> {
   const { entryId, postingIds } = await insertPostedEntry(w);
   const postingId = postingIds[0];
   const operationId = (await db.query(`SELECT "operationId" FROM journal_entry WHERE id = $1`, [entryId])).rows[0].operationId as string;
-  const lotId = await insertLot(w, postingId, w.accountA);
-
-  const lotConsumption = newId();
-  await db.query(`INSERT INTO lot_consumption (id, "ledgerId", "lotId", "postingId", qty, "costFunctional", "createdBy") VALUES ($1, $2, $3, $4, 1, 1, 'test')`, [
-    lotConsumption,
-    w.ledgerId,
-    lotId,
-    postingId,
-  ]);
   const auditLog = newId();
   await db.query(
     `INSERT INTO audit_log (id, "ledgerId", "actorId", action, "entityType", "entityId", seq, "prevHash", hash) VALUES ($1, $2, 'u', 'CREATE', 'Operation', 'x', 1, $3, $4)`,
     [auditLog, w.ledgerId, "0".repeat(64), "a".repeat(64)],
-  );
-  const otherCurrency = newId();
-  await db.query(`INSERT INTO currency (id, code, name, kind, scale, "createdBy") VALUES ($1, $2, 'o', 'FIAT', 2, 'test')`, [otherCurrency, `O${otherCurrency.slice(0, 7)}`]);
-  const exchangeRate = newId();
-  await db.query(
-    `INSERT INTO exchange_rate (id, "ledgerId", "baseCurrencyId", "quoteCurrencyId", rate, "effectiveAt", source, "sourceType", "createdBy") VALUES ($1, $2, $3, $4, 2, now(), 's', 'MANUAL', 'test')`,
-    [exchangeRate, w.ledgerId, w.currencyId, otherCurrency],
   );
 
   return {
@@ -45,8 +29,6 @@ async function seedAppendOnlyRows(): Promise<Fixture> {
       journal_entry: entryId,
       posting: postingId,
       audit_log: auditLog,
-      exchange_rate: exchangeRate,
-      lot_consumption: lotConsumption,
     },
   };
 }
@@ -57,8 +39,6 @@ const NOOP_UPDATE: Record<string, string> = {
   journal_entry: `"effectiveAt" = "effectiveAt"`,
   posting: "amount = amount",
   audit_log: "action = action",
-  exchange_rate: "source = source",
-  lot_consumption: "qty = qty",
 };
 
 const TABLES = Object.keys(NOOP_UPDATE);
@@ -89,7 +69,7 @@ describe("append-only tables", () => {
 
   it("rejects TRUNCATE ... CASCADE issued from a parent table and keeps every child row", async () => {
     const { ids } = await seedAppendOnlyRows();
-    for (const parent of ["ledger", "account", "currency", "lot"]) {
+    for (const parent of ["ledger", "account", "currency"]) {
       await expectSqlError(db.query(`TRUNCATE ${parent} CASCADE`), ...REJECTED);
     }
     for (const table of TABLES) {

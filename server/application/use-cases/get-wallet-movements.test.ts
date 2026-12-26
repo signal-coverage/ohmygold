@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { NotAMemberError, ValidationError } from "@/server/application/errors";
-import type { UnitOfWork } from "@/server/application/ports";
 import { forgetCategory } from "@/server/application/testing/deps";
 import { OWNER } from "@/server/application/testing/fixtures";
 import { setupWalletWorld, walletCommands } from "@/server/application/testing/wallet-world";
@@ -24,10 +23,11 @@ async function setup() {
       ...base,
       operationId,
       reason: "typo",
+      confirmed: true,
       replacement: { idempotencyKey: randomUUID(), ...replacement },
       ...(categoryId !== undefined && { categoryId: categoryId as string }),
     });
-  const reverse = (operationId: string) => reverseOperation(wallet.world.deps, { ...base, operationId, idempotencyKey: randomUUID(), reason: "wrong" });
+  const reverse = (operationId: string) => reverseOperation(wallet.world.deps, { ...base, operationId, idempotencyKey: randomUUID(), reason: "wrong", confirmed: true });
   /** Posts `command` as it could be before the category was required: with none. */
   const postUnlabelled = async (command: Record<string, unknown>) => {
     const posted = await wallet.post(command);
@@ -161,26 +161,31 @@ describe("getWalletMovements", () => {
     expect(opening!.draft).toBeUndefined();
   });
 
-  it("gives no draft for what the panel cannot hold", async () => {
-    const { world, ledgerId, post, postUnlabelled, commands, items, id, category } = await setup();
-    await post(commands.opening("Banco", "1000"));
-    await post(commands.openingUsd("100", "100000"));
+  it("gives the draft of a conversion between any two currencies", async () => {
+    const { world, ledgerId, post, items, id, category } = await setup();
     const { accountId: crypto } = await createAccount(world.deps, { ledgerId, actor: OWNER, kind: "ASSET", name: "Cripto", subtype: "WALLET", currency: "USDC", openedAt: "2026-01-01" });
-    await postUnlabelled(commands.expense("6", "Comida", "2026-03-08", { description: "with no label" }));
     await post({
       type: "CONVERSION",
       fromAccountId: id("Dólares"),
       toAccountId: crypto,
       from: money("USD", "10"),
       to: money("USDC", "10"),
-      executedFunctional: money("ARS", "10000"),
       categoryId: category("Cambios"),
       effectiveAt: "2026-03-05T12:00:00.000Z",
       description: "between foreign currencies",
     });
+
+    expect((await items())[0]!.draft).toEqual({ kind: "MOVE", accountId: id("Dólares"), toAccountId: crypto, categoryId: category("Cambios"), amount: "10", received: "10", note: "between foreign currencies" });
+  });
+
+  it("gives no draft for what the panel cannot hold", async () => {
+    const { post, postUnlabelled, commands, items, id } = await setup();
+    await post(commands.opening("Banco", "1000"));
+    await post(commands.openingUsd("100"));
+    await postUnlabelled(commands.expense("6", "Comida", "2026-03-08", { description: "with no label" }));
     await post(commands.adjustment("INCREASE", "5", "2026-03-06", { description: "adjusted" }));
-    const rounding = [{ accountId: id("Redondeo"), amount: money("ARS", "4") }];
-    await post(commands.expense("4", "Comida", "2026-03-07", { lines: rounding, description: "on a system account" }));
+    const unreconciled = [{ accountId: id("Diferencia sin conciliar"), amount: money("ARS", "4") }];
+    await post(commands.expense("4", "Comida", "2026-03-07", { lines: unreconciled, description: "on a system account" }));
 
     const list = await items();
 
@@ -221,57 +226,16 @@ describe("getWalletMovements", () => {
     ]);
   });
 
-  it("says a dollar expense with later dollar activity would lose its date", async () => {
+  it("keeps the date of a dollar movement however much its account has moved since", async () => {
     const { post, commands, items } = await setup();
-    await post(commands.openingUsd("100", "100000"));
+    await post(commands.openingUsd("100"));
     await post(commands.expenseUsd("10", "Ocio", "2026-03-05", { description: "earlier" }));
     await post(commands.expenseUsd("10", "Ocio", "2026-03-06", { description: "later" }));
-    await post(commands.expense("10", "Comida", "2026-03-01", { description: "pesos" }));
 
     expect((await items()).map((m) => [m.description, m.keepsDate])).toEqual([
       ["later", true],
-      ["earlier", false],
-      ["pesos", true],
-      ["Saldo inicial en dólares", false],
-    ]);
-  });
-
-  it("asks once per asset account and currency when lots last moved, however many movements there are", async () => {
-    const { world, ledgerId, post, commands, id } = await setup();
-    await post(commands.openingUsd("100", "100000"));
-    await post(commands.buyUsd("1000", "1", "2026-03-02"));
-    await post(commands.expenseUsd("10", "Ocio", "2026-03-05", { description: "earlier" }));
-    await post(commands.expenseUsd("10", "Ocio", "2026-03-06", { description: "later" }));
-    const asked: string[] = [];
-    const uow: UnitOfWork = {
-      listLedgers: (actor) => world.deps.uow.listLedgers(actor),
-      run: (scope, fn, opts) =>
-        world.deps.uow.run(
-          scope,
-          (tx) =>
-            fn({
-              ...tx,
-              lots: {
-                ...tx.lots,
-                lastActivity: (accountId, currency, options) => {
-                  asked.push(`${accountId} ${currency}`);
-                  return tx.lots.lastActivity(accountId, currency, options);
-                },
-              },
-            }),
-          opts,
-        ),
-    };
-
-    const { items } = await getWalletMovements({ ...world.deps, uow }, { ledgerId, actor: OWNER });
-
-    // Not the category: it is no asset. Not the purchase's clearing account either: the dollar account already settles it.
-    expect(asked).toEqual([`${id("Dólares")} USD`]);
-    expect(items.map((m) => [m.description, m.keepsDate])).toEqual([
-      ["later", true],
-      ["earlier", false],
-      ["Movimiento entre cuentas", false],
-      ["Saldo inicial en dólares", false],
+      ["earlier", true],
+      ["Saldo inicial en dólares", true],
     ]);
   });
 

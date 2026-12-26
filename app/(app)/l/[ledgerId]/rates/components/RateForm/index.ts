@@ -1,1 +1,0 @@
-export { RateForm } from "./RateForm";

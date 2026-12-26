@@ -1,19 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { commandSchema, emptyValues, onlyCategoryChanged, rateNeeded, unsupportedReason } from "@/components/OperationForm/utils";
+import { commandSchema, emptyValues, onlyCategoryChanged, rateLine, unsupportedReason } from "@/components/OperationForm/utils";
 import type { Book, OperationType, OperationValues } from "@/components/OperationForm/types";
-import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CARD_ARS, CASH_ARS, EARNINGS, FOOD, SPENDING, WALLET_USD } from "@/lib/testing/accounts";
+import { ACCOUNTS, BANK_ARS, BANK_EUR, BANK_USD, CARD_ARS, CASH_ARS, EARNINGS, FOOD, SPENDING, WALLET_USD, account } from "@/lib/testing/accounts";
 import { CATEGORIES, EXCHANGE, GROCERIES, PAY, PHARMACY, SAVING } from "@/lib/testing/categories";
 import { parsePostCommand, requireUuidAccountIds } from "@/server/application/commands";
 
+const USDC = account(41, { name: "Stable", kind: "ASSET", currency: "USDC" });
+const BTC = account(42, { name: "Coins", kind: "ASSET", currency: "BTC" });
 const book: Book = {
-  accounts: ACCOUNTS,
+  accounts: [...ACCOUNTS, USDC, BTC],
   categories: CATEGORIES,
   currencies: [
     { code: "ARS", scale: 2 },
     { code: "USD", scale: 2 },
     { code: "EUR", scale: 2 },
+    { code: "USDC", scale: 6 },
+    { code: "BTC", scale: 8 },
   ],
-  functional: { code: "ARS", scale: 2 },
 };
 const AT = { date: "2026-12-23", time: "10:00" };
 const values = (over: Partial<OperationValues>): OperationValues => ({ ...emptyValues(), at: AT, description: "Thing", ...over });
@@ -93,27 +96,20 @@ describe("commands", () => {
     expect(command("TRANSFER", { accountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: "50", categoryId: SAVING.id })).toEqual({ ...common, type: "TRANSFER", fromAccountId: BANK_ARS.id, toAccountId: CASH_ARS.id, amount: ars("50") });
   });
 
-  it("conversion: each side in its own currency", () => {
-    expect(command("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_ARS.id, amount: "10", toAmount: "13000", executed: "77", categoryId: EXCHANGE.id })).toEqual({
+  it("conversion: each side in its own currency, and nothing else about their value", () => {
+    expect(command("CONVERSION", { accountId: USDC.id, toAccountId: BTC.id, amount: "1.000", toAmount: "0,0125", categoryId: EXCHANGE.id })).toEqual({
       ...common,
       type: "CONVERSION",
-      fromAccountId: BANK_USD.id,
-      toAccountId: BANK_ARS.id,
-      from: usd("10"),
-      to: ars("13000"),
+      fromAccountId: USDC.id,
+      toAccountId: BTC.id,
+      from: { currency: "USDC", amount: "1000" },
+      to: { currency: "BTC", amount: "0.0125" },
     });
   });
 
-  it("conversion between two foreign currencies can state its value", () => {
-    const swap = { accountId: BANK_USD.id, toAccountId: BANK_EUR.id, amount: "10", toAmount: "9", categoryId: EXCHANGE.id };
-    expect(command("CONVERSION", { ...swap, executed: "13000" })).toMatchObject({ executedFunctional: ars("13000") });
-    expect(command("CONVERSION", swap)).not.toHaveProperty("executedFunctional");
-  });
-
-  it("opening balance: the cost only for a foreign currency", () => {
-    expect(command("OPENING_BALANCE", { accountId: CARD_ARS.id, amount: "5", costKind: "EXPLICIT", cost: "1" })).toEqual({ ...common, type: "OPENING_BALANCE", accountId: CARD_ARS.id, amount: ars("5") });
-    expect(command("OPENING_BALANCE", { accountId: BANK_USD.id, amount: "5", costKind: "EXPLICIT", cost: "6000" })).toMatchObject({ cost: { kind: "EXPLICIT", functional: ars("6000") } });
-    expect(command("OPENING_BALANCE", { accountId: BANK_USD.id, amount: "5", costKind: "ASSUMED_AT_MARKET" })).toMatchObject({ cost: { kind: "ASSUMED_AT_MARKET" } });
+  it("opening balance: the account and the amount, whatever the currency", () => {
+    expect(command("OPENING_BALANCE", { accountId: BANK_USD.id, amount: "500" })).toEqual({ ...common, type: "OPENING_BALANCE", accountId: BANK_USD.id, amount: usd("500") });
+    expect(command("OPENING_BALANCE", { accountId: CARD_ARS.id, amount: "5" })).toEqual({ ...common, type: "OPENING_BALANCE", accountId: CARD_ARS.id, amount: ars("5") });
   });
 
   it("adjustment", () => {
@@ -156,53 +152,35 @@ describe("problems", () => {
     expect(problems("CONVERSION", { accountId: BANK_USD.id, toAccountId: WALLET_USD.id, amount: "1", toAmount: "1" })).toHaveProperty("toAccountId");
   });
 
-  it("asks a foreign opening balance for its cost (R21)", () => {
-    const opening = { accountId: BANK_USD.id, amount: "5" };
-    expect(problems("OPENING_BALANCE", opening)).toHaveProperty("costKind");
-    expect(problems("OPENING_BALANCE", { ...opening, costKind: "EXPLICIT" })).toHaveProperty("cost");
-  });
 });
 
-describe("rates", () => {
-  const spend = { accountId: BANK_USD.id, categoryId: GROCERIES.id, amount: "1" };
+describe("the rate of a conversion", () => {
+  const swap = { accountId: USDC.id, toAccountId: BTC.id, amount: "1.000", toAmount: "0,0125" };
 
-  it("knows which currency the server will look up", () => {
-    const needed = (type: OperationType, over: Partial<OperationValues>) => rateNeeded(type, values(over), book);
-    expect(needed("EXPENSE", spend)).toBe("USD");
-    expect(needed("EXPENSE", { accountId: BANK_ARS.id })).toBeUndefined();
-    expect(needed("TRANSFER", { accountId: BANK_USD.id })).toBeUndefined();
-    expect(needed("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_ARS.id })).toBeUndefined();
-    expect(needed("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_EUR.id })).toBe("USD");
-    expect(needed("CONVERSION", { accountId: BANK_USD.id, toAccountId: BANK_EUR.id, executed: "5" })).toBeUndefined();
-    expect(needed("OPENING_BALANCE", { accountId: BANK_USD.id, costKind: "EXPLICIT" })).toBeUndefined();
-    expect(needed("OPENING_BALANCE", { accountId: BANK_USD.id, costKind: "ASSUMED_AT_MARKET" })).toBe("USD");
-    expect(needed("ADJUSTMENT", { accountId: BANK_USD.id, direction: "INCREASE" })).toBe("USD");
-    expect(needed("ADJUSTMENT", { accountId: BANK_USD.id, direction: "DECREASE" })).toBeUndefined();
+  it("is worked out from the two amounts, pricing one unit of the dearer currency", () => {
+    expect(rateLine(values(swap), book)).toBe("1 BTC = 80.000 USDC");
+    expect(rateLine(values({ accountId: BANK_USD.id, toAccountId: BANK_EUR.id, amount: "10", toAmount: "9" }), book)).toMatch(/^1 EUR = 1,11111111 USD$/);
   });
 
-  it("sends an override with its reason, and never one typed for another currency", () => {
-    const override = { overrideBase: "USD", overrideRate: "1.300,123456", overrideReason: "Paid at the kiosk" };
-    expect(command("EXPENSE", { ...spend, ...override })).toMatchObject({ rateOverrides: [{ base: "USD", quote: "ARS", rate: "1300.123456", reason: "Paid at the kiosk" }] });
-    expect(command("EXPENSE", { ...spend, ...override, accountId: BANK_EUR.id })).not.toHaveProperty("rateOverrides");
-  });
-
-  it("requires a rate above zero and a reason", () => {
-    expect(problems("EXPENSE", { ...spend, overrideBase: "USD", overrideRate: "0" })).toEqual({
-      overrideRate: "Ingrese un tipo de cambio mayor que cero, por ejemplo 1.250,50.",
-      overrideReason: "Indique por qué corresponde este tipo de cambio.",
-    });
+  it.each<[string, Partial<OperationValues>]>([
+    ["an amount is missing", { toAmount: "" }],
+    ["an amount is zero", { amount: "0" }],
+    ["an amount cannot be read", { amount: "1,2,3" }],
+    ["an account is missing", { toAccountId: null }],
+    ["both accounts hold one currency", { accountId: BANK_USD.id, toAccountId: WALLET_USD.id }],
+  ])("is not shown while %s", (_why, over) => {
+    expect(rateLine(values({ ...swap, ...over }), book)).toBeUndefined();
   });
 });
 
 describe("only the category changed", () => {
-  const original = { at: AT, description: "Lunch", accountId: BANK_USD.id, categoryId: GROCERIES.id, amount: "1234,5", overrideBase: "USD", overrideRate: "1500,125" };
-  // The reason of a rate is in no record, so the form asks for it again: typing it changes nothing.
-  const open = values({ ...original, overrideReason: "typed again" });
+  const original = { at: AT, description: "Lunch", accountId: BANK_USD.id, categoryId: GROCERIES.id, amount: "1234,5" };
+  const open = values(original);
   const changed = (over: Partial<OperationValues>) => onlyCategoryChanged({ ...open, ...over }, original);
 
   it("is so when another category is all that differs, however the figures are written", () => {
     expect(changed({ categoryId: PHARMACY.id })).toBe(true);
-    expect(changed({ categoryId: PHARMACY.id, amount: "1.234,50", overrideRate: "1.500,125", description: " Lunch " })).toBe(true);
+    expect(changed({ categoryId: PHARMACY.id, amount: "1.234,50", description: " Lunch " })).toBe(true);
   });
 
   it("is not so with the category left as it was", () => {
@@ -215,9 +193,9 @@ describe("only the category changed", () => {
     ["account", { accountId: BANK_ARS.id }],
     ["date", { at: { ...AT, date: "2026-12-22" } }],
     ["time", { at: { ...AT, time: "10:01" } }],
-    ["rate", { overrideRate: "1600" }],
-    ["rate being dropped", { overrideBase: null }],
-    ["stated value", { executed: "5" }],
+    ["destination", { toAccountId: BANK_EUR.id }],
+    ["received amount", { toAmount: "5" }],
+    ["direction", { direction: "INCREASE" }],
   ])("is not so when the %s changed too", (_what, over) => {
     expect(changed({ categoryId: PHARMACY.id, ...over })).toBe(false);
   });

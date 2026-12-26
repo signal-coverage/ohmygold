@@ -2,13 +2,13 @@ import { z } from "zod";
 import { UNCATEGORIZED, type CategoryColourKey, type CategoryIconKey } from "@/server/application/categories/consts";
 import { parsePostCommand, type OperationType, type PostCommand } from "@/server/application/commands";
 import { LedgerNotFoundError, StoreInvariantError } from "@/server/application/errors";
-import type { AccountInfo, Actor, LedgerTx, OperationRecord } from "@/server/application/ports";
+import type { AccountInfo, Actor, OperationRecord } from "@/server/application/ports";
 import { parseInput, type UseCaseDeps } from "@/server/application/use-cases/deps";
 import type { Figure } from "@/server/application/use-cases/get-wallet-overview";
 import { categoryOf, reportBase, type ReportContext } from "@/server/application/use-cases/reports-shared";
 import { isBooksAccount, isMoney } from "@/server/application/wallet/accounts";
 import { liveEntries } from "@/server/application/wallet/live-entries";
-import { reversalDateFor, type LotActivity } from "@/server/application/wallet/reversal-date";
+import { reversalDateFor } from "@/server/application/wallet/reversal-date";
 import { d, type PostedEntry } from "@/server/domain";
 
 const schema = z.object({
@@ -57,7 +57,6 @@ export interface GetWalletMovementsInput {
 
 interface Books extends Pick<ReportContext, "categories" | "labels"> {
   accounts: ReadonlyMap<string, AccountInfo>;
-  functional: string;
 }
 
 interface LiveOperation {
@@ -87,7 +86,6 @@ export async function getWalletMovements(deps: UseCaseDeps, input: GetWalletMove
         accounts: new Map(accounts.map((a) => [a.id, a])),
         categories: new Map(categories.map((c) => [c.id, c])),
         labels,
-        functional: ledger.functional.code,
       };
 
       const byId = new Map(operations.map((o) => [o.id, o]));
@@ -99,35 +97,11 @@ export async function getWalletMovements(deps: UseCaseDeps, input: GetWalletMove
         })
         .sort(newestFirst);
 
-      const activity = lotActivityOnce(tx, books);
-      const items: WalletMovement[] = [];
-      for (const found of live.slice(0, limit)) {
-        const keepsDate = (await reversalDateFor(activity, ledger, found.entry)) !== undefined;
-        items.push(movementOf(books, found, keepsDate));
-      }
+      const items = live.slice(0, limit).map((found) => movementOf(books, found, reversalDateFor(ledger, found.entry) !== undefined));
       return { items, hasMore: live.length > limit };
     },
     { isolation: "REPEATABLE_READ_READ_ONLY" },
   );
-}
-
-/**
- * When lots last moved, read once per account and currency: many movements share them, and each read is a round trip to the
- * database. Only an asset holds lots, so no other account is asked about.
- */
-function lotActivityOnce(tx: LedgerTx, books: Books): LotActivity {
-  const read = new Map<string, Promise<Date | null>>();
-  return {
-    lots: {
-      lastActivity(accountId, currency) {
-        if (accountOf(books, accountId).kind !== "ASSET") return Promise.resolve(null);
-        const key = `${accountId} ${currency}`;
-        const latest = read.get(key) ?? tx.lots.lastActivity(accountId, currency);
-        read.set(key, latest);
-        return latest;
-      },
-    },
-  };
 }
 
 const firstRecorded = (operation: OperationRecord): number => (operation.originalRecordedAt ?? operation.recordedAt).getTime();
@@ -201,9 +175,9 @@ function figuresOf(books: Books, command: PostCommand, entry: PostedEntry): Figu
 }
 
 /**
- * For a labelled movement only. The panel holds an expense or an income, or a move, between accounts it offers (open ones),
- * with the functional currency on at least one side of an exchange. It files the other side of an expense or an income on
- * the books' own account, so one recorded elsewhere has no draft: saving it would move the amount unseen.
+ * For a labelled movement only. The panel holds an expense or an income, or a move, between accounts it offers (open ones).
+ * It files the other side of an expense or an income on the books' own account, so one recorded elsewhere has no draft:
+ * saving it would move the amount unseen.
  */
 function draftOf(books: Books, command: PostCommand, categoryId: string, note: string): WalletDraft | undefined {
   const holdsMoney = (id: string) => {
@@ -227,10 +201,8 @@ function draftOf(books: Books, command: PostCommand, categoryId: string, note: s
       return categorized("INCOME", command.assetAccountId, command.incomeLines);
     case "TRANSFER":
       return moved(command.fromAccountId, command.toAccountId, command.amount.amount, "");
-    case "CONVERSION": {
-      const exchangesFunctional = command.from.currency === books.functional || command.to.currency === books.functional;
-      return !exchangesFunctional ? undefined : moved(command.fromAccountId, command.toAccountId, command.from.amount, command.to.amount);
-    }
+    case "CONVERSION":
+      return moved(command.fromAccountId, command.toAccountId, command.from.amount, command.to.amount);
     default:
       return undefined;
   }

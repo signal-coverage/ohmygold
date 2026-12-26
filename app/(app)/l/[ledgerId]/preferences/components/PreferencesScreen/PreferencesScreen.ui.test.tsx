@@ -11,7 +11,6 @@ describe("Ajustes", () => {
     expect(screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Cuentas", `/l/${LEDGER_A}/accounts`],
       ["Categorías", `/l/${LEDGER_A}/categories`],
-      ["Tipos de cambio", `/l/${LEDGER_A}/rates`],
       ["Saldos declarados", `/l/${LEDGER_A}/assertions`],
       ["Importar y exportar", `/l/${LEDGER_A}/import-export`],
       ["Configuración", `/l/${LEDGER_A}/settings`],

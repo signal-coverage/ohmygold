@@ -19,9 +19,9 @@ beforeEach(async () => {
 
 const base = () => ({ ledgerId: w.ledgerId, actor: OWNER });
 const category = async (name: string, type: CategoryType = "EXPENSE") => (await createCategory(w.world.deps, { ...base(), type, name, icon: "food", colour: "orange" })).id;
-const post = (command: unknown, categoryId?: string) => postOperation(w.world.deps, { ...base(), command, ...(categoryId !== undefined && { categoryId }) });
+const post = (command: unknown, categoryId?: string) => postOperation(w.world.deps, { ...base(), command, confirmed: true, ...(categoryId !== undefined && { categoryId }) });
 const correct = (operationId: string, replacement: unknown, categoryId?: string) =>
-  correctOperation(w.world.deps, { ...base(), operationId, reason: "wrong", replacement, ...(categoryId !== undefined && { categoryId }) });
+  correctOperation(w.world.deps, { ...base(), operationId, reason: "wrong", replacement, confirmed: true, ...(categoryId !== undefined && { categoryId }) });
 const labelOf = (operationId: string) => w.run("read", (tx) => tx.categories.labelOf(operationId));
 const operationCount = () => w.run("read", async (tx) => (await tx.operations.all()).length);
 /** An expense recorded before the category was required: nothing can post one now. */

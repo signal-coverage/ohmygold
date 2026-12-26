@@ -19,6 +19,22 @@ function plannedAfter<T>(change: (data: WorkbookData) => T) {
 const category = (data: WorkbookData, name: string): CategoryRow => data.categories.find((c) => c.name === name)!;
 const operation = (data: WorkbookData, type: OperationRow["type"]): OperationRow => data.operations.find((o) => o.type === type)!;
 
+describe("planImport, on a value a payload states", () => {
+  it.each([
+    ["rateOverrides", "INCOME", [{ base: "USDC", quote: "ARS", rate: "1200", reason: "x" }]],
+    ["cost", "OPENING_BALANCE", { kind: "ASSUMED_AT_MARKET" }],
+    ["executedFunctional", "CONVERSION", { currency: "ARS", amount: "1250000" }],
+  ] as const)("refuses %s at its row: a payload holds only amounts", (key, type, value) => {
+    const { plan, issues, damaged } = plannedAfter((data) => {
+      const row = operation(data, type);
+      row.payload[key] = value;
+      return row.at.row;
+    });
+    expect(plan).toBeUndefined();
+    expect(issues).toEqual([{ sheet: "Operaciones", row: damaged, column: expect.any(String), message: expect.stringContaining(key) }]);
+  });
+});
+
 describe("planImport, on categories", () => {
   it("takes the categories and labels of an export", () => {
     const { plan, issues } = plannedAfter(() => undefined);

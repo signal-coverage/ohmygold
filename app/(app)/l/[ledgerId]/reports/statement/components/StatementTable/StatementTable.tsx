@@ -3,14 +3,12 @@
 import { LedgerAmount } from "@/components/LedgerAmount";
 import { Table } from "@/components/ui/Table";
 import { formatLocalDate } from "@/lib/format";
-import { useCurrentLedger } from "@/lib/ledger/currentLedger";
 import { typeLabel } from "@/lib/operations/labels";
 import { OPERATION, TYPE } from "./styles";
 import type { StatementTableProps } from "./types";
-import { statementMeasures, statementRows } from "./utils";
+import { statementRows } from "./utils";
 
-export function StatementTable({ statement, accountName }: StatementTableProps) {
-  const measures = statementMeasures(statement.currency, useCurrentLedger().ledger.functionalCurrency);
+export function StatementTable({ statement, accountName, currency }: StatementTableProps) {
   return (
     <Table
       label={`Extracto de ${accountName}`}
@@ -32,25 +30,20 @@ export function StatementTable({ statement, accountName }: StatementTableProps) 
               </span>
             ),
         },
-        ...measures.flatMap(({ id, amountHeader, balanceHeader, currency }) => [
-          {
-            id: `${id}-amount`,
-            header: amountHeader,
-            align: "end" as const,
-            cell: (row: ReturnType<typeof statementRows>[number]) => row.line && <LedgerAmount value={row.line[id]} currency={currency} signDisplay="always" isCurrencyHidden />,
-          },
-          {
-            id: `${id}-balance`,
-            header: balanceHeader,
-            align: "end" as const,
-            cell: (row: ReturnType<typeof statementRows>[number]) => <LedgerAmount value={row.balance[id]} currency={currency} isCurrencyHidden />,
-          },
-        ]),
+        {
+          id: "amount",
+          header: `Importe (${currency})`,
+          align: "end",
+          cell: ({ line }) => line && <LedgerAmount value={line.amount} currency={currency} signDisplay="always" isCurrencyHidden />,
+        },
+        {
+          id: "balance",
+          header: `Saldo (${currency})`,
+          align: "end",
+          cell: (row) => <LedgerAmount value={row.balance} currency={currency} isCurrencyHidden />,
+        },
       ]}
-      footer={{
-        operation: "Saldo final",
-        ...Object.fromEntries(measures.map(({ id, currency }) => [`${id}-balance`, <LedgerAmount key={id} value={statement.closing[id]} currency={currency} isCurrencyHidden />])),
-      }}
+      footer={{ operation: "Saldo final", balance: <LedgerAmount value={statement.closing} currency={currency} isCurrencyHidden /> }}
     />
   );
 }

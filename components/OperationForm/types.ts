@@ -26,9 +26,12 @@ export interface OperationDraft {
 /** What a submit comes to: an operation to record, or only another category for the one being corrected. */
 export type OperationSubmission = OperationDraft | { relabelTo: string };
 
-/** What travels beside the command: a category is a label on the movement, not part of it. */
+/** What travels beside the command: none of it is part of what the operation records. */
 export interface OperationExtra {
+  /** A category is a label on the movement. */
   categoryId?: string;
+  /** The person accepted leaving money below zero. */
+  confirmed: boolean;
 }
 
 /** The fields of every type of operation. Each type shows and sends only its own. */
@@ -42,16 +45,8 @@ export interface OperationValues {
   categoryId: string | null;
   amount: string;
   toAmount: string;
-  /** What a conversion between two foreign currencies was worth in the ledger's own. */
-  executed: string;
-  costKind: string | null;
-  cost: string;
   direction: string | null;
   reason: string;
-  /** The currency the override was typed for. Null while the recorded rate is used. */
-  overrideBase: string | null;
-  overrideRate: string;
-  overrideReason: string;
 }
 
 /** What the form knows of the ledger. */
@@ -60,11 +55,8 @@ export interface Book {
   /** Every type together. */
   categories: readonly CategoryListItem[];
   currencies: readonly Scaled[];
-  functional: Scaled;
   /** The instant of the operation being corrected. */
   originalAt?: string;
-  /** What the books valued it at, when that cannot be told from a value stated by hand. */
-  originalValue?: string;
 }
 
 export interface OperationFormProps {
@@ -72,7 +64,7 @@ export interface OperationFormProps {
   accounts: readonly Account[];
   categories: readonly CategoryListItem[];
   /** The operation being corrected; without it the form starts empty. */
-  original?: { values: Partial<OperationValues>; effectiveAt: string; bookedValue?: string };
+  original?: { values: Partial<OperationValues>; effectiveAt: string };
   submitLabel: string;
   /** Reject to keep the form open with the reason. */
   onSubmit: (command: OperationCommand, extra: OperationExtra) => Promise<unknown>;

@@ -1,1 +1,0 @@
-export { RatesScreen } from "./RatesScreen";

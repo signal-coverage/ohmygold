@@ -16,6 +16,7 @@ export function RemoveForm(props: RemoveFormProps) {
       isSubmitting={form.isSubmitting}
       readOnlyReason={readOnlyReason}
       error={form.formError}
+      belowZero={form.belowZero}
     >
       <p>El movimiento dejará de contar en sus saldos. No se borra: queda en el historial.</p>
       {warning !== undefined && <Alert tone="warning" title={warning} />}

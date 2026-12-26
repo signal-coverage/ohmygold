@@ -15,9 +15,9 @@ const preview = (over: Partial<WorkbookPreview> = {}): WorkbookPreview => ({
   ok: true,
   issues: [],
   warnings: [],
-  functionalCurrency: "ARS",
-  summary: { accounts: 9, operations: 12, reversals: 2, rates: 3, entries: 14 },
-  balances: [{ accountKey: "ACC-2", accountName: "Bank USD", currency: "USD", native: "1500.5", functional: "-1800600.25" }],
+  summary: { accounts: 9, operations: 12, reversals: 2, entries: 14 },
+  balances: [{ accountKey: "ACC-2", accountName: "Bank USD", currency: "USD", native: "1500.5" }],
+  belowZero: [],
   target: { ledgerId: LEDGER_A, lastSeq: "14" },
   ...over,
 });
@@ -67,6 +67,12 @@ describe("what a workbook is", () => {
     await setup();
     expect(screen.getByText("Un archivo de Excel es una copia, no un respaldo")).toBeInTheDocument();
     expect(screen.getByText(/suma de verificación detectan daños, no autenticidad/)).toBeInTheDocument();
+  });
+
+  it("names no rate or display currency among what it holds", async () => {
+    await setup();
+    expect(screen.getByText(/cuentas, categorías y operaciones, incluidas las anulaciones/)).toBeInTheDocument();
+    expect(screen.queryByText(/tipos de cambio|moneda de visualización/i)).not.toBeInTheDocument();
   });
 
   it("shows the file this ledger came from, or that it came from none", async () => {
@@ -162,11 +168,12 @@ describe("the report", () => {
     expect(title).toHaveFocus();
     expect(screen.getByText(/Todavía no se guardó nada/)).toBeInTheDocument();
     expect(screen.getByText("Operaciones").nextElementSibling).toHaveTextContent("12");
+    expect(screen.queryByText("Tipos de cambio")).not.toBeInTheDocument();
     expect(screen.queryByText(/Libro actual:/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "No se traslada" })).not.toBeInTheDocument();
-    const row = within(screen.getByRole("table", { name: "Saldos después de la importación" })).getByRole("row", { name: /Bank USD/ });
-    expect(row).toHaveTextContent("1.500,50 USD");
-    expect(row).toHaveTextContent("-1.800.600,25 ARS");
+    const table = within(screen.getByRole("table", { name: "Saldos después de la importación" }));
+    expect(table.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Cuenta", "Saldo"]);
+    expect(table.getByRole("row", { name: /Bank USD/ })).toHaveTextContent("1.500,50 USD");
     expect(sentTo("preview")).toEqual([{ file: expect.any(File), name: "Copy" }]);
     expect(sentTo("import")).toEqual([]);
   });
@@ -178,6 +185,31 @@ describe("the report", () => {
     expect(await screen.findByText("Ya importó este archivo")).toBeInTheDocument();
     expect(screen.getByText(/20 dic 2026, 12:00/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Importar" })).toBeInTheDocument();
+  });
+
+  it("lists the accounts that would be left below zero, and still lets the file in", async () => {
+    answers.preview = () =>
+      Response.json(
+        preview({
+          belowZero: [
+            { accountKey: "ACC-3", accountName: "Efectivo", currency: "ARS", balance: "-500" },
+            { accountKey: "ACC-4", accountName: "Wallet", currency: "USDC", balance: "-1.25" },
+          ],
+        }),
+      );
+    await setup();
+    await check();
+    const notice = (await screen.findByText("Cuentas que quedan en negativo")).closest<HTMLElement>('[role="status"]');
+    expect(notice).toHaveTextContent("Efectivo: -500,00 ARS");
+    expect(notice).toHaveTextContent("Wallet: -1,25 USDC");
+    expect(screen.getByRole("button", { name: "Importar" })).toBeInTheDocument();
+  });
+
+  it("says nothing of balances below zero when there are none", async () => {
+    await setup();
+    await check();
+    await screen.findByRole("heading", { name: "El archivo se puede importar" });
+    expect(screen.queryByText("Cuentas que quedan en negativo")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -329,8 +361,8 @@ describe("replacing the ledger", () => {
     await check({ replace: true });
     const list = within(await screen.findByRole("list", { name: "No se traslada" }));
     const items = list.getAllByRole("listitem").map((item) => item.textContent);
-    expect(items).toHaveLength(6);
-    for (const [i, what] of [/bloqueo de período.*períodos cerrados.*vuelva a definir/i, /saldos declarados/i, /tipos de cambio.*moneda de visualización/i, /demás miembros.*roles/i, /historial de auditoría/i, /etiquetas/i].entries()) expect(items[i]).toMatch(what);
+    expect(items).toHaveLength(5);
+    for (const [i, what] of [/bloqueo de período.*períodos cerrados.*vuelva a definir/i, /saldos declarados/i, /demás miembros.*roles/i, /historial de auditoría/i, /etiquetas/i].entries()) expect(items[i]).toMatch(what);
   });
 
   it.each([

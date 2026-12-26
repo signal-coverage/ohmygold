@@ -1,13 +1,12 @@
 "use client";
 
 import { LedgerAmount } from "@/components/LedgerAmount";
-import { PartialLabel } from "@/components/PartialLabel";
 import { Table } from "@/components/ui/Table";
 import { formatMonth } from "@/lib/format";
 import type { MonthTableProps } from "./types";
 
 /** One row per month and a total, all in one currency. */
-export function MonthTable<Id extends string>({ label, currency, columns, months, total, incompleteMonths }: MonthTableProps<Id>) {
+export function MonthTable<Id extends string>({ label, currency, columns, months, total }: MonthTableProps<Id>) {
   const amount = (value: string, signDisplay?: "always") => <LedgerAmount value={value} currency={currency} signDisplay={signDisplay} isCurrencyHidden />;
   return (
     <Table
@@ -19,7 +18,7 @@ export function MonthTable<Id extends string>({ label, currency, columns, months
           id: "month",
           header: "Mes",
           isRowHeader: true,
-          cell: (row) => <PartialLabel isIncomplete={incompleteMonths?.has(row.month) ?? false}>{formatMonth(row.month)}</PartialLabel>,
+          cell: (row) => formatMonth(row.month),
         },
         ...columns.map(({ id, header, signDisplay }) => ({
           id,
@@ -29,7 +28,7 @@ export function MonthTable<Id extends string>({ label, currency, columns, months
         })),
       ]}
       footer={{
-        month: <PartialLabel isIncomplete={(incompleteMonths?.size ?? 0) > 0}>Total</PartialLabel>,
+        month: "Total",
         ...Object.fromEntries(columns.map(({ id, signDisplay }) => [id, amount(total[id], signDisplay)])),
       }}
     />

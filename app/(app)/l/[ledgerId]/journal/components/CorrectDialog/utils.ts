@@ -15,10 +15,10 @@ const typed = (amount: string) => toInputText(amount.replace("-", ""));
 /**
  * The form values of a recorded operation, read back from its movements: the API does not serve the stored command.
  * Undefined when the form cannot hold them: several income or expense lines, or one on an account other than the books'
- * own, where saving would move the amount unseen. The reasons of an adjustment and of a rate given for the operation are
- * not in the journal, so they stay empty and the form asks for them.
+ * own, where saving would move the amount unseen. The reason of an adjustment is not in the journal, so it stays empty
+ * and the form asks for it.
  */
-export function originalValues(item: JournalItem, accounts: readonly Account[], { functional }: { functional: string }): OriginalOperation | undefined {
+export function originalValues(item: JournalItem, accounts: readonly Account[]): OriginalOperation | undefined {
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const kindOf = (p: Posting) => byId.get(p.accountId)?.kind;
   const isOwn = (p: Posting) => {
@@ -32,12 +32,10 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
 
   const isOnBooks = (p: Posting, key: string) => byId.get(p.accountId)?.systemKey === key;
 
-  const overridden = item.postings.find((p) => p.rateOrigin === "USER_OVERRIDE");
   const common: Partial<OperationValues> = {
     at: toLocalDateTime(item.effectiveAt),
     description: item.description,
     categoryId: item.category?.id ?? null,
-    ...(overridden && { overrideBase: overridden.currency, overrideRate: typed(overridden.rate) }),
   };
   const [first] = held;
   if (first === undefined) return undefined;
@@ -58,21 +56,11 @@ export function originalValues(item: JournalItem, accounts: readonly Account[], 
     case "CONVERSION": {
       const to = held.find((p) => !isCredit(p));
       const from = held.find(isCredit);
-      // The clearing account holds the converted amount at its executed value; the account it left holds it at carrying cost.
-      const cleared = item.postings.find((p) => !isOwn(p) && kindOf(p) === "ASSET" && !isCredit(p));
-      if (to === undefined || from === undefined || cleared === undefined) return undefined;
-      const isBetweenForeign = from.currency !== functional && to.currency !== functional;
-      return {
-        type: "CONVERSION",
-        values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: typed(cleared.amount), toAmount: typed(to.amount) },
-        // The journal marks a stated value and one from the rate table alike, and the latter must not be sent for other amounts.
-        ...(isBetweenForeign && { bookedValue: cleared.functionalAmount }),
-      };
+      if (to === undefined || from === undefined) return undefined;
+      return { type: "CONVERSION", values: { ...common, accountId: from.accountId, toAccountId: to.accountId, amount: typed(from.amount), toAmount: typed(to.amount) } };
     }
-    case "OPENING_BALANCE": {
-      const cost = first.rateSource === "EXPLICIT_COST" ? { costKind: "EXPLICIT", cost: typed(first.functionalAmount) } : { costKind: "ASSUMED_AT_MARKET" };
-      return { type: "OPENING_BALANCE", values: { ...common, accountId: first.accountId, amount: typed(first.amount), ...(first.currency !== functional && cost) } };
-    }
+    case "OPENING_BALANCE":
+      return { type: "OPENING_BALANCE", values: { ...common, accountId: first.accountId, amount: typed(first.amount) } };
     case "ADJUSTMENT":
       return { type: "ADJUSTMENT", values: { ...common, accountId: first.accountId, amount: typed(first.amount), direction: isCredit(first) ? "DECREASE" : "INCREASE" } };
     default:

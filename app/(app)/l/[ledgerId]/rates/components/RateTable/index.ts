@@ -1,1 +1,0 @@
-export { RateTable } from "./RateTable";

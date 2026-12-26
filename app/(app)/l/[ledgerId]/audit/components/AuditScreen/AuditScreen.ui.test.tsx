@@ -45,7 +45,7 @@ describe("the integrity check", () => {
       ...CLEAN,
       findings: [
         { code: "ASSERTION_MISMATCH", accountId: BANK_ARS.id, message: "Se declaró 1000 y la contabilidad da 988.5 al 2026-12-01T13:00:00.000Z" },
-        { code: "RATE_MISMATCH", accountId: CASH_ARS.id, entryId: uuid(9), message: "Posting x: functional 1 differs from 2" },
+        { code: "CURRENCY_NOT_NETTED", accountId: CASH_ARS.id, entryId: uuid(9), message: "Entry x has a net of 1 USD" },
         { code: "AUDIT_CHAIN_BROKEN", message: "The audit hash chain does not verify" },
       ],
     }));

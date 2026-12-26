@@ -3,7 +3,7 @@ import "@/server/application/zod-locale";
 import { getDeps } from "@/server/api/composition";
 import { toTrpcError } from "@/server/api/errors";
 import { withWallClock } from "@/server/api/wall-clock";
-import { ApplicationError } from "@/server/application/errors";
+import { ApplicationError, BalanceBelowZeroError } from "@/server/application/errors";
 import type { Actor } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { DomainError } from "@/server/domain";
@@ -29,7 +29,9 @@ const t = initTRPC.context<Context>().create({
   errorFormatter({ shape, error }) {
     const cause = error.cause;
     const appCode = cause instanceof ApplicationError || cause instanceof DomainError ? cause.code : undefined;
-    return { ...shape, data: { ...shape.data, appCode } };
+    // What the screen needs to ask before going below zero.
+    const belowZero = cause instanceof BalanceBelowZeroError ? cause.accounts : undefined;
+    return { ...shape, data: { ...shape.data, appCode, ...(belowZero !== undefined && { belowZero }) } };
   },
 });
 

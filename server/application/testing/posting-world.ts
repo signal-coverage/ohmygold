@@ -4,11 +4,9 @@ import { defaultCategories } from "@/server/application/testing/default-categori
 import { testWorld } from "@/server/application/testing/deps";
 import { OWNER, SEEDED } from "@/server/application/testing/fixtures";
 import { postOperation } from "@/server/application/use-cases/post-operation";
-import { d } from "@/server/domain";
 
 /**
- * A seeded ledger (ARS functional, owner u1) with one extra ARS account, a USDC/ARS rate of 1200 effective
- * 2026-03-09, a manual clock at 2026-03-10T15:00Z, and builders for valid commands. For use-case tests.
+ * A seeded ledger (owner u1) with one extra ARS account, a manual clock at 2026-03-10T15:00Z, and builders for valid commands. For use-case tests.
  */
 export const NOON = "2026-03-10T12:00:00.000Z";
 
@@ -20,7 +18,6 @@ export async function setupPostingWorld() {
     const all = await tx.accounts.all();
     const id = (name: string) => all.find((a) => a.name === name)!.id;
     const savings = (await tx.accounts.create({ id: randomUUID(), kind: "ASSET", name: "Savings ARS", subtype: "BANK", currency: "ARS", openedAt: "2026-01-01" })).id;
-    await tx.rates.add({ id: randomUUID(), base: "USDC", quote: "ARS", rate: d("1200"), effectiveAt: new Date("2026-03-09T00:00:00.000Z"), source: "MANUAL", sourceType: "MANUAL" });
     return { cash: id(SEEDED.cashArs), bank: id(SEEDED.bankUsdc), salary: id(SEEDED.salary), food: id(SEEDED.food), savings };
   });
 
@@ -63,14 +60,15 @@ export async function setupPostingWorld() {
   };
 
   const filed = defaultCategories(world.unitOfWork, ledgerId, OWNER);
-  /** Posts `command` under `categoryId`, or else under a category of its type when the type takes one. */
-  const post = async (command: unknown, actor: Actor = OWNER, categoryId?: string) =>
-    postOperation(world.deps, { ledgerId, actor, command, ...(categoryId !== undefined ? { categoryId } : await filed(command)) });
+  /**
+   * Posts `command` under `categoryId`, or else under a category of its type when the type takes one. It is confirmed
+   * unless said otherwise: going below zero is no concern of most tests.
+   */
+  const post = async (command: unknown, actor: Actor = OWNER, categoryId?: string, confirmed = true) =>
+    postOperation(world.deps, { ledgerId, actor, command, confirmed, ...(categoryId !== undefined ? { categoryId } : await filed(command)) });
   const stats = () =>
     run("read", async (tx) => ({
       entries: (await tx.entries.all()).length,
-      lots: await tx.lots.all(),
-      consumptions: (await tx.lots.allConsumptions()).length,
       audit: (await tx.audit.all()).length,
       lastSeq: (await tx.ledgers.get())?.lastSeq,
       accounts: (await tx.accounts.all()).length,

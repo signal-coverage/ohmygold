@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { acct, entry, rate } from "@/server/domain/reports/fixtures";
+import { acct, entry } from "@/server/domain/reports/fixtures";
 import { nativeBalances } from "@/server/domain/reports/balances";
-import { visibleEntries, visibleRates } from "@/server/domain/reports/scope";
+import { visibleEntries } from "@/server/domain/reports/scope";
 
 describe("visibleEntries", () => {
   const entries = [
-    entry({ id: "e1", seq: 1, at: "2026-03-01T12:00:00Z", lines: [["bank", "ARS", "100", "100"], ["sal", "ARS", "-100", "-100"]] }),
-    entry({ id: "e2", seq: 2, at: "2026-03-20T12:00:00Z", lines: [["bank", "ARS", "50", "50"], ["sal", "ARS", "-50", "-50"]] }),
-    entry({ id: "e3", seq: 3, at: "2026-03-05T12:00:00Z", kind: "REVERSAL", reverses: "e1", lines: [["bank", "ARS", "-100", "-100"], ["sal", "ARS", "100", "100"]] }),
+    entry({ id: "e1", seq: 1, at: "2026-03-01T12:00:00Z", lines: [["bank", "ARS", "100"], ["sal", "ARS", "-100"]] }),
+    entry({ id: "e2", seq: 2, at: "2026-03-20T12:00:00Z", lines: [["bank", "ARS", "50"], ["sal", "ARS", "-50"]] }),
+    entry({ id: "e3", seq: 3, at: "2026-03-05T12:00:00Z", kind: "REVERSAL", reverses: "e1", lines: [["bank", "ARS", "-100"], ["sal", "ARS", "100"]] }),
   ];
   const recorded = new Map([
     ["op-e1", new Date("2026-03-01T13:00:00Z")],
@@ -29,32 +29,24 @@ describe("visibleEntries", () => {
   });
 });
 
-describe("visibleRates", () => {
-  it("keeps only rates created by the recorded cut-off", () => {
-    const rates = [rate("r1", "USDC", "ARS", "1000", "2026-03-01T00:00:00Z"), rate("r2", "USDC", "ARS", "1100", "2026-03-01T00:00:00Z", { created: "2026-03-08T00:00:00Z", supersedes: "r1" })];
-    expect(visibleRates(rates, new Date("2026-03-05T00:00:00Z")).map((r) => r.id)).toEqual(["r1"]);
-    expect(visibleRates(rates).map((r) => r.id)).toEqual(["r1", "r2"]);
-  });
-});
-
 describe("nativeBalances", () => {
   const accounts = [acct("bank", "ASSET", { currency: "ARS", name: "Bank" }), acct("sal", "INCOME", { name: "Salary" }), acct("idle", "ASSET", { currency: "ARS", name: "Idle" })];
 
-  it("sums native and functional per account, debit positive, ordered by kind then name", () => {
-    const e = [entry({ id: "e1", seq: 1, at: "2026-03-01T12:00:00Z", lines: [["bank", "ARS", "100.50", "100.50"], ["sal", "ARS", "-100.50", "-100.50"]] })];
+  it("sums per account, debit positive, ordered by kind then name", () => {
+    const e = [entry({ id: "e1", seq: 1, at: "2026-03-01T12:00:00Z", lines: [["bank", "ARS", "100.50"], ["sal", "ARS", "-100.50"]] })];
     expect(nativeBalances(e, accounts)).toEqual([
-      { accountId: "bank", name: "Bank", kind: "ASSET", currency: "ARS", native: "100.5", functional: "100.5" },
-      { accountId: "sal", name: "Salary", kind: "INCOME", native: "-100.5", functional: "-100.5" },
+      { accountId: "bank", name: "Bank", kind: "ASSET", currency: "ARS", native: "100.5" },
+      { accountId: "sal", name: "Salary", kind: "INCOME", native: "-100.5" },
     ]);
   });
 
   it("nets a reversed pair to zero but still lists the account (R10)", () => {
     const e = [
-      entry({ id: "e1", seq: 1, at: "2026-03-01T12:00:00Z", lines: [["bank", "ARS", "100", "100"], ["sal", "ARS", "-100", "-100"]] }),
-      entry({ id: "e2", seq: 2, at: "2026-03-02T12:00:00Z", kind: "REVERSAL", reverses: "e1", lines: [["bank", "ARS", "-100", "-100"], ["sal", "ARS", "100", "100"]] }),
+      entry({ id: "e1", seq: 1, at: "2026-03-01T12:00:00Z", lines: [["bank", "ARS", "100"], ["sal", "ARS", "-100"]] }),
+      entry({ id: "e2", seq: 2, at: "2026-03-02T12:00:00Z", kind: "REVERSAL", reverses: "e1", lines: [["bank", "ARS", "-100"], ["sal", "ARS", "100"]] }),
     ];
     const lines = nativeBalances(e, accounts);
-    expect(lines.map((l) => [l.accountId, l.native, l.functional])).toEqual([["bank", "0", "0"], ["sal", "0", "0"]]);
+    expect(lines.map((l) => [l.accountId, l.native])).toEqual([["bank", "0"], ["sal", "0"]]);
   });
 
   it("omits accounts that never had a posting", () => {

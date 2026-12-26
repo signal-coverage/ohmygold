@@ -1,3 +1,5 @@
+import type { BelowZeroAccount } from "@/server/domain";
+
 /** Base of every failure the application layer raises. `code` is stable and safe to route on. */
 export class ApplicationError extends Error {
   constructor(
@@ -74,13 +76,10 @@ export class AccountHasMovementsError extends ApplicationError {
   }
 }
 
-/** Lot activity must be chronological per account and currency (decision 9 of the plan). */
-export class OutOfOrderLotActivityError extends ApplicationError {
-  constructor(accountId: string, currency: string, latest: Date) {
-    super(
-      "LOT_ACTIVITY_OUT_OF_ORDER",
-      `la cuenta ${accountId} ya tiene movimientos de lotes en ${currency} al ${latest.toISOString()}; anule las operaciones posteriores antes de registrar una anterior`,
-    );
+/** A write would leave money accounts below zero. The same request marked as confirmed goes through. */
+export class BalanceBelowZeroError extends ApplicationError {
+  constructor(readonly accounts: BelowZeroAccount[]) {
+    super("BALANCE_BELOW_ZERO", `Esta operación deja en negativo: ${accounts.map((a) => a.name).join(", ")}. Confírmela para registrarla igual.`);
   }
 }
 

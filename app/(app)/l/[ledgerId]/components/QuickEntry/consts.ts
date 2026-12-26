@@ -17,12 +17,13 @@ export const EMPTY_VALUES: QuickEntryValues = {
   toAccountId: null,
   categoryId: null,
   amount: "",
-  rate: "",
-  received: null,
+  received: "",
   date: null,
   note: "",
-  rateAskedFor: null,
 };
+
+/** The refusals after which the same attempt is sent again as it was, with its instant. */
+export const KEEPS_INSTANT: readonly string[] = ["CONCURRENCY", "BALANCE_BELOW_ZERO"];
 
 /** As long as the server takes a note. */
 export const NOTE_MAX = 500;

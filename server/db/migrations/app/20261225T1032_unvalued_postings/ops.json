@@ -1,0 +1,73 @@
+[
+  {
+    "id": "dropCheckConstraint.posting.posting_rate_positive_c2c4c0b8",
+    "label": "Drop check constraint \"posting_rate_positive_c2c4c0b8\" on \"posting\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "posting_rate_positive_c2c4c0b8",
+        "table": "posting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"posting_rate_positive_c2c4c0b8\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_rate_positive_c2c4c0b8",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "constraint \"posting_rate_positive_c2c4c0b8\" on \"posting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop check constraint \"posting_rate_positive_c2c4c0b8\"",
+        "sql": "ALTER TABLE \"public\".\"posting\" DROP CONSTRAINT \"posting_rate_positive_c2c4c0b8\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"posting_rate_positive_c2c4c0b8\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "posting_rate_positive_c2c4c0b8",
+          "public",
+          "\"public\".\"posting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"posting_rate_positive_c2c4c0b8\" on \"posting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "function.ledger_validate_posting.unvalued",
+    "label": "Validate postings without a valuation",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "posting"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create or replace the posting validator",
+        "sql": "CREATE OR REPLACE FUNCTION public.ledger_validate_posting() RETURNS trigger\nLANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$\nDECLARE\n  entry_txid xid8;\n  account_kind text;\n  account_currency uuid;\n  currency_scale integer;\n  currency_code text;\nBEGIN\n  SELECT e.\"createdTxid\" INTO entry_txid\n    FROM public.journal_entry e WHERE e.id = NEW.\"entryId\" AND e.\"ledgerId\" = NEW.\"ledgerId\";\n  IF FOUND AND entry_txid <> pg_current_xact_id() THEN\n    RAISE EXCEPTION 'journal entry % is sealed: postings can only be added in the transaction that created it', NEW.\"entryId\"\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n\n  SELECT a.kind, a.\"currencyId\" INTO account_kind, account_currency\n    FROM public.account a WHERE a.id = NEW.\"accountId\" AND a.\"ledgerId\" = NEW.\"ledgerId\";\n  IF FOUND AND account_kind IN ('ASSET', 'LIABILITY') AND account_currency IS DISTINCT FROM NEW.\"currencyId\" THEN\n    RAISE EXCEPTION 'posting currency % does not match the currency of % account %', NEW.\"currencyId\", account_kind, NEW.\"accountId\"\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n\n  SELECT c.scale, c.code INTO currency_scale, currency_code FROM public.currency c WHERE c.id = NEW.\"currencyId\";\n  IF NOT FOUND THEN RETURN NEW; END IF;\n\n  IF round(NEW.amount, currency_scale) <> NEW.amount THEN\n    RAISE EXCEPTION 'amount % has more than % decimals for currency %', NEW.amount, currency_scale, currency_code\n      USING ERRCODE = 'check_violation', TABLE = 'posting';\n  END IF;\n  RETURN NEW;\nEND\n$fn$"
+      }
+    ],
+    "postcheck": []
+  }
+]

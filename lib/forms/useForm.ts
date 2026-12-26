@@ -2,17 +2,29 @@
 
 import { useRef, useState } from "react";
 import type { ZodType } from "zod";
-import { appCodeOf, submitErrorMessage } from "./errors";
+import type { BelowZeroAccount } from "@/server/domain";
+import { appCodeOf, belowZeroOf, submitErrorMessage } from "./errors";
 import { useIdempotencyKey } from "./idempotency";
 
 export interface UseFormOptions<Values extends object, Output> {
   /** Checks the values and produces what `onSubmit` receives. */
   schema: ZodType<Output>;
   initial: Values;
-  /** Reject to keep the form open with the reason. The key stays the same until a submit succeeds. */
-  onSubmit: (output: Output, context: { idempotencyKey: string }) => Promise<unknown> | unknown;
+  /**
+   * Reject to keep the form open with the reason. The key stays the same until a submit succeeds. `confirmed` says the
+   * person accepted leaving money below zero: a write the server can refuse for that sends it along.
+   */
+  onSubmit: (output: Output, context: { idempotencyKey: string; confirmed: boolean }) => Promise<unknown> | unknown;
   /** Go back to `initial` once a submit succeeds, for a form whose page stays mounted after it. */
   resetOnSuccess?: boolean;
+}
+
+/** A write the server refused because it leaves money below zero, waiting for the person's answer. */
+export interface BelowZeroPrompt {
+  accounts: BelowZeroAccount[];
+  /** Sends the same request again, marked as confirmed. */
+  confirm: () => Promise<void>;
+  cancel: () => void;
 }
 
 export interface FormState<Values extends object> {
@@ -28,17 +40,25 @@ export interface FormState<Values extends object> {
   formError: string | undefined;
   /** The application's code of the server's rejection, for a form that can offer a way out of it. */
   errorCode: string | undefined;
+  /** Set instead of `formError` when the server asks before going below zero: a form whose write can get that refusal gives it to `Form`. */
+  belowZero?: BelowZeroPrompt;
   /** Forgets the last rejection. */
   clearError: () => void;
   /** Makes the next submit a new write instead of a retry of the last one. Only on the person's word: it can duplicate. */
   renewKey: () => void;
 }
 
-export function useForm<Values extends object, Output = Values>({ schema, initial, onSubmit, resetOnSuccess = false }: UseFormOptions<Values, Output>): FormState<Values> {
+export function useForm<Values extends object, Output = Values>({
+  schema,
+  initial,
+  onSubmit,
+  resetOnSuccess = false,
+}: UseFormOptions<Values, Output>): FormState<Values> {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FormState<Values>["errors"]>({});
   const [formError, setFormError] = useState<string>();
   const [errorCode, setErrorCode] = useState<string>();
+  const [refused, setRefused] = useState<{ output: Output; accounts: BelowZeroAccount[] }>();
   const [isSubmitting, setSubmitting] = useState(false);
   // State only changes on the next render; a double click arrives before it.
   const inFlight = useRef(false);
@@ -52,6 +72,7 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
   function clearError() {
     setFormError(undefined);
     setErrorCode(undefined);
+    setRefused(undefined);
   }
 
   function replaceValues(next: Values) {
@@ -72,20 +93,27 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
         else general ??= issue.message;
       }
       setErrors(fieldErrors);
+      clearError();
       setFormError(general);
-      setErrorCode(undefined);
       return;
     }
+    await send(parsed.data, false);
+  }
+
+  async function send(output: Output, confirmed: boolean) {
+    if (inFlight.current) return;
     inFlight.current = true;
     setSubmitting(true);
     setErrors({});
     clearError();
     try {
-      await onSubmit(parsed.data, { idempotencyKey: key });
+      await onSubmit(output, { idempotencyKey: key, confirmed });
       reset();
       if (resetOnSuccess) setValues(initial);
     } catch (error) {
-      setFormError(submitErrorMessage(error));
+      const accounts = belowZeroOf(error);
+      if (accounts === undefined) setFormError(submitErrorMessage(error));
+      else setRefused({ output, accounts });
       setErrorCode(appCodeOf(error));
     } finally {
       inFlight.current = false;
@@ -93,5 +121,7 @@ export function useForm<Values extends object, Output = Values>({ schema, initia
     }
   }
 
-  return { values, errors, setField, replaceValues, submit, isSubmitting, formError, errorCode, clearError, renewKey: reset };
+  const belowZero: BelowZeroPrompt | undefined = refused && { accounts: refused.accounts, confirm: () => send(refused.output, true), cancel: clearError };
+
+  return { values, errors, setField, replaceValues, submit, isSubmitting, formError, errorCode, belowZero, clearError, renewKey: reset };
 }

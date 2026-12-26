@@ -4,14 +4,13 @@ const ARCHIVED_REASON = "Este libro está archivado: solo se puede leer.";
 const VIEWER_REASON = "Usted es lector de este libro: no puede modificarlo.";
 
 export function toCurrentLedger(overview: LedgerOverview): CurrentLedger {
-  const { ledger, role, displayCurrency, currencies } = overview;
+  const { ledger, role, currencies } = overview;
   const isArchived = ledger.status === "ARCHIVED";
   const readOnlyReason = isArchived ? ARCHIVED_REASON : role === "VIEWER" ? VIEWER_REASON : undefined;
   return {
     ledgerId: ledger.id,
     role,
     ledger,
-    displayCurrency,
     currencies,
     isArchived,
     canWrite: readOnlyReason === undefined,

@@ -1,6 +1,5 @@
 import type { Decimal } from "@/server/domain/money/decimal";
 import type { Currency } from "@/server/domain/money/money";
-import type { RateSnapshot } from "@/server/domain/rates/rates";
 
 export type AccountKind = "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE";
 
@@ -22,8 +21,6 @@ export interface PlannedPosting {
   accountId: string;
   currency: Currency;
   amount: Decimal;
-  functionalAmount: Decimal;
-  rate: RateSnapshot;
 }
 
 export interface PostedPosting extends PlannedPosting {

@@ -11,7 +11,6 @@ import { verifyChain } from "@/server/domain";
 const input = (over: Partial<Parameters<typeof createLedger>[1]> = {}) => ({
   ledgerId: randomUUID(),
   name: "Household",
-  functionalCurrency: "ARS",
   actor: OWNER,
   ...over,
 });
@@ -23,7 +22,6 @@ describe("createLedger", () => {
     expect(await createLedger(deps, params)).toEqual({ ledgerId: params.ledgerId, created: true });
     await unitOfWork.run({ ledgerId: params.ledgerId, actor: OWNER, mode: "read" }, async (tx) => {
       expect(await tx.ledgers.get()).toMatchObject({ id: params.ledgerId, name: "Household", status: "ACTIVE", lastSeq: 0 });
-      expect((await tx.ledgers.get())?.functional.code).toBe("ARS");
       expect(await tx.members.get(OWNER.userId)).toEqual({ role: "OWNER" });
       const accounts = await tx.accounts.all();
       expect(accounts).toHaveLength(SYSTEM_ACCOUNT_SPECS.length);
@@ -39,13 +37,12 @@ describe("createLedger", () => {
     const rows = await unitOfWork.run({ ledgerId: params.ledgerId, actor: OWNER, mode: "read" }, (tx) => tx.audit.all());
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ seq: 1, actorId: OWNER.userId, action: "LEDGER_CREATED", entityType: "ledger", entityId: params.ledgerId, at: clock.now() });
-    expect(rows[0]?.after).toMatchObject({ name: "Household", functionalCurrency: "ARS" });
+    expect(rows[0]?.after).toEqual({ name: "Household" });
     expect(verifyChain(toChainRows(params.ledgerId, rows))).toEqual({ ok: true });
   });
 
-  it("rejects a functional currency outside the catalog, a blank name and a malformed id, listing every issue", async () => {
+  it("rejects a blank name and a malformed id, listing every issue", async () => {
     const { deps } = testWorld();
-    await expect(createLedger(deps, input({ functionalCurrency: "XXX" }))).rejects.toBeInstanceOf(ValidationError);
     await expect(createLedger(deps, input({ name: "   " }))).rejects.toBeInstanceOf(ValidationError);
     const error = await createLedger(deps, input({ ledgerId: "not-a-uuid", name: "" })).catch((e: unknown) => e);
     expect((error as ValidationError).issues.length).toBeGreaterThanOrEqual(2);
@@ -53,7 +50,7 @@ describe("createLedger", () => {
 
   it("creates nothing when validation fails", async () => {
     const { deps, state } = testWorld();
-    await createLedger(deps, input({ functionalCurrency: "XXX" })).catch(() => undefined);
+    await createLedger(deps, input({ name: "   " })).catch(() => undefined);
     expect(state.ledgers.size).toBe(0);
   });
 
@@ -67,12 +64,11 @@ describe("createLedger", () => {
     expect(rows.accounts).toHaveLength(SYSTEM_ACCOUNT_SPECS.length);
   });
 
-  it("conflicts when the same ledger id comes back with different parameters", async () => {
+  it("conflicts when the same ledger id comes back with another name", async () => {
     const { deps } = testWorld();
     const params = input();
     await createLedger(deps, params);
     await expect(createLedger(deps, { ...params, name: "Other" })).rejects.toBeInstanceOf(IdempotencyConflictError);
-    await expect(createLedger(deps, { ...params, functionalCurrency: "USD" })).rejects.toBeInstanceOf(IdempotencyConflictError);
   });
 
   it("never lets a stranger replay or take over someone else's ledger id", async () => {

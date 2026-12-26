@@ -8,7 +8,7 @@ import type { WorkbookIssue } from "@/server/application/workbook/errors";
 import { collectIssues, type Issues } from "@/server/application/workbook/issues";
 import { mapAccountRefs } from "@/server/application/workbook/keys";
 import { ambiguityOf } from "@/server/application/workbook/parse-rows";
-import type { AccountRow, CategoryRow, OperationRow, RateRow, RowPlace, WorkbookData } from "@/server/application/workbook/model";
+import type { AccountRow, CategoryRow, OperationRow, RowPlace, WorkbookData } from "@/server/application/workbook/model";
 import { META_LABELS, columnLabel, sheetLabel, systemLabel, valueLabel } from "@/server/application/workbook/schema";
 import { RULE_VERSION, d, type Currency, type Decimal } from "@/server/domain";
 
@@ -24,8 +24,6 @@ export interface ImportPlan {
   /** Every other account, parents first. */
   accounts: readonly AccountRow[];
   categories: readonly CategoryRow[];
-  /** A rate comes after the one it corrects. */
-  rates: readonly RateRow[];
   operations: readonly PlannedOperation[];
 }
 
@@ -45,16 +43,15 @@ function planAll(data: WorkbookData, catalog: readonly Currency[], issues: Issue
     return undefined;
   }
   const currencies = checkCurrencies(data, catalog, issues);
-  checkMeta(data, currencies, issues);
+  checkMeta(data, issues);
   const { system, accounts, known } = planAccounts(data, currencies, issues);
   const categories = planCategories(data.categories, issues);
-  const rates = planRates(data.rates, currencies, issues);
   const operations = planOperations(data.operations, { accounts: known, categories, currencies }, issues);
   for (const { at, accountKey, currency } of data.journal) {
     if (!known.has(accountKey)) issues.add({ ...at, column: "AccountKey", message: unknownAccount(accountKey) });
     if (!currencies.has(currency)) issues.add({ ...at, column: "Currency", message: unknownCurrency(currency) });
   }
-  return { system, accounts, categories: data.categories, rates, operations };
+  return { system, accounts, categories: data.categories, operations };
 }
 
 const MAX_TEXT_IN_MESSAGE = 64;
@@ -131,10 +128,8 @@ function checkCurrencies(data: WorkbookData, catalog: readonly Currency[], issue
   return new Set(data.currencies.map((c) => c.code));
 }
 
-function checkMeta({ meta }: WorkbookData, currencies: ReadonlySet<string>, issues: Issues): void {
-  const report = (message: string) => issues.add({ sheet: "Meta", column: "Value", message });
-  if (!currencies.has(meta.functionalCurrency)) report(`${META_LABELS.FunctionalCurrency}: ${unknownCurrency(meta.functionalCurrency)}`);
-  if (!isStorable(meta.exportCode)) report(`${META_LABELS.ExportCode}: ${NOT_STORABLE}`);
+function checkMeta({ meta }: WorkbookData, issues: Issues): void {
+  if (!isStorable(meta.exportCode)) issues.add({ sheet: "Meta", column: "Value", message: `${META_LABELS.ExportCode}: ${NOT_STORABLE}` });
 }
 
 function systemSpecs(currencies: ReadonlySet<string>): ReadonlyMap<string, SystemAccountSpec> {
@@ -202,31 +197,6 @@ function planCategories(rows: readonly CategoryRow[], issues: Issues): ReadonlyM
   return new Map(rows.map((r) => [r.key, r]));
 }
 
-function planRates(rows: readonly RateRow[], currencies: ReadonlySet<string>, issues: Issues): RateRow[] {
-  const byKey = new Map(rows.map((r) => [r.key, r]));
-  const uniqueKey = uniqueness(issues, "la clave");
-  const corrected = new Map<string, RateRow>();
-  for (const row of rows) {
-    const { at } = row;
-    const report = (column: string, message: string) => issues.add({ ...at, column, message });
-    uniqueKey(at, "Key", row.key);
-    for (const [column, code] of [["Base", row.base], ["Quote", row.quote]] as const) if (!currencies.has(code)) report(column, unknownCurrency(code));
-    if (row.base === row.quote) report("Quote", "las dos monedas deben ser distintas");
-    if (!fits(d(row.rate))) report("Rate", TOO_LARGE);
-    checkText(issues, at, "Source", row.source, 60);
-    checkInstant(issues, at, "EffectiveAt", row.effectiveAt);
-
-    if (row.supersedes === undefined) continue;
-    const target = byKey.get(row.supersedes);
-    const earlier = corrected.get(row.supersedes);
-    if (!target) report("Supersedes", `ninguna fila de ${sheetLabel("Rates")} tiene la clave ${quoted(row.supersedes)}`);
-    else if (target.base !== row.base || target.quote !== row.quote || target.source.trim() !== row.source.trim()) report("Supersedes", `un tipo de cambio corrige otro del mismo par y fuente; ${quoted(target.key)} es distinto`);
-    else if (earlier) report("Supersedes", `${quoted(target.key)} ya se corrigió en la fila ${earlier.at.row}`);
-    else corrected.set(target.key, row);
-  }
-  return linkedFirst(rows, (r) => r.supersedes, "Supersedes", issues);
-}
-
 const reversalSchema = z.strictObject({
   type: z.literal("REVERSAL"),
   reversesOperationId: z.string().min(1),
@@ -245,7 +215,6 @@ function planOperations(rows: readonly OperationRow[], known: Known, issues: Iss
   const all = new Map(rows.map((r) => [r.key, r]));
   const uniqueKey = uniqueness(issues, "la clave");
   const uniqueRef = uniqueness(issues, "la referencia");
-  const uniquePlace = uniqueness(issues, "la posición");
   const above = new Map<string, OperationRow>();
   const reversed = new Map<string, OperationRow>();
   const replaced = new Map<string, OperationRow>();
@@ -266,12 +235,11 @@ function planOperations(rows: readonly OperationRow[], known: Known, issues: Iss
     if (row.originalCreatedBy !== undefined) checkText(issues, at, "OriginalCreatedBy", row.originalCreatedBy, 200);
     checkInstant(issues, at, "EffectiveAt", row.effectiveAt);
     if (row.originalRecordedAt !== undefined) checkInstant(issues, at, "OriginalRecordedAt", row.originalRecordedAt);
-    for (const place of row.lotOrder ?? []) if (!uniquePlace(at, "LotOrder", String(place))) break;
 
     let planned: PlannedOperation | undefined;
     if (row.type === "REVERSAL") {
       planned = planReversalRow(row, report);
-      for (const [column, value] of [["ExternalRef", row.externalRef], ["EvidenceRef", row.evidenceRef], ["Supersedes", row.supersedes], ["Category", row.category], ["LotOrder", row.lotOrder]] as const) {
+      for (const [column, value] of [["ExternalRef", row.externalRef], ["EvidenceRef", row.evidenceRef], ["Supersedes", row.supersedes], ["Category", row.category]] as const) {
         if (value !== undefined) report(column, `debe quedar vacío en una ${valueLabel("REVERSAL")}`);
       }
       const target = row.reverses === undefined ? undefined : linked("Reverses", row.reverses);
@@ -364,20 +332,17 @@ function planCommandRow(row: OperationRow, { accounts, currencies }: Known, repo
     return key;
   });
   for (const key of unknown) report("Payload", unknownAccount(key));
-  const overrides = command.rateOverrides ?? [];
-  for (const code of new Set([...currencyCodesOf(command), ...overrides.flatMap((o) => [o.base, o.quote])])) if (!currencies.has(code)) report("Payload", unknownCurrency(code));
+  for (const code of currencyCodesOf(command)) if (!currencies.has(code)) report("Payload", unknownCurrency(code));
 
   const { texts, sums } = contentOf(commandPayload(command));
   if (!texts.every(isStorable)) report("Payload", NOT_STORABLE);
-  const valued = overrides.map((o) => (sums.get(o.base) ?? d("0")).times(d(o.rate)));
-  if (![...sums.values(), ...overrides.map((o) => d(o.rate)), ...valued].every(fits)) report("Payload", `un importe, un tipo de cambio o su producto ${TOO_LARGE}`);
-  if (overrides.some((o) => d(o.rate).decimalPlaces() > 18)) report("Payload", "un tipo de cambio admite hasta 18 decimales");
+  if (![...sums.values()].every(fits)) report("Payload", `un importe ${TOO_LARGE}`);
   return { kind: "POST", row, command };
 }
 
-/** The amounts and rates of a payload as they are written, each with its path. */
+/** The amounts of a payload as they are written, each with its path. */
 function figuresOf(value: unknown, path: readonly string[] = []): [path: string, text: string][] {
-  if (typeof value === "string") return ["amount", "rate"].includes(path.at(-1) ?? "") ? [[path.join("."), value]] : [];
+  if (typeof value === "string") return path.at(-1) === "amount" ? [[path.join("."), value]] : [];
   if (typeof value !== "object" || value === null) return [];
   return Object.entries(value).flatMap(([key, child]) => figuresOf(child, [...path, key]));
 }

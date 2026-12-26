@@ -1,3 +1,3 @@
-import type { AccountKind } from "@/lib/accounts/types";
+import type { NetWorthTableProps } from "./types";
 
-export const KIND_NAMES: Readonly<Partial<Record<AccountKind, string>>> = { ASSET: "Activo", LIABILITY: "Pasivo" };
+export const KIND_NAMES: Readonly<Record<NetWorthTableProps["lines"][number]["kind"], string>> = { ASSET: "Activo", LIABILITY: "Pasivo" };

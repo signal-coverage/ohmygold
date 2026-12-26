@@ -4,9 +4,6 @@ import type { AccountKind, SystemAccounts } from "@/server/domain";
 /** Stable keys of the accounts every ledger owns. Stored in `account.systemKey`. */
 export const SYSTEM_KEYS = {
   openingBalances: "OPENING_BALANCES",
-  realizedFxGain: "REALIZED_FX_GAIN",
-  realizedFxLoss: "REALIZED_FX_LOSS",
-  rounding: "ROUNDING",
   unreconciledDifference: "UNRECONCILED_DIFFERENCE",
   /** Where labelled spending and income are posted: the category is a label on the movement, not an account. */
   expenses: "EXPENSES",
@@ -31,9 +28,6 @@ export function systemAccountsFor(byKey: ReadonlyMap<string, string>): SystemAcc
   };
   return {
     openingBalances: need(SYSTEM_KEYS.openingBalances),
-    realizedFxGain: need(SYSTEM_KEYS.realizedFxGain),
-    realizedFxLoss: need(SYSTEM_KEYS.realizedFxLoss),
-    rounding: need(SYSTEM_KEYS.rounding),
     unreconciledDifference: need(SYSTEM_KEYS.unreconciledDifference),
     fxClearing: (code) => need(fxClearingKey(code)),
   };
@@ -51,9 +45,6 @@ export interface SystemAccountSpec {
 /** The accounts `CreateLedger` seeds. FX clearing accounts are created lazily, one per currency. */
 export const SYSTEM_ACCOUNT_SPECS: readonly SystemAccountSpec[] = [
   { key: SYSTEM_KEYS.openingBalances, name: "Saldos iniciales", kind: "EQUITY", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.realizedFxGain, name: "Ganancia por diferencia de cambio", kind: "INCOME", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.realizedFxLoss, name: "Pérdida por diferencia de cambio", kind: "EXPENSE", subtype: "SYSTEM" },
-  { key: SYSTEM_KEYS.rounding, name: "Redondeo", kind: "EXPENSE", subtype: "SYSTEM" },
   { key: SYSTEM_KEYS.unreconciledDifference, name: "Diferencia sin conciliar", kind: "EXPENSE", subtype: "SYSTEM" },
   { key: SYSTEM_KEYS.expenses, name: "Gastos", kind: "EXPENSE", subtype: "SYSTEM" },
   { key: SYSTEM_KEYS.income, name: "Ingresos", kind: "INCOME", subtype: "SYSTEM" },

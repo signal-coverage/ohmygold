@@ -1,13 +1,10 @@
 import { type Decimal, d } from "@/server/domain/money/decimal";
-import type { Currency } from "@/server/domain/money/money";
 import type { AccountKind, PostedEntry } from "@/server/domain/ledger/types";
-import type { ExchangeRate } from "@/server/domain/rates/rates";
 import { dateOf } from "@/server/domain/time/local-date";
-import { valueAmount, type ValuationPolicy } from "@/server/domain/reports/valuation";
-import { KIND_ORDER, compareText, type ReportAccount, type UnvaluedLine } from "@/server/domain/reports/types";
+import { KIND_ORDER, compareText, type ReportAccount } from "@/server/domain/reports/types";
 
-const FX_KEYS = new Set(["REALIZED_FX_GAIN", "REALIZED_FX_LOSS"]);
-/** The system accounts that hold labelled spending and income; what it was for is the operation's category. */
+/** Where balance adjustments are posted: money that appeared or went missing, neither income nor expense. */
+const UNRECONCILED_KEY = "UNRECONCILED_DIFFERENCE";
 const CATEGORY_HOLDER_KEYS = new Set(["EXPENSES", "INCOME"]);
 
 /**
@@ -34,27 +31,27 @@ export interface CategoryLabel {
 }
 
 export interface IncomeExpenseInput extends Range {
-  display: Currency;
-  functional: Currency;
-  rates: readonly ExchangeRate[];
-  policy: ValuationPolicy;
   /** operationId -> its category, which then takes the place of the account in the report's rows. */
   labels?: ReadonlyMap<string, CategoryLabel>;
+  /** Every currency code of the ledger, in the order to list them. */
+  order: readonly string[];
+}
+
+export interface CurrencyIncomeExpense {
+  currency: string;
+  months: { month: string; income: string; expense: string; net: string }[];
+  /** `accountId` is the category's id on a row of labelled operations, so it is not always an account. */
+  categories: { accountId: string; name: string; kind: AccountKind; parentId?: string; byMonth: Record<string, string>; total: string }[];
+  totals: { income: string; expense: string; net: string };
+  /** What balance adjustments moved, signed as its effect on the money; in no total. */
+  unreconciled: { byMonth: Record<string, string>; total: string };
 }
 
 export interface IncomeExpenseReport {
   from: string;
   to: string;
-  displayCurrency: string;
-  basis: { rateSource: string; maxAgeMs: number; valuation: "rate at each entry date" };
-  months: { month: string; income: string; expense: string; net: string }[];
-  /** `accountId` is the category's id on a row of labelled operations, so it is not always an account. */
-  categories: { accountId: string; name: string; kind: AccountKind; parentId?: string; byMonth: Record<string, string>; total: string }[];
-  /** Realized FX gain positive, loss negative; never part of income or expense. */
-  realizedFx: { byMonth: Record<string, string>; total: string };
-  totals: { income: string; expense: string; net: string };
-  complete: boolean;
-  unvalued: UnvaluedLine[];
+  /** One block per currency with income, expense or adjustments in the range. */
+  currencies: CurrencyIncomeExpense[];
 }
 
 /** Every `YYYY-MM` from the month of `from` to the month of `to`. */
@@ -100,33 +97,16 @@ function rowOf(account: ReportAccount, label: CategoryLabel | undefined): Omit<C
   return { id: account.id, name: account.name, kind: account.kind, ...(account.parentId !== undefined && { parentId: account.parentId }) };
 }
 
-/** Income and expense per local month and category, in the display currency, each posting valued at the rate of its own entry date. */
-export function incomeExpense(input: IncomeExpenseInput): IncomeExpenseReport {
-  const scale = input.display.scale;
-  const byId = new Map(input.accounts.map((a) => [a.id, a]));
-  const rows = new Map<string, CategoryRow>();
-  const fx = new Map<string, Decimal>();
-  const unvalued: UnvaluedLine[] = [];
+/** What one currency's postings add up to, before it is written out. */
+interface CurrencyBook {
+  rows: Map<string, CategoryRow>;
+  unreconciled: Map<string, Decimal>;
+}
 
-  for (const { entry, month } of inRange(input.entries, input)) {
-    for (const p of entry.postings) {
-      const account = byId.get(p.accountId);
-      if (account === undefined || (account.kind !== "INCOME" && account.kind !== "EXPENSE")) continue;
-      const isFx = account.systemKey !== undefined && FX_KEYS.has(account.systemKey);
-      // Income and gains are credits (negative); expenses and losses are debits. Realized FX is gain-positive, so both flip.
-      const amount = account.kind === "INCOME" || isFx ? p.functionalAmount.negated() : p.functionalAmount;
-      const valued = valueAmount(input.rates, amount, input.functional.code, input.display.code, entry.effectiveAt, input.policy, scale);
-      const target = isFx ? undefined : rowOf(account, input.labels?.get(entry.operationId));
-      if (target !== undefined && !rows.has(target.id)) rows.set(target.id, { ...target, byMonth: new Map() });
-      if ("unvalued" in valued) {
-        // The row's id, so that the reader can tell which line misses this amount.
-        unvalued.push({ accountId: target?.id ?? account.id, currency: input.functional.code, at: entry.effectiveAt.toISOString(), reason: valued.unvalued });
-        continue;
-      }
-      add(target === undefined ? fx : rows.get(target.id)!.byMonth, month, valued.value);
-    }
-  }
+const byMonthText = (byMonth: ReadonlyMap<string, Decimal>): Record<string, string> =>
+  Object.fromEntries([...byMonth].sort(([x], [y]) => compareText(x, y)).map(([m, v]) => [m, v.toFixed()]));
 
+function blockOf(currency: string, { rows, unreconciled }: CurrencyBook, months: readonly string[]): CurrencyIncomeExpense {
   const categories = [...rows.values()]
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || compareText(a.name, b.name) || compareText(a.id, b.id))
     .map(({ id, name, kind, parentId, byMonth }) => ({
@@ -134,13 +114,13 @@ export function incomeExpense(input: IncomeExpenseInput): IncomeExpenseReport {
       name,
       kind,
       ...(parentId !== undefined && { parentId }),
-      byMonth: Object.fromEntries([...byMonth].sort(([x], [y]) => compareText(x, y)).map(([m, v]) => [m, v.toFixed(scale)])),
-      total: sum(byMonth.values()).toFixed(scale),
+      byMonth: byMonthText(byMonth),
+      total: sum(byMonth.values()).toFixed(),
     }));
 
   const monthTotal = (kind: AccountKind, month: string) =>
     sum([...rows.values()].filter((row) => row.kind === kind).map((row) => row.byMonth.get(month) ?? d("0")));
-  const totalsByMonth = monthsBetween(input.from, input.to).map((month) => {
+  const totalsByMonth = months.map((month) => {
     const income = monthTotal("INCOME", month);
     const expense = monthTotal("EXPENSE", month);
     return { month, income, expense, net: income.minus(expense) };
@@ -149,62 +129,167 @@ export function incomeExpense(input: IncomeExpenseInput): IncomeExpenseReport {
   const expense = sum(totalsByMonth.map((r) => r.expense));
 
   return {
-    from: input.from,
-    to: input.to,
-    displayCurrency: input.display.code,
-    basis: { rateSource: input.policy.source, maxAgeMs: input.policy.maxAgeMs, valuation: "rate at each entry date" },
-    months: totalsByMonth.map((r) => ({ month: r.month, income: r.income.toFixed(scale), expense: r.expense.toFixed(scale), net: r.net.toFixed(scale) })),
+    currency,
+    months: totalsByMonth.map((r) => ({ month: r.month, income: r.income.toFixed(), expense: r.expense.toFixed(), net: r.net.toFixed() })),
     categories,
-    realizedFx: {
-      byMonth: Object.fromEntries([...fx].sort(([x], [y]) => compareText(x, y)).map(([m, v]) => [m, v.toFixed(scale)])),
-      total: sum(fx.values()).toFixed(scale),
-    },
-    totals: { income: income.toFixed(scale), expense: expense.toFixed(scale), net: income.minus(expense).toFixed(scale) },
-    complete: unvalued.length === 0,
-    unvalued,
+    totals: { income: income.toFixed(), expense: expense.toFixed(), net: income.minus(expense).toFixed() },
+    unreconciled: { byMonth: byMonthText(unreconciled), total: sum(unreconciled.values()).toFixed() },
   };
 }
 
-export interface CashFlowReport {
+/** Income and expense per currency, local month and category: nothing is converted or added across currencies. */
+export function incomeExpense(input: IncomeExpenseInput): IncomeExpenseReport {
+  const byId = new Map(input.accounts.map((a) => [a.id, a]));
+  const books = new Map<string, CurrencyBook>();
+  const bookOf = (currency: string): CurrencyBook => {
+    const book = books.get(currency) ?? { rows: new Map(), unreconciled: new Map() };
+    books.set(currency, book);
+    return book;
+  };
+
+  for (const { entry, month } of inRange(input.entries, input)) {
+    for (const p of entry.postings) {
+      const account = byId.get(p.accountId);
+      if (account === undefined) continue;
+      if (account.systemKey === UNRECONCILED_KEY) {
+        // A debit here is money that went missing from an account.
+        add(bookOf(p.currency.code).unreconciled, month, p.amount.negated().toFixed());
+        continue;
+      }
+      if ((account.kind !== "INCOME" && account.kind !== "EXPENSE") || !holdsCategory(account)) continue;
+      const { rows } = bookOf(p.currency.code);
+      const target = rowOf(account, input.labels?.get(entry.operationId));
+      const row = rows.get(target.id) ?? { ...target, byMonth: new Map<string, Decimal>() };
+      rows.set(row.id, row);
+      // Income is a credit (negative), expense a debit: both show as positive.
+      add(row.byMonth, month, (account.kind === "INCOME" ? p.amount.negated() : p.amount).toFixed());
+    }
+  }
+
+  const months = monthsBetween(input.from, input.to);
+  return {
+    from: input.from,
+    to: input.to,
+    currencies: [...books]
+      .sort(([a], [b]) => input.order.indexOf(a) - input.order.indexOf(b))
+      .map(([currency, book]) => blockOf(currency, book, months)),
+  };
+}
+
+/** One month, or the whole range, of a currency's money: `opening + net + conversions + adjustments = closing`. */
+export interface CashFlowFigures {
+  opening: string;
+  /** What incomes put into the accounts. */
+  inflow: string;
+  /** What left them in expenses, positive. */
+  outflow: string;
+  net: string;
+  /** Signed, as `adjustments` is. */
+  conversions: string;
+  /** Balance adjustments and opening balances. */
+  adjustments: string;
+  closing: string;
+}
+
+export interface CurrencyCashFlow {
   currency: string;
-  months: { month: string; inflow: string; outflow: string; net: string }[];
-  total: { inflow: string; outflow: string; net: string };
+  months: ({ month: string } & CashFlowFigures)[];
+  total: CashFlowFigures;
+}
+
+export interface CashFlowReport {
+  from: string;
+  to: string;
+  /** One block per currency with money carried into the range or moved in it. */
+  currencies: CurrencyCashFlow[];
+}
+
+export interface CashFlowInput extends Range {
+  operations: ReadonlyMap<string, { type: string }>;
+  /** Every currency code of the ledger, in the order to list them. */
+  order: readonly string[];
+}
+
+type CashColumn = "inflow" | "outflow" | "conversions" | "adjustments";
+
+/**
+ * The column of each operation type; the others (`OPENING_BALANCE`, `ADJUSTMENT`) are adjustments. A `TRANSFER` adds what
+ * it takes, so it leaves nothing there; counting it rather than skipping it keeps the closing at what the accounts hold.
+ */
+const COLUMN_OF: Readonly<Record<string, CashColumn | undefined>> = { INCOME: "inflow", EXPENSE: "outflow", CONVERSION: "conversions" };
+
+/** One currency's money, before it is written out. */
+interface CashBook {
+  /** What the accounts held when the range starts. */
+  carried: Decimal;
+  /** By column and `YYYY-MM`, debit positive; the outflow negated. */
+  moved: Record<CashColumn, Map<string, Decimal>>;
+}
+
+const newCashBook = (): CashBook => ({ carried: d("0"), moved: { inflow: new Map(), outflow: new Map(), conversions: new Map(), adjustments: new Map() } });
+
+function figuresOf(opening: Decimal, moved: (column: CashColumn) => Decimal): { figures: CashFlowFigures; closing: Decimal } {
+  const inflow = moved("inflow");
+  const outflow = moved("outflow");
+  const conversions = moved("conversions");
+  const adjustments = moved("adjustments");
+  const net = inflow.minus(outflow);
+  const closing = opening.plus(net).plus(conversions).plus(adjustments);
+  return {
+    figures: {
+      opening: opening.toFixed(),
+      inflow: inflow.toFixed(),
+      outflow: outflow.toFixed(),
+      net: net.toFixed(),
+      conversions: conversions.toFixed(),
+      adjustments: adjustments.toFixed(),
+      closing: closing.toFixed(),
+    },
+    closing,
+  };
+}
+
+function cashBlockOf(currency: string, { carried, moved }: CashBook, months: readonly string[]): CurrencyCashFlow {
+  let balance = carried;
+  const rows = months.map((month) => {
+    const { figures, closing } = figuresOf(balance, (column) => moved[column].get(month) ?? d("0"));
+    balance = closing;
+    return { month, ...figures };
+  });
+  return { currency, months: rows, total: figuresOf(carried, (column) => sum(moved[column].values())).figures };
 }
 
 /**
- * Cash flow in the functional currency. Per entry, the net change of the non-system ASSET accounts is an inflow when
- * positive and an outflow when negative, so a transfer between own accounts shows nothing (decision 7). A reversal subtracts
- * from the side of the entry it reverses, so a correction leaves both gross columns as if the original never happened.
+ * What the user's money accounts held, took in, spent, converted and had adjusted, per currency and local month. Only the
+ * non-system ASSET accounts count, and nothing is converted or added across currencies.
  */
-export function cashFlow(input: Range & { functional: Currency }): CashFlowReport {
-  const scale = input.functional.scale;
+export function cashFlow(input: CashFlowInput): CashFlowReport {
   const cash = new Set(input.accounts.filter((a) => a.kind === "ASSET" && !a.isSystem).map((a) => a.id));
-  const inflow = new Map<string, Decimal>();
-  const outflow = new Map<string, Decimal>();
-
-  const cashNet = (entry: PostedEntry) => sum(entry.postings.filter((p) => cash.has(p.accountId)).map((p) => p.functionalAmount));
   const byId = new Map(input.entries.map((e) => [e.id, e]));
+  const books = new Map<string, CashBook>();
 
-  for (const { entry, month } of inRange(input.entries, input)) {
-    const net = cashNet(entry);
-    // A reversal takes the original back out of the side it was on (a negative amount there); it is not money moving the other way.
-    const original = entry.kind === "REVERSAL" && entry.reversesEntryId !== undefined ? byId.get(entry.reversesEntryId) : undefined;
-    const side = original === undefined ? net : cashNet(original);
-    if (side.greaterThan(0)) add(inflow, month, net.toFixed());
-    else if (side.lessThan(0)) add(outflow, month, net.negated().toFixed());
+  for (const entry of input.entries) {
+    const date = dateOf(entry.effectiveAt);
+    if (date > input.to) continue;
+    // A reversal undoes its original in the column that counted it.
+    const counted = (entry.reversesEntryId === undefined ? undefined : byId.get(entry.reversesEntryId)) ?? entry;
+    const column = COLUMN_OF[input.operations.get(counted.operationId)?.type ?? ""] ?? "adjustments";
+    for (const p of entry.postings) {
+      if (!cash.has(p.accountId)) continue;
+      const book = books.get(p.currency.code) ?? newCashBook();
+      books.set(p.currency.code, book);
+      if (date < input.from) book.carried = book.carried.plus(p.amount);
+      else add(book.moved[column], date.slice(0, 7), (column === "outflow" ? p.amount.negated() : p.amount).toFixed());
+    }
   }
 
-  const zero = d("0");
-  const months = monthsBetween(input.from, input.to).map((month) => {
-    const i = inflow.get(month) ?? zero;
-    const o = outflow.get(month) ?? zero;
-    return { month, inflow: i.toFixed(scale), outflow: o.toFixed(scale), net: i.minus(o).toFixed(scale) };
-  });
-  const totalIn = sum(inflow.values());
-  const totalOut = sum(outflow.values());
+  const months = monthsBetween(input.from, input.to);
   return {
-    currency: input.functional.code,
-    months,
-    total: { inflow: totalIn.toFixed(scale), outflow: totalOut.toFixed(scale), net: totalIn.minus(totalOut).toFixed(scale) },
+    from: input.from,
+    to: input.to,
+    currencies: [...books]
+      .filter(([, book]) => !book.carried.isZero() || Object.values(book.moved).some((byMonth) => byMonth.size > 0))
+      .sort(([a], [b]) => input.order.indexOf(a) - input.order.indexOf(b))
+      .map(([currency, book]) => cashBlockOf(currency, book, months)),
   };
 }

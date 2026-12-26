@@ -2,7 +2,7 @@ import { CATEGORY_COLOURS, CATEGORY_COLOUR_LABELS, CATEGORY_ICONS, CATEGORY_ICON
 import { SYSTEM_KEYS, fxClearingKey } from "@/server/application/system-keys";
 
 /** Version of the workbook layout (sheets and columns), independent of the posting rules' version. */
-export const WORKBOOK_SCHEMA_VERSION = 3;
+export const WORKBOOK_SCHEMA_VERSION = 4;
 
 /** File names end in this; no other spreadsheet format is read or written. */
 export const WORKBOOK_EXTENSION = ".xlsx";
@@ -10,7 +10,7 @@ export const WORKBOOK_EXTENSION = ".xlsx";
 /** Keys of the template's example rows start with this, so a file that still has them is refused instead of imported. */
 export const EXAMPLE_PREFIX = "EJEMPLO";
 
-export const SHEET_NAMES = ["Meta", "Currencies", "Accounts", "Categories", "Rates", "Operations", "Tags", "Journal", "Instructions"] as const;
+export const SHEET_NAMES = ["Meta", "Currencies", "Accounts", "Categories", "Operations", "Tags", "Journal", "Instructions"] as const;
 export type SheetName = (typeof SHEET_NAMES)[number];
 
 export interface SheetSpec {
@@ -34,7 +34,6 @@ export const SHEETS: Readonly<Record<SheetName, SheetSpec>> = {
   Currencies: { columns: ["Code", "Kind", "Scale"] },
   Accounts: { columns: ACCOUNT_COLUMNS },
   Categories: { columns: ["Key", "Type", "Name", "Icon", "Colour", "Status"] },
-  Rates: { columns: ["Key", "Base", "Quote", "Rate", "EffectiveAt", "Source", "SourceType", "Supersedes"] },
   Operations: {
     columns: [
       "Key",
@@ -50,13 +49,12 @@ export const SHEETS: Readonly<Record<SheetName, SheetSpec>> = {
       "Category",
       "OriginalRecordedAt",
       "OriginalCreatedBy",
-      "LotOrder",
       "Summary",
     ],
-    optionalColumns: ["OriginalRecordedAt", "OriginalCreatedBy", "LotOrder", "Summary"],
+    optionalColumns: ["OriginalRecordedAt", "OriginalCreatedBy", "Summary"],
   },
   Tags: { columns: ["Key", "Name"], optional: true },
-  Journal: { columns: ["AccountKey", "Currency", "Native", "Functional"] },
+  Journal: { columns: ["AccountKey", "Currency", "Native"] },
   Instructions: { columns: ["Instructions"], optional: true },
 };
 
@@ -82,7 +80,6 @@ export const CHOICES = {
   Currencies: { Kind: ["FIAT", "CRYPTO"] },
   Accounts: { Kind: ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"], Status: ["OPEN", "CLOSED"] },
   Categories: { Type: CATEGORY_TYPES, Icon: CATEGORY_ICONS, Colour: CATEGORY_COLOURS, Status: ["ACTIVE", "DELETED"] },
-  Rates: { SourceType: ["MANUAL", "IMPORTED", "API"] },
   Operations: { Type: ["OPENING_BALANCE", "INCOME", "EXPENSE", "TRANSFER", "CONVERSION", "ADJUSTMENT", "REVERSAL"] },
 } as const;
 
@@ -94,7 +91,6 @@ const SHEET_LABELS: Readonly<Record<SheetName, string>> = {
   Currencies: "Monedas",
   Accounts: "Cuentas",
   Categories: "Categorías",
-  Rates: "Tipos de cambio",
   Operations: "Operaciones",
   Tags: "Etiquetas",
   Journal: "Control",
@@ -116,12 +112,7 @@ const COLUMN_LABELS: Readonly<Record<string, string>> = {
   OpenedAt: "Fecha de apertura",
   Status: "Estado",
   System: "Sistema",
-  Base: "Moneda base",
-  Quote: "Moneda cotizada",
-  Rate: "Cotización",
   EffectiveAt: "Fecha",
-  Source: "Fuente",
-  SourceType: "Origen",
   Supersedes: "Reemplaza",
   Type: "Tipo",
   Description: "Descripción",
@@ -135,11 +126,9 @@ const COLUMN_LABELS: Readonly<Record<string, string>> = {
   Colour: "Color",
   OriginalRecordedAt: "Registro original",
   OriginalCreatedBy: "Autor original",
-  LotOrder: "Orden de lotes",
   Summary: "Resumen",
   AccountKey: "Clave de cuenta",
-  Native: "Saldo en su moneda",
-  Functional: "Saldo en moneda funcional",
+  Native: "Saldo",
   Instructions: "Instrucciones",
 };
 
@@ -147,7 +136,6 @@ const COLUMN_LABELS: Readonly<Record<string, string>> = {
 export const META_LABELS = {
   SchemaVersion: "Versión de formato",
   ExportCode: "Código de exportación",
-  FunctionalCurrency: "Moneda funcional",
   RuleVersion: "Versión de reglas",
   ExportedAt: "Fecha de exportación",
   AuditHeadSeq: "Último registro de auditoría",
@@ -166,9 +154,6 @@ const VALUE_LABELS: Readonly<Record<string, string>> = {
   EXPENSE: "Gasto",
   OPEN: "Abierta",
   CLOSED: "Cerrada",
-  MANUAL: "Manual",
-  IMPORTED: "Importado",
-  API: "Automático",
   OPENING_BALANCE: "Saldo inicial",
   TRANSFER: "Transferencia",
   CONVERSION: "Conversión",
@@ -198,9 +183,6 @@ const SUBTYPE_CODES: Readonly<Record<string, string>> = Object.fromEntries(Objec
 /** The `Sistema` column. Kept apart from the account names, so renaming a default account does not change the format. */
 const SYSTEM_LABELS: Readonly<Record<string, string>> = {
   [SYSTEM_KEYS.openingBalances]: "Saldos iniciales",
-  [SYSTEM_KEYS.realizedFxGain]: "Ganancia por diferencia de cambio",
-  [SYSTEM_KEYS.realizedFxLoss]: "Pérdida por diferencia de cambio",
-  [SYSTEM_KEYS.rounding]: "Redondeo",
   [SYSTEM_KEYS.unreconciledDifference]: "Diferencia sin conciliar",
   [SYSTEM_KEYS.expenses]: "Gastos",
   [SYSTEM_KEYS.income]: "Ingresos",
@@ -224,6 +206,5 @@ export const systemKeyOf = (text: string): string => (text.startsWith(CLEARING_L
 /** Columns that hold a code from the `Currencies` sheet. */
 export const CURRENCY_COLUMNS: Readonly<Partial<Record<SheetName, readonly string[]>>> = {
   Accounts: ["Currency"],
-  Rates: ["Base", "Quote"],
   Journal: ["Currency"],
 };

@@ -1,10 +1,10 @@
 import type { PostCommand } from "@/server/application/commands";
 
-/** Accounts, categories, rates and operations. */
-export type KeyPrefix = "ACC" | "CAT" | "RATE" | "OP";
+/** Accounts, categories and operations. */
+export type KeyPrefix = "ACC" | "CAT" | "OP";
 
 /** What the file shows. Keys are otherwise free text: the import never reads anything into a prefix. */
-const SHOWN_PREFIXES: Readonly<Record<KeyPrefix, string>> = { ACC: "CTA", CAT: "CAT", RATE: "TC", OP: "OP" };
+const SHOWN_PREFIXES: Readonly<Record<KeyPrefix, string>> = { ACC: "CTA", CAT: "CAT", OP: "OP" };
 
 export function localKey(prefix: KeyPrefix, n: number): string {
   return `${SHOWN_PREFIXES[prefix]}-${n}`;

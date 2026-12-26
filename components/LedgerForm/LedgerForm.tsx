@@ -1,14 +1,15 @@
 "use client";
 
-import { QueryState } from "@/components/QueryState";
-import { trpc } from "@/lib/trpc/client";
-import { LedgerFields } from "./components/LedgerFields";
+import { Form } from "@/components/Form";
+import { TextField } from "@/components/ui/TextField";
+import { useLedgerForm } from "./hooks";
 
 export function LedgerForm() {
-  const currencies = trpc.ledger.systemCurrencies.useQuery();
+  const { form } = useLedgerForm();
+  const { values, errors, setField } = form;
   return (
-    <QueryState query={currencies} loadingLabel="Cargando monedas" errorTitle="No se pudieron cargar las monedas">
-      {(list) => <LedgerFields currencies={list} />}
-    </QueryState>
+    <Form label="Nuevo libro" submitLabel="Crear libro" onSubmit={form.submit} isSubmitting={form.isSubmitting} error={form.formError}>
+      <TextField label="Nombre" value={values.name} onChange={(name) => setField("name", name)} errorMessage={errors.name} isRequired />
+    </Form>
   );
 }

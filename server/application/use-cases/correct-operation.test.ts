@@ -6,7 +6,7 @@ import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { correctOperation } from "@/server/application/use-cases/correct-operation";
 import { createCategory } from "@/server/application/use-cases/create-category";
 import { reverseOperation } from "@/server/application/use-cases/reverse-operation";
-import { CannotReverseReversalError, LotInUseError, PeriodLockedError, RateNotFoundError, d, verifyChain } from "@/server/domain";
+import { CannotReverseReversalError, CurrencyNettingError, PeriodLockedError, d, verifyChain } from "@/server/domain";
 
 async function setup() {
   const base = await setupPostingWorld();
@@ -80,32 +80,26 @@ describe("correctOperation", () => {
     expect(verifyChain(toChainRows(ledgerId, audit))).toEqual({ ok: true });
   });
 
-  it("replaces an income's lot: the old one is voided and a new one carries the corrected quantity", async () => {
-    const { post, commands, correct, run } = await setup();
+  it("replaces an income that was already partly spent, leaving what the corrected one brought less what was spent", async () => {
+    const { post, commands, correct, run, ids } = await setup();
     const original = await post(commands.income());
-    await correct(original.operationId, commands.income({ incomeLines: [{ accountId: (commands.income().incomeLines as Array<{ accountId: string }>)[0]!.accountId, amount: { currency: "USDC", amount: "20" } }] }));
-    const lots = await run("read", (tx) => tx.lots.all());
-    expect(lots.map((l) => [l.qtyInitial.toFixed(), l.qtyRemaining.toFixed(), l.voided]).sort()).toEqual([["10", "0", true], ["20", "20", false]]);
-  });
-
-  it("corrects an expense that drew from a lot, the replacement keeping the original's earlier date", async () => {
-    const { post, commands, correct, run } = await setup();
-    await post(commands.income({ effectiveAt: "2026-03-09T10:00:00.000Z" }));
-    const spent = await post(commands.expenseUsdc("10", { effectiveAt: "2026-03-09T11:00:00.000Z" }));
-    await expect(correct(spent.operationId, commands.expenseUsdc("6", { effectiveAt: "2026-03-09T11:00:00.000Z" }))).resolves.toMatchObject({ replayed: false });
-    const [lot] = await run("read", (tx) => tx.lots.all());
-    expect(lot?.qtyRemaining.toFixed()).toBe("4");
+    await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
+    const salary = (commands.income().incomeLines as Array<{ accountId: string }>)[0]!.accountId;
+    await correct(original.operationId, commands.income({ incomeLines: [{ accountId: salary, amount: { currency: "USDC", amount: "20" } }] }));
+    const held = await run("read", async (tx) => (await tx.entries.all()).flatMap((e) => e.postings).filter((p) => p.accountId === ids.bank).reduce((sum, p) => sum.plus(p.amount), d("0")));
+    expect(held.toFixed()).toBe("16");
   });
 
   describe("atomicity", () => {
-    it("does not persist the reversal when the replacement is rejected for a missing rate", async () => {
-      const { world, ledgerId, post, commands, correct, run, stats } = await setup();
+    it("does not persist the reversal when the replacement is rejected while it is planned", async () => {
+      const { world, ledgerId, ids, post, commands, correct, run, stats } = await setup();
       await post(commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
       const original = await post(commands.expenseArs("250"));
       // Another type than the original's, so it names its own category.
       const { id: categoryId } = await createCategory(world.deps, { ledgerId, actor: OWNER, type: "INCOME", name: "Sueldo", icon: "salary", colour: "emerald" });
       const before = await stats();
-      await expect(correct(original.operationId, commands.income({ effectiveAt: "2026-02-01T12:00:00.000Z" }), { categoryId })).rejects.toBeInstanceOf(RateNotFoundError);
+      // USDC into the peso account: only planning, after the reversal is written, finds it.
+      await expect(correct(original.operationId, commands.income({ assetAccountId: ids.cash }), { categoryId })).rejects.toBeInstanceOf(CurrencyNettingError);
       expect(await stats()).toEqual(before);
       expect(await run("read", (tx) => tx.operations.reversalOf(original.operationId))).toBeNull();
     });
@@ -115,15 +109,6 @@ describe("correctOperation", () => {
       const original = await post(commands.opening());
       const before = await stats();
       await expect(correct(original.operationId, { type: "OPENING_BALANCE" })).rejects.toBeInstanceOf(ValidationError);
-      expect(await stats()).toEqual(before);
-    });
-
-    it("does not persist anything when the original's lot was already spent", async () => {
-      const { post, commands, correct, stats } = await setup();
-      const income = await post(commands.income());
-      await post(commands.expenseUsdc("4", { effectiveAt: "2026-03-11T12:00:00.000Z" }));
-      const before = await stats();
-      await expect(correct(income.operationId, commands.income())).rejects.toBeInstanceOf(LotInUseError);
       expect(await stats()).toEqual(before);
     });
   });
@@ -156,6 +141,104 @@ describe("correctOperation", () => {
       const replacement = commands.expenseArs("300", { idempotencyKey: "shared" });
       await post(replacement);
       await expect(correct(original.operationId, replacement)).rejects.toBeInstanceOf(IdempotencyConflictError);
+    });
+  });
+
+  describe("the date of the reversal", () => {
+    /** An expense of 100000 ARS dated in January and corrected to 90000 in February. */
+    async function january(over: { lockedThrough?: string } = {}) {
+      const base = await setup();
+      base.world.clock.set(new Date("2026-02-10T15:00:00.000Z"));
+      const original = await base.post(base.commands.expenseArs("100000", { effectiveAt: "2026-01-15T12:00:00.000Z" }));
+      if (over.lockedThrough !== undefined) await base.run("write", (tx) => tx.ledgers.update({ lockedThrough: over.lockedThrough }));
+      const replacement = base.commands.expenseArs("90000", { effectiveAt: "2026-01-15T12:00:00.000Z" });
+      const result = await base.correct(original.operationId, replacement, { redateIfLocked: true });
+      const dates = await base.run("read", async (tx) =>
+        [await tx.operations.get(result.reversalOperationId), await tx.operations.get(result.operationId)].map((o) => o?.effectiveAt.toISOString()),
+      );
+      const spent = new Map<string, string>();
+      for (const entry of await base.run("read", (tx) => tx.entries.all())) {
+        const month = entry.effectiveAt.toISOString().slice(0, 7);
+        for (const posting of entry.postings.filter((p) => p.accountId === base.ids.food)) spent.set(month, d(spent.get(month) ?? "0").plus(posting.amount).toFixed());
+      }
+      return { dates, spent: Object.fromEntries(spent) };
+    }
+
+    it("is the original's own, so a January expense corrected in February stays in January", async () => {
+      expect(await january()).toEqual({
+        dates: ["2026-01-15T12:00:00.000Z", "2026-01-15T12:00:00.000Z"],
+        spent: { "2026-01": "90000" },
+      });
+    });
+
+    it("is the replacement's when the original's date is locked", async () => {
+      expect(await january({ lockedThrough: "2026-01-31" })).toEqual({
+        dates: ["2026-02-01T00:00:00.000Z", "2026-02-01T00:00:00.000Z"],
+        spent: { "2026-01": "100000", "2026-02": "-10000" },
+      });
+    });
+  });
+
+  describe("the reversal of a locked original", () => {
+    /** An expense of 250 ARS on 03-10, locked through 03-15, with the clock on 03-20. */
+    async function locked() {
+      const base = await setup();
+      await base.post(base.commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await base.post(base.commands.expenseArs("250"));
+      await base.run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-15" }));
+      base.world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+      const operationOf = async (operationId: string) => (await base.run("read", (tx) => tx.operations.get(operationId)))!;
+      return { ...base, original, operationOf };
+    }
+    const moved = "2026-03-17T12:00:00.000Z";
+
+    it("takes the replacement's instant, which is not part of the request it stores", async () => {
+      const { commands, correct, original, operationOf } = await locked();
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: moved }));
+      const reversal = await operationOf(result.reversalOperationId);
+      expect(reversal.effectiveAt.toISOString()).toBe(moved);
+      expect(reversal.payload).toMatchObject({ effectiveAt: null });
+    });
+
+    it("is never later than now, however late the replacement is", async () => {
+      const { commands, correct, original, operationOf } = await locked();
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: "2026-03-25T12:00:00.000Z" }));
+      expect((await operationOf(result.reversalOperationId)).effectiveAt.toISOString()).toBe("2026-03-20T15:00:00.000Z");
+    });
+
+    it("yields to an explicit date", async () => {
+      const { commands, correct, original, operationOf } = await locked();
+      const reverseAt = new Date("2026-03-19T09:00:00.000Z");
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: moved }), { reverseAt });
+      expect((await operationOf(result.reversalOperationId)).effectiveAt).toEqual(reverseAt);
+    });
+
+    it("lands where the redated replacement lands", async () => {
+      const { commands, correct, original, operationOf } = await locked();
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: "2026-03-12T12:00:00.000Z" }), { redateIfLocked: true });
+      const [reversal, replacement] = [await operationOf(result.reversalOperationId), await operationOf(result.operationId)];
+      expect(replacement.effectiveAt.toISOString()).toBe("2026-03-16T00:00:00.000Z");
+      expect(reversal.effectiveAt).toEqual(replacement.effectiveAt);
+    });
+
+    it("replays after the clock has moved, without writing anything", async () => {
+      const { commands, correct, original, operationOf, stats, world } = await locked();
+      const replacement = commands.expenseArs("300", { effectiveAt: moved });
+      const first = await correct(original.operationId, replacement);
+      const before = await stats();
+      world.clock.set(new Date("2026-03-30T15:00:00.000Z"));
+      expect(await correct(original.operationId, replacement)).toEqual({ ...first, replayed: true });
+      expect(await stats()).toEqual(before);
+      expect((await operationOf(first.reversalOperationId)).effectiveAt.toISOString()).toBe(moved);
+    });
+
+    it("leaves a locked replacement dated before the original to be refused for its own date", async () => {
+      const { commands, correct, original, stats } = await locked();
+      const before = await stats();
+      const attempt = correct(original.operationId, commands.expenseArs("300", { effectiveAt: "2026-03-05T12:00:00.000Z" }));
+      await expect(attempt).rejects.toBeInstanceOf(PeriodLockedError);
+      await expect(attempt).rejects.toThrow("2026-03-05");
+      expect(await stats()).toEqual(before);
     });
   });
 

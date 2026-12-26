@@ -58,11 +58,6 @@ async function insertEntry(tx: Tx, w: World, operationId: string, seq: number, a
       accountId: accounts[position]!,
       currencyId: w.currencyId,
       amount,
-      functionalAmount: amount,
-      rate: "1",
-      rateSource: "identity",
-      rateEffectiveAt: AT,
-      rateOrigin: "DERIVED",
       position,
       createdBy: "test",
     });
@@ -114,10 +109,7 @@ describe("ORM writes", () => {
     const first = await db.orm.public.Posting.where({ entryId: e1 }).orderBy((p) => p.position.asc()).all();
     const second = await db.orm.public.Posting.where({ entryId: e2 }).orderBy((p) => p.position.asc()).all();
     expect(first.map((p) => p.amount)).toEqual([big, `-${big}`]);
-    expect(second.map((p) => [p.amount, p.functionalAmount, p.rate])).toEqual([
-      [tiny, tiny, "1.000000000000000000"],
-      [`-${tiny}`, `-${tiny}`, "1.000000000000000000"],
-    ]);
+    expect(second.map((p) => p.amount)).toEqual([tiny, `-${tiny}`]);
   });
 });
 

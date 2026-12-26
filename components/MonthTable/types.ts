@@ -6,6 +6,4 @@ export interface MonthTableProps<Id extends string> {
   /** `month` is `YYYY-MM`. */
   months: readonly (Record<Id, string> & { month: string })[];
   total: Record<Id, string>;
-  /** The months whose figures leave something out. */
-  incompleteMonths?: ReadonlySet<string>;
 }

@@ -85,6 +85,13 @@ async function fillExpense(amount = "1.250,50") {
 }
 
 describe("an expense", () => {
+  it("asks for an amount in the first currency in order until an account says which", async () => {
+    await setup({}, { currencies: [{ code: "USD", kind: "FIAT", scale: 2 }, { code: "ARS", kind: "FIAT", scale: 2 }] });
+    expect(amountField()).toHaveAccessibleName(/^Importe \(USD\)/);
+    await pick("Pagado con", "Efectivo (ARS)");
+    expect(amountField()).toHaveAccessibleName(/^Importe \(ARS\)/);
+  });
+
   it("is sent with its account, category and amount, dated now, and leaves the panel empty", async () => {
     const { sent, inputsOf } = await setup();
     await fillExpense();
@@ -180,10 +187,10 @@ describe("an expense", () => {
   });
 
   it("says when the account does not hold that much, and keeps what was typed", async () => {
-    await setup(answers(refused("LOTS_INSUFFICIENT")));
+    await setup(answers(refused("ACCOUNT_CLOSED")));
     await fillExpense("500");
     await save();
-    expect(await panel().findByRole("alert")).toHaveTextContent("La cuenta no tiene tanto en esa fecha");
+    expect(await panel().findByRole("alert")).toHaveTextContent("Una de estas cuentas está cerrada");
     expect(amountField()).toHaveValue("500");
     expect(radio("Comida")).toBeChecked();
     expect(panel().getByRole("button", { name: /Pagado con/ })).toHaveTextContent("Efectivo (ARS)");
@@ -266,7 +273,7 @@ describe("sending it again", () => {
   });
 
   it("is dated when it is made after a refusal, which saved nothing", async () => {
-    const { sent } = await setup(answers(refused("LOTS_INSUFFICIENT"), SAVED));
+    const { sent } = await setup(answers(refused("ACCOUNT_CLOSED"), SAVED));
     await fillExpense("10");
     await save();
     await panel().findByRole("alert");
@@ -369,38 +376,32 @@ describe("an income", () => {
     expect(sent()[0]).not.toHaveProperty("rate");
   });
 
-  it("asks for the rate only when the server has none for that currency", async () => {
-    const { sent } = await setup(answers(refused("RATE_NOT_FOUND"), SAVED));
+  it("asks no rate of a foreign currency", async () => {
+    const { sent } = await setup();
     await fillIncome("Dólares (USD)");
     expect(panel().queryByRole("textbox", { name: "Valor del cambio" })).not.toBeInTheDocument();
     await save();
-    const rate = await panel().findByRole("textbox", { name: "Valor del cambio" });
-    expect(rate).toHaveAccessibleDescription(/Cuántos ARS vale 1 USD/);
-    await save();
-    expect(sent()).toHaveLength(1);
-    expect(panel().getByText(/Ingrese un tipo de cambio mayor que cero/)).toBeInTheDocument();
-    await userEvent.type(rate, "1.200");
-    await save();
-    await waitFor(() => expect(amountField()).toHaveValue(""));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ kind: "INCOME", accountId: DOLARES.accountId, amount: "100" });
     expect(sent()[0]).not.toHaveProperty("rate");
-    expect(sent()[1]).toMatchObject({ kind: "INCOME", accountId: DOLARES.accountId, amount: "100", rate: "1200" });
-    expect(panel().queryByRole("textbox", { name: "Valor del cambio" })).not.toBeInTheDocument();
-  });
-
-  it("does not carry that rate to an account in the functional currency", async () => {
-    const { sent } = await setup(answers(refused("RATE_NOT_FOUND"), SAVED));
-    await fillIncome("Dólares (USD)");
-    await save();
-    await userEvent.type(await panel().findByRole("textbox", { name: "Valor del cambio" }), "1200");
-    await pick("Recibido en", "Banco (ARS)");
-    expect(panel().queryByRole("textbox", { name: "Valor del cambio" })).not.toBeInTheDocument();
-    await save();
-    await waitFor(() => expect(sent()).toHaveLength(2));
-    expect(sent()[1]).not.toHaveProperty("rate");
   });
 });
 
 describe("the tabs", () => {
+  it("have no rate field, whatever the currencies", async () => {
+    await setup();
+    const noRate = () => expect(panel().queryByRole("textbox", { name: "Valor del cambio" })).not.toBeInTheDocument();
+    await pick("Pagado con", "Dólares (USD)");
+    noRate();
+    await openTab("Ingreso");
+    noRate();
+    await openTab("Transferir");
+    noRate();
+    await openTab("Convertir");
+    await pick("Hacia", "Banco (ARS)");
+    noRate();
+  });
+
   it("are one for each kind of movement, in this order", async () => {
     await setup();
     expect(panel().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Gasto", "Ingreso", "Transferir", "Convertir"]);
@@ -413,12 +414,19 @@ describe("the tabs", () => {
   });
 });
 
-const rate = () => panel().getByRole("textbox", { name: "Valor del cambio" });
+const rateLine = () => panel().queryByText(/^1 [A-Z]+ = /);
 const received = () => panel().getByRole("textbox", { name: /^Recibe \(/ });
 const destination = () => panel().getByRole("button", { name: /Hacia/ });
 const chooseCategory = () => quickUser().click(panel().getByRole("radio"));
 const euros = account(120, { name: "Euros", kind: "ASSET", currency: "EUR", subtype: "BANK" });
 const moreDollars = account(121, { name: "Caja en dólares", kind: "ASSET", currency: "USD", subtype: "CASH" });
+const bitcoin = account(123, { name: "Bitcoin", kind: "ASSET", currency: "BTC", subtype: "CRYPTO_WALLET" });
+const CURRENCIES = [
+  { code: "ARS", kind: "FIAT" as const, scale: 2 },
+  { code: "USD", kind: "FIAT" as const, scale: 2 },
+  { code: "EUR", kind: "FIAT" as const, scale: 2 },
+  { code: "BTC", kind: "CRYPTO" as const, scale: 8 },
+];
 const withAccounts = (...more: typeof WALLET_ACCOUNTS): ApiHandlers => ({ "account.list": () => [...WALLET_ACCOUNTS, ...more] });
 
 async function fillMove(tab: "Transferir" | "Convertir", from: string, to: string, amount: string) {
@@ -430,10 +438,9 @@ async function fillMove(tab: "Transferir" | "Convertir", from: string, to: strin
 }
 
 describe("a transfer between own accounts", () => {
-  it("is filed under a transfer category, and asks neither a rate nor what arrives", async () => {
+  it("is filed under a transfer category, and asks nothing of what arrives", async () => {
     const { sent } = await setup();
     await fillMove("Transferir", "Banco (ARS)", "Efectivo (ARS)", "100");
-    expect(panel().queryByRole("textbox", { name: "Valor del cambio" })).not.toBeInTheDocument();
     expect(panel().queryByRole("textbox", { name: /^Recibe \(/ })).not.toBeInTheDocument();
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
@@ -480,108 +487,88 @@ describe("a transfer between own accounts", () => {
 });
 
 describe("a conversion between own accounts", () => {
-  it("works out what arrives from the rate", async () => {
+  it("starts with nothing received, and shows the rate once both figures are typed", async () => {
     const { sent } = await setup();
     await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "120000");
     expect(received()).toHaveValue("");
-    await quickUser().type(rate(), "1200");
-    expect(received()).toHaveValue("100");
+    expect(rateLine()).not.toBeInTheDocument();
+    await quickUser().type(received(), "100");
+    expect(rateLine()).toHaveTextContent("1 USD = 1.200 ARS");
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ kind: "MOVE", toAccountId: DOLARES.accountId, categoryId: CAMBIO_ID, amount: "120000", received: "100" });
     expect(sent()[0]).not.toHaveProperty("rate");
   });
 
-  it("keeps what arrived as typed, until the amount or the rate changes", async () => {
+  it("keeps what arrived as typed when the amount changes, and works the rate out again", async () => {
     const { sent } = await setup();
     await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "120000");
-    await quickUser().type(rate(), "1200");
-    await quickUser().clear(received());
-    await quickUser().type(received(), "99");
-    expect(received()).toHaveValue("99");
-    await quickUser().type(panel().getByLabelText("Nota (opcional)"), "Ahorro");
-    expect(received()).toHaveValue("99");
-    await quickUser().type(rate(), "0");
-    expect(received()).toHaveValue("10");
-    await quickUser().clear(received());
-    await quickUser().type(received(), "7");
-    await quickUser().type(amountField(), "0");
-    expect(received()).toHaveValue("100");
-    await quickUser().clear(received());
     await quickUser().type(received(), "99,5");
+    await quickUser().type(amountField(), "0");
+    await quickUser().type(panel().getByLabelText("Nota (opcional)"), "Ahorro");
+    expect(received()).toHaveValue("99,5");
+    expect(rateLine()).toHaveTextContent("1 USD = 12.060,30150754 ARS");
     await save();
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]).toMatchObject({ amount: "1200000", received: "99.5", note: "Ahorro" });
   });
 
-  it("takes what arrived by hand with no rate at all", async () => {
-    const { sent } = await setup();
-    await fillMove("Convertir", "Dólares (USD)", "Banco (ARS)", "10");
-    await quickUser().type(received(), "11.505");
-    await save();
-    await waitFor(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]).toMatchObject({ amount: "10", received: "11505" });
-  });
-
-  it("is not sent without the rate or what arrived", async () => {
+  it("is not sent without what arrived", async () => {
     const { sent } = await setup();
     await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "120000");
     await save();
-    expect(panel().getByText(/Ingrese un tipo de cambio mayor que cero/)).toBeInTheDocument();
+    expect(panel().getByText("Indique cuánto recibió.")).toBeInTheDocument();
     expect(sent()).toHaveLength(0);
   });
 
-  // The server exchanges one currency for another only when one of the two is the functional one.
-  it("offers only accounts in another currency, the functional one on one side", async () => {
-    await setup(withAccounts(euros, moreDollars));
+  it("offers every account in another currency", async () => {
+    await setup(withAccounts(euros, moreDollars, bitcoin), { currencies: CURRENCIES });
     await openTab("Convertir");
     await pick("Desde", "Dólares (USD)");
-    expect(await offered("Hacia")).toEqual(["Banco (ARS)", "Efectivo (ARS)"]);
+    expect(await offered("Hacia")).toEqual(["Banco (ARS)", "Efectivo (ARS)", "Euros (EUR)", "Bitcoin (BTC)"]);
     await pick("Desde", "Banco (ARS)");
-    expect(await offered("Hacia")).toEqual(["Dólares (USD)", "Euros (EUR)", "Caja en dólares (USD)"]);
+    expect(await offered("Hacia")).toEqual(["Dólares (USD)", "Euros (EUR)", "Caja en dólares (USD)", "Bitcoin (BTC)"]);
+  });
+
+  it("converts one foreign currency into another", async () => {
+    const { sent } = await setup(withAccounts(bitcoin), { currencies: CURRENCIES });
+    await fillMove("Convertir", "Dólares (USD)", "Bitcoin (BTC)", "1000");
+    await quickUser().type(received(), "0,0125");
+    expect(rateLine()).toHaveTextContent("1 BTC = 80.000 USD");
+    await save();
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ accountId: DOLARES.accountId, toAccountId: bitcoin.id, amount: "1000", received: "0.0125" });
   });
 
   it("says so when every account holds the same currency", async () => {
     await setup({ "account.list": () => WALLET_ACCOUNTS.filter((a) => a.id !== DOLARES.accountId) });
     await openTab("Convertir");
-    expect(panel().getByText("No tiene un par de cuentas para convertir: necesita una en ARS y otra en otra moneda.")).toBeInTheDocument();
+    expect(panel().getByText("No tiene un par de cuentas para convertir: necesita dos en monedas distintas.")).toBeInTheDocument();
     expect(panel().queryByRole("button", { name: /Hacia/ })).not.toBeInTheDocument();
     await pick("Desde", "Banco (ARS)");
     expect(panel().getByText("No tiene cuentas en otra moneda para recibir la conversión.")).toBeInTheDocument();
     expect(panel().queryByRole("button", { name: /Hacia/ })).not.toBeInTheDocument();
   });
 
-  it("says so when a foreign account has no functional one to convert to", async () => {
-    await setup({ "account.list": () => [...WALLET_ACCOUNTS.filter((a) => a.id === DOLARES.accountId), euros] });
-    await openTab("Convertir");
-    await pick("Desde", "Dólares (USD)");
-    expect(panel().getByText("No tiene cuentas en ARS para recibir la conversión.")).toBeInTheDocument();
-    expect(panel().queryByRole("button", { name: /Hacia/ })).not.toBeInTheDocument();
-  });
-
-  it("forgets a rate once it would price another currency", async () => {
-    const currencies = ["ARS", "USD", "EUR"].map((code) => ({ code, kind: "FIAT" as const, scale: 2 }));
-    await setup(withAccounts(euros), { currencies });
+  it("forgets what arrived once it would be in another currency", async () => {
+    await setup(withAccounts(euros, moreDollars), { currencies: CURRENCIES });
     await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "10");
-    await quickUser().type(rate(), "1200");
+    await quickUser().type(received(), "1");
+    await pick("Hacia", "Caja en dólares (USD)");
+    await pick("Desde", "Efectivo (ARS)");
+    expect(received()).toHaveValue("1");
     await pick("Hacia", "Euros (EUR)");
-    expect(rate()).toHaveValue("");
     expect(received()).toHaveValue("");
   });
 
-  it("forgets a destination that no longer fits the source, and keeps the rate of the same currency", async () => {
-    const { sent } = await setup();
+  it("forgets a destination that no longer fits the source, and what arrived in it", async () => {
+    await setup();
     await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "10");
-    await quickUser().type(rate(), "1200");
-    await pick("Desde", "Efectivo (ARS)");
-    expect(rate()).toHaveValue("1200");
+    await quickUser().type(received(), "1");
     await pick("Desde", "Dólares (USD)");
     expect(destination()).toHaveTextContent("Seleccione una opción");
     await pick("Hacia", "Banco (ARS)");
-    await chooseCategory();
-    await save();
-    await waitFor(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]).toMatchObject({ accountId: DOLARES.accountId, toAccountId: BANCO.accountId, received: "12000" });
+    expect(received()).toHaveValue("");
   });
 });
 
@@ -603,28 +590,92 @@ describe("changing tab", () => {
     expect(sent()).toHaveLength(0);
   });
 
-  it("forgets what arrived, and the rate of the destination left behind", async () => {
+  it("forgets what arrived in the destination left behind", async () => {
     await setup();
     await fillMove("Convertir", "Banco (ARS)", "Dólares (USD)", "10");
-    await quickUser().type(rate(), "1200");
-    await quickUser().clear(received());
     await quickUser().type(received(), "99");
     await openTab("Gasto");
     await openTab("Convertir");
     await pick("Hacia", "Dólares (USD)");
-    expect(rate()).toHaveValue("");
     expect(received()).toHaveValue("");
+    expect(rateLine()).not.toBeInTheDocument();
+  });
+});
+
+describe("leaving an account below zero", () => {
+  const belowZero = apiError("raw server text", {
+    code: "UNPROCESSABLE_CONTENT",
+    appCode: "BALANCE_BELOW_ZERO",
+    belowZero: [{ accountId: EFECTIVO.accountId, name: "Efectivo", currency: "ARS", current: "250", resulting: "-750" }],
+  });
+  const question = () => screen.findByRole("dialog", { name: "El saldo quedaría en negativo" });
+  const answer = async (name: "Cancelar" | "Registrar igual") => quickUser().click(within(await question()).getByRole("button", { name }));
+  const answered = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  it("asks first, and on «Registrar igual» sends the same request, confirmed", async () => {
+    const { sent, inputsOf } = await setup(answers(belowZero, SAVED));
+    await fillExpense("1000");
+    await save();
+    expect(await question()).toHaveTextContent("Saldo resultante-750,00 ARS");
+    later(30);
+    await answer("Registrar igual");
+    await waitFor(() => expect(amountField()).toHaveValue(""));
+    const [first, second] = sent();
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ at: ON_THE_WALL, amount: "1000" });
+    expect(inputsOf("wallet.record").map((input) => input.confirmed)).toEqual([false, true]);
   });
 
-  it("keeps the rate while the account left on screen is in the currency it prices", async () => {
-    await setup();
-    await fillMove("Convertir", "Dólares (USD)", "Banco (ARS)", "10");
-    await quickUser().type(rate(), "1200");
-    await openTab("Gasto");
-    await openTab("Convertir");
-    await pick("Hacia", "Banco (ARS)");
-    expect(rate()).toHaveValue("1200");
-    expect(received()).toHaveValue("12000");
+  it("keeps what was typed on «Cancelar», and sends what is then typed as a request of its own", async () => {
+    const { sent, inputsOf } = await setup(answers(belowZero, SAVED));
+    await fillExpense("1000");
+    await save();
+    await answer("Cancelar");
+    await answered();
+    expect(panel().queryByRole("alert")).not.toBeInTheDocument();
+    expect(amountField()).toHaveValue("1000");
+    expect(radio("Comida")).toBeChecked();
+    later(30);
+    await userEvent.clear(amountField());
+    await userEvent.type(amountField(), "200");
+    await save();
+    await waitFor(() => expect(amountField()).toHaveValue(""));
+    expect(sent()[1]).toMatchObject({ amount: "200", at: "2026-12-23T16:00:00.000Z", idempotencyKey: sent()[0]!.idempotencyKey });
+    expect(inputsOf("wallet.record").map((input) => input.confirmed)).toEqual([false, false]);
+  });
+
+  // Nothing was saved and the person gave the attempt up: keeping its instant would silently backdate a later save.
+  it.each([
+    ["«Cancelar»", () => answer("Cancelar")],
+    // Within the dialog: a toast has a close button of the same name.
+    ["the close button", async () => quickUser().click(within(await question()).getByRole("button", { name: "Cerrar" }))],
+    ["Escape", () => quickUser().keyboard("{Escape}")],
+  ])("dates anew what is saved unchanged after leaving the question with %s", async (_how, leave) => {
+    const { sent, inputsOf } = await setup(answers(belowZero));
+    await fillExpense("1000");
+    await save();
+    await question();
+    await leave();
+    await answered();
+    later(30);
+    await save();
+    await question();
+    const [first, second] = sent();
+    expect(second).toEqual({ ...first, at: "2026-12-23T16:00:00.000Z" });
+    expect(inputsOf("wallet.record").map((input) => input.confirmed)).toEqual([false, false]);
+  });
+
+  it("keeps the instant when the reply to the confirmation is lost, which may have saved it", async () => {
+    const { sent } = await setup(answers(belowZero, lost(), SAVED));
+    await fillExpense("1000");
+    await save();
+    await answer("Registrar igual");
+    expect(await panel().findByRole("alert")).toHaveTextContent("No se pudo conectar");
+    later(30);
+    await save();
+    await waitFor(() => expect(amountField()).toHaveValue(""));
+    const [first, , third] = sent();
+    expect(third).toEqual(first);
   });
 });
 
@@ -889,6 +940,49 @@ describe("editing a movement", () => {
     expect(screen.getByText(`editando ${EXPENSE.operationId}`)).toBeInTheDocument();
   });
 
+  it("opens a conversion between two foreign currencies, and saves it", async () => {
+    const move = movement({
+      type: "CONVERSION",
+      direction: "MOVE",
+      draft: { kind: "MOVE", accountId: DOLARES.accountId, toAccountId: bitcoin.id, categoryId: CAMBIO_ID, amount: "1000", received: "0.0125", note: "" },
+    });
+    const view = await renderInLedger(
+      <QuickEntryProvider>
+        <Edit target={move} />
+        <QuickEntry />
+      </QuickEntryProvider>,
+      { ...HANDLERS, ...withAccounts(bitcoin) },
+      { currencies: CURRENCIES },
+    );
+    await panel().findByRole("tab", { name: "Gasto" });
+    await press("Editar este");
+    expect(destination()).toHaveTextContent("Bitcoin (BTC)");
+    expect(received()).toHaveValue("0,0125");
+    expect(rateLine()).toHaveTextContent("1 BTC = 80.000 USD");
+    await save();
+    await waitFor(() => expect(view.inputsOf("wallet.record")).toHaveLength(1));
+    expect(view.inputsOf("wallet.record")[0]).toMatchObject({ movement: { toAccountId: bitcoin.id, amount: "1000", received: "0.0125", replaces: move.operationId } });
+  });
+
+  it("asks before an edit leaves an account below zero, and confirms it with its own date", async () => {
+    const belowZero = apiError("raw server text", {
+      code: "UNPROCESSABLE_CONTENT",
+      appCode: "BALANCE_BELOW_ZERO",
+      belowZero: [{ accountId: BANCO.accountId, name: "Banco", currency: "ARS", current: "960", resulting: "-40" }],
+    });
+    const { sent, inputsOf } = await setupEdit(EXPENSE, answers(belowZero, SAVED));
+    await press("Editar este");
+    await userEvent.clear(amountField());
+    await userEvent.type(amountField(), "1250,5");
+    await save();
+    await quickUser().click(await screen.findByRole("button", { name: "Registrar igual" }));
+    await waitFor(() => expect(screen.getByText("sin edición")).toBeInTheDocument());
+    const [first, second] = sent();
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ replaces: EXPENSE.operationId, at: EXPENSE.effectiveAt, amount: "1250.5" });
+    expect(inputsOf("wallet.record").map((input) => input.confirmed)).toEqual([false, true]);
+  });
+
   it("says why an edited transfer cannot be saved from an account with nowhere to send it", async () => {
     const transfer = movement({
       type: "TRANSFER",
@@ -991,7 +1085,6 @@ describe("editing a movement", () => {
 
     it.each([
       ["what arrived is untouched", "100.5", async () => {}],
-      ["a typed rate gives what had arrived", "100", () => userEvent.type(rate(), "1200")],
       ["what arrived is written another way", "100.5", () => retype(received(), "100,50")],
     ])("saves only the category of a move between currencies when %s", async (_what, arrived, touch) => {
       const target = conversion(arrived);

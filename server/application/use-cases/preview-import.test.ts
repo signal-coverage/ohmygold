@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { ForbiddenError, NotAMemberError, ValidationError } from "@/server/application/errors";
 import type { UnitOfWork } from "@/server/application/ports";
 import { OWNER } from "@/server/application/testing/fixtures";
+import { setupPostingWorld } from "@/server/application/testing/posting-world";
 import { FILE_HASH, setupRichLedger } from "@/server/application/testing/rich-ledger";
 import { archiveLedger } from "@/server/application/use-cases/archive-ledger";
+import { exportLedger } from "@/server/application/use-cases/export-ledger";
 import { importWorkbook } from "@/server/application/use-cases/import-workbook";
 import { previewImport } from "@/server/application/use-cases/preview-import";
 import { LedgerArchivedError } from "@/server/domain";
@@ -17,6 +19,27 @@ async function setup() {
   return { ...rich, preview, doImport };
 }
 
+/** Efectivo opens with 1000 ARS and spends 1500; a card opens owing 20000. */
+async function setupShort() {
+  const base = await setupPostingWorld();
+  const { post, commands, world, ledgerId, run } = base;
+  const [efectivo, card] = [randomUUID(), randomUUID()];
+  await run("write", async (tx) => {
+    await tx.accounts.create({ id: efectivo, kind: "ASSET", name: "Efectivo", subtype: "CASH", currency: "ARS", openedAt: "2026-01-01" });
+    await tx.accounts.create({ id: card, kind: "LIABILITY", name: "Card", subtype: "CREDIT_CARD", currency: "ARS", openedAt: "2026-01-01" });
+  });
+  await post(commands.opening({ accountId: efectivo, amount: { currency: "ARS", amount: "1000" } }));
+  await post(commands.expenseArs("1500", { assetAccountId: efectivo }));
+  await post(commands.opening({ accountId: card, amount: { currency: "ARS", amount: "20000" } }));
+
+  const preview = async () => {
+    const { data } = await exportLedger(world.deps, { ledgerId, actor: OWNER });
+    const result = await previewImport(world.deps, { actor: OWNER, data, fileHash: FILE_HASH, name: "Copy" });
+    return { data, result, keyOf: (name: string) => data.accounts.find((a) => a.name === name)!.key };
+  };
+  return { ...base, preview };
+}
+
 describe("previewImport", () => {
   it("says what the import would create and persists nothing", async () => {
     const { data, preview, world, stats } = await setup();
@@ -25,13 +48,16 @@ describe("previewImport", () => {
     expect(result).toEqual({
       ok: true,
       issues: [],
-      summary: { accounts: data.accounts.length + data.categories.length, operations: data.operations.length - 2, reversals: 2, rates: 2, entries: data.operations.length },
+      summary: { accounts: data.accounts.length + data.categories.length, operations: data.operations.length - 2, reversals: 2, entries: data.operations.length },
       balances: expect.any(Array),
+      belowZero: [],
       warnings: [],
     });
-    const plain = (rows: readonly { accountKey: string; currency: string; native: string; functional: string }[]) =>
-      rows.map(({ accountKey, currency, native, functional }) => ({ accountKey, currency, native, functional })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+    const plain = (rows: readonly { accountKey: string; currency: string; native: string }[]) =>
+      rows.map(({ accountKey, currency, native }) => ({ accountKey, currency, native })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
     expect(plain(result.balances)).toEqual(plain(data.journal));
+    // Each balance is told in its own currency only.
+    expect(result.balances.map((b) => Object.keys(b).sort())).toEqual(result.balances.map(() => ["accountKey", "currency", "native"]));
     expect([...world.state.ledgers.keys()]).toEqual(ledgers);
     expect(await stats()).toEqual(before);
   });
@@ -78,6 +104,24 @@ describe("previewImport", () => {
     expect(await preview()).toMatchObject({ ok: true, warnings: [{ code: "ALREADY_IMPORTED", importedAt }] });
     expect((await preview({ actor: { userId: "stranger" } })).warnings).toEqual([]);
     expect((await preview({ fileHash: "cd".repeat(32) })).warnings).toEqual([]);
+  });
+
+  it("lists the money accounts the file leaves below zero, and the import still goes through", async () => {
+    const { preview, world } = await setupShort();
+    const { data, result, keyOf } = await preview();
+    expect(result).toMatchObject({ ok: true, issues: [] });
+    // Neither the card, which is a debt, nor the system accounts, whose balances are negative by nature.
+    expect(result.belowZero).toEqual([{ accountKey: keyOf("Efectivo"), accountName: "Efectivo", currency: "ARS", balance: "-500" }]);
+    await expect(importWorkbook(world.deps, { actor: OWNER, data, fileHash: FILE_HASH, name: "Copy", ledgerId: randomUUID(), mode: "new" })).resolves.toMatchObject({ replayed: false });
+  });
+
+  it("judges those balances as of now, leaving movements dated later for their day", async () => {
+    const { preview, post, commands, ids, world } = await setupShort();
+    await post(commands.expenseArs("40", { assetAccountId: ids.savings, effectiveAt: "2026-03-15T12:00:00.000Z" }));
+    const listed = async () => (await preview()).result.belowZero.map((a) => [a.accountName, a.balance]);
+    expect(await listed()).toEqual([["Efectivo", "-500"]]);
+    world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+    expect(await listed()).toEqual([["Efectivo", "-500"], ["Savings ARS", "-40"]]);
   });
 
   describe("to replace a ledger", () => {
