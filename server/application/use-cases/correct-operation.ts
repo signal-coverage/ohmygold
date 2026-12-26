@@ -25,11 +25,14 @@ export interface CorrectOperationInput {
    * none to keep. The original keeps its own, and so does its reversal.
    */
   categoryId?: string;
-  /** Date of the reversal; defaults to the original's, or to now if that one is locked. The replacement keeps its command's. */
+  /**
+   * Date of the reversal. Defaults to the original's; if that one is locked, to the replacement's, never later than now.
+   * The replacement keeps its command's.
+   */
   reverseAt?: Date;
   /**
    * When the replacement's own date falls in a locked period, date it at the first open local day instead of refusing it
-   * (the reversal of a locked original already lands today). Off by default: a locked period stays locked unless the
+   * (the reversal of a locked original then lands there too). Off by default: a locked period stays locked unless the
    * caller says otherwise.
    */
   redateIfLocked?: boolean;
@@ -56,6 +59,8 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
   return deps.uow.run({ ledgerId: input.ledgerId, actor: input.actor, mode: "write" }, async (tx) => {
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(input.ledgerId);
+    // Redating is deterministic for a given lock date, so the stored payload (which carries the date) replays identically.
+    const replacement = input.redateIfLocked ? redatedAfterLock(requested, ledger) : requested;
     return refusingBelowZero(tx, { deps, confirmed: input.confirmed === true }, (deps) =>
       correctInTx(tx, deps, {
         ledger,
@@ -65,8 +70,8 @@ export async function correctOperation(deps: UseCaseDeps, input: CorrectOperatio
         idempotencyKey: requested.idempotencyKey,
         ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
         ...(input.reverseAt !== undefined && { reverseAt: input.reverseAt }),
-        // Redating is deterministic for a given lock date, so the stored payload (which carries the date) replays identically.
-        build: async () => (input.redateIfLocked ? redatedAfterLock(requested, ledger) : requested),
+        replacementAt: replacement.effectiveAt,
+        build: async () => replacement,
       }),
     );
   });
@@ -80,6 +85,8 @@ export interface CorrectInTxInput {
   reverseAt?: Date;
   /** Of the replacement, and so of the whole correction. */
   idempotencyKey: string;
+  /** When the replacement is dated: it has to be known before `build` runs. */
+  replacementAt: Date;
   /**
    * The replacement, which must carry `idempotencyKey`. Called once: after the reversal, so it can read the books without
    * the original, unless this is a replay.
@@ -111,6 +118,7 @@ export async function correctInTx(tx: LedgerTx, deps: UseCaseDeps, input: Correc
     operationId,
     idempotencyKey: `reversal:${idempotencyKey}`,
     reason,
+    replacementAt: input.replacementAt,
     ...(input.reverseAt !== undefined && { requestedEffectiveAt: input.reverseAt }),
   });
   const replacement = await input.build();

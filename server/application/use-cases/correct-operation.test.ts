@@ -171,11 +171,74 @@ describe("correctOperation", () => {
       });
     });
 
-    it("is today when the original's date is locked", async () => {
+    it("is the replacement's when the original's date is locked", async () => {
       expect(await january({ lockedThrough: "2026-01-31" })).toEqual({
-        dates: ["2026-02-10T15:00:00.000Z", "2026-02-01T00:00:00.000Z"],
+        dates: ["2026-02-01T00:00:00.000Z", "2026-02-01T00:00:00.000Z"],
         spent: { "2026-01": "100000", "2026-02": "-10000" },
       });
+    });
+  });
+
+  describe("the reversal of a locked original", () => {
+    /** An expense of 250 ARS on 03-10, locked through 03-15, with the clock on 03-20. */
+    async function locked() {
+      const base = await setup();
+      await base.post(base.commands.opening({ amount: { currency: "ARS", amount: "5000" } }));
+      const original = await base.post(base.commands.expenseArs("250"));
+      await base.run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-15" }));
+      base.world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+      const operationOf = async (operationId: string) => (await base.run("read", (tx) => tx.operations.get(operationId)))!;
+      return { ...base, original, operationOf };
+    }
+    const moved = "2026-03-17T12:00:00.000Z";
+
+    it("takes the replacement's instant, which is not part of the request it stores", async () => {
+      const { commands, correct, original, operationOf } = await locked();
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: moved }));
+      const reversal = await operationOf(result.reversalOperationId);
+      expect(reversal.effectiveAt.toISOString()).toBe(moved);
+      expect(reversal.payload).toMatchObject({ effectiveAt: null });
+    });
+
+    it("is never later than now, however late the replacement is", async () => {
+      const { commands, correct, original, operationOf } = await locked();
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: "2026-03-25T12:00:00.000Z" }));
+      expect((await operationOf(result.reversalOperationId)).effectiveAt.toISOString()).toBe("2026-03-20T15:00:00.000Z");
+    });
+
+    it("yields to an explicit date", async () => {
+      const { commands, correct, original, operationOf } = await locked();
+      const reverseAt = new Date("2026-03-19T09:00:00.000Z");
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: moved }), { reverseAt });
+      expect((await operationOf(result.reversalOperationId)).effectiveAt).toEqual(reverseAt);
+    });
+
+    it("lands where the redated replacement lands", async () => {
+      const { commands, correct, original, operationOf } = await locked();
+      const result = await correct(original.operationId, commands.expenseArs("300", { effectiveAt: "2026-03-12T12:00:00.000Z" }), { redateIfLocked: true });
+      const [reversal, replacement] = [await operationOf(result.reversalOperationId), await operationOf(result.operationId)];
+      expect(replacement.effectiveAt.toISOString()).toBe("2026-03-16T00:00:00.000Z");
+      expect(reversal.effectiveAt).toEqual(replacement.effectiveAt);
+    });
+
+    it("replays after the clock has moved, without writing anything", async () => {
+      const { commands, correct, original, operationOf, stats, world } = await locked();
+      const replacement = commands.expenseArs("300", { effectiveAt: moved });
+      const first = await correct(original.operationId, replacement);
+      const before = await stats();
+      world.clock.set(new Date("2026-03-30T15:00:00.000Z"));
+      expect(await correct(original.operationId, replacement)).toEqual({ ...first, replayed: true });
+      expect(await stats()).toEqual(before);
+      expect((await operationOf(first.reversalOperationId)).effectiveAt.toISOString()).toBe(moved);
+    });
+
+    it("leaves a locked replacement dated before the original to be refused for its own date", async () => {
+      const { commands, correct, original, stats } = await locked();
+      const before = await stats();
+      const attempt = correct(original.operationId, commands.expenseArs("300", { effectiveAt: "2026-03-05T12:00:00.000Z" }));
+      await expect(attempt).rejects.toBeInstanceOf(PeriodLockedError);
+      await expect(attempt).rejects.toThrow("2026-03-05");
+      expect(await stats()).toEqual(before);
     });
   });
 

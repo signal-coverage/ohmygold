@@ -10,6 +10,7 @@ import { createCategory } from "@/server/application/use-cases/create-category";
 import { getCashFlow } from "@/server/application/use-cases/get-cash-flow";
 import { getIncomeExpense } from "@/server/application/use-cases/get-income-expense";
 import { getLedgerOverview } from "@/server/application/use-cases/get-ledger-overview";
+import { getNetWorth } from "@/server/application/use-cases/get-net-worth";
 import { listAccounts } from "@/server/application/use-cases/list-accounts";
 import { listLedgers } from "@/server/application/use-cases/list-ledgers";
 import { postOperation } from "@/server/application/use-cases/post-operation";
@@ -99,6 +100,31 @@ describe("period reports", () => {
         ["2026-02", "0", "-90000"],
       ],
     ]);
+  });
+
+  it("leaves a locked month as issued and restates the replacement's by the difference alone", async () => {
+    const wallet = await setupWalletWorld();
+    const commands = walletCommands(wallet);
+    const base = { ledgerId: wallet.ledgerId, actor: OWNER };
+    wallet.world.clock.set(new Date("2026-12-10T15:00:00.000Z"));
+    const expense = await wallet.post(commands.expense("100", "Comida", "2026-10-15"));
+    await wallet.run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-10-31" }));
+    const { categoryId, ...replacement } = commands.expense("120", "Comida", "2026-11-01");
+    await correctOperation(wallet.world.deps, { ...base, operationId: expense.operationId, reason: "was 120, in November", categoryId, confirmed: true, replacement: { idempotencyKey: "fix", ...replacement } });
+
+    const report = await getIncomeExpense(wallet.world.deps, { ...base, from: "2026-10-01", to: "2026-12-31" });
+
+    expect(report.currencies.map((c) => c.months.map((m) => [m.month, m.expense]))).toEqual([
+      [
+        ["2026-10", "100"],
+        ["2026-11", "20"],
+        ["2026-12", "0"],
+      ],
+    ]);
+    const totalAsOf = async (date: string) => (await getNetWorth(wallet.world.deps, { ...base, asOf: new Date(`${date}T23:00:00.000Z`) })).currencies.map((c) => c.total);
+    expect(await totalAsOf("2026-10-20")).toEqual(["-100"]);
+    expect(await totalAsOf("2026-11-15")).toEqual(["-120"]);
+    expect(await totalAsOf("2026-12-10")).toEqual(["-120"]);
   });
 
   it("lists first the currency with more movements", async () => {

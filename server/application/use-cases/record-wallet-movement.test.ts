@@ -441,6 +441,19 @@ describe("recordWalletMovement", () => {
       expect((await operationOf(twice.operationId)).evidenceRef).toBe("ticket.pdf");
     });
 
+    it("dates the reversal of a locked movement with its replacement, and replays", async () => {
+      const { record, movement, reversalOf, books, run, world } = await setup();
+      const original = await record(movement.expense("Banco", "100", "2026-03-02"));
+      await run("write", (tx) => tx.ledgers.update({ lockedThrough: "2026-03-03" }));
+      const request = movement.expense("Banco", "120", "2026-03-05", { replaces: original.operationId, idempotencyKey: "edit" });
+      const once = await record(request);
+      expect((await reversalOf(original.operationId))?.effectiveAt.toISOString()).toBe(at("2026-03-05"));
+      const before = await books();
+      world.clock.set(new Date("2026-03-20T15:00:00.000Z"));
+      expect(await record(request)).toMatchObject({ operationId: once.operationId, replayed: true });
+      expect(await books()).toEqual(before);
+    });
+
     it("refuses what cannot be edited and leaves it as it was", async () => {
       const { record, remove, movement, books, run } = await setup();
       const gone = await record(movement.expense("Banco", "1", "2026-03-05"));

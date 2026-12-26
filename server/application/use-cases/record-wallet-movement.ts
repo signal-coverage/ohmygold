@@ -65,7 +65,8 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
     const ledger = await tx.ledgers.get();
     if (!ledger) throw new LedgerNotFoundError(ledgerId);
 
-    if (replaces !== undefined) {
+    // An opening balance is never an edit: it has no `replaces` and no date of its own.
+    if (replaces !== undefined && movement.kind !== "OPENING") {
       const replaced = await tx.operations.get(replaces);
       if (!replaced) throw new OperationNotFoundError(replaces);
       const { operationId, replayed } = await correctInTx(tx, frozen, {
@@ -74,6 +75,7 @@ export async function recordWalletMovement(deps: UseCaseDeps, input: RecordWalle
         operationId: replaces,
         reason: WALLET_REASONS.edit,
         idempotencyKey,
+        replacementAt: new Date(movement.at),
         ...(categoryId !== undefined && { categoryId }),
         build: () => commandOf({ tx, replaced }, movement),
       });

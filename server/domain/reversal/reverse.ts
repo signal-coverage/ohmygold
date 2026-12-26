@@ -44,7 +44,7 @@ export interface ReversalPlan {
 /**
  * R2, R9, R12: the exact mirror of an entry, dated `requestedEffectiveAt`, in an open period. Without one it takes now, or
  * the original's own instant when that is later; callers ask for the original's date unless it is locked
- * (`reversalDateFor`).
+ * (`reversalDateFor`), and a correction of a locked one for its replacement's (`correctionReversalDateFor`).
  */
 export function planReversal(input: ReversalInput): ReversalPlan {
   const { original } = input;

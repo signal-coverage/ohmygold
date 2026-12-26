@@ -2,7 +2,7 @@ import { OperationNotFoundError, StoreInvariantError } from "@/server/applicatio
 import type { LedgerRecord, LedgerTx } from "@/server/application/ports";
 import type { UseCaseDeps } from "@/server/application/use-cases/deps";
 import { provenanceFields, type Provenance } from "@/server/application/use-cases/post-in-tx";
-import { reversalDateFor } from "@/server/application/wallet/reversal-date";
+import { correctionReversalDateFor, reversalDateFor } from "@/server/application/wallet/reversal-date";
 import { RULE_VERSION, planReversal, type PostedPosting } from "@/server/domain";
 
 /** The request a reversal operation stores as its payload; two reversals with one key are the same request iff these match. */
@@ -23,15 +23,25 @@ export interface ReversedOperation {
 
 /**
  * Stores the mirror of `operationId` inside the caller's write unit of work: a REVERSAL operation and entry, under the
- * original's category. Without a requested date it takes `reversalDateFor`'s. It does not look at idempotency and does
- * not write the audit row, so a correction can reverse and post a replacement in one transaction with one audit row.
+ * original's category. Without a requested date it takes `reversalDateFor`'s, or `correctionReversalDateFor`'s when it is
+ * told when the replacement is dated. It does not look at idempotency and does not write the audit row, so a correction can
+ * reverse and post a replacement in one transaction with one audit row.
  */
 export async function reverseInTx(
   tx: LedgerTx,
   deps: UseCaseDeps,
-  input: { ledger: LedgerRecord; operationId: string; idempotencyKey: string; reason: string; requestedEffectiveAt?: Date; original?: Provenance },
+  input: {
+    ledger: LedgerRecord;
+    operationId: string;
+    idempotencyKey: string;
+    reason: string;
+    requestedEffectiveAt?: Date;
+    /** Set by a correction: when the operation that takes this one's place is dated. */
+    replacementAt?: Date;
+    original?: Provenance;
+  },
 ): Promise<ReversedOperation> {
-  const { ledger, operationId } = input;
+  const { ledger, operationId, replacementAt } = input;
   const { ids } = deps;
 
   const original = await tx.operations.get(operationId);
@@ -39,13 +49,16 @@ export async function reverseInTx(
   const entry = await tx.entries.forOperation(operationId);
   if (!entry) throw new StoreInvariantError(`operation ${operationId} has no entry`);
 
+  const now = deps.clock.wallNow();
   // Not part of the stored payload: a resent request has to match whatever the default has become since.
-  const effectiveAt = input.requestedEffectiveAt ?? reversalDateFor(ledger, entry);
+  const effectiveAt =
+    input.requestedEffectiveAt ??
+    (replacementAt === undefined ? reversalDateFor(ledger, entry) : correctionReversalDateFor(ledger, entry, { replacementAt, now }));
   const plan = planReversal({
     original: entry,
     originalIsReversal: original.type === "REVERSAL" || entry.kind === "REVERSAL",
     alreadyReversed: (await tx.operations.reversalOf(operationId)) !== null,
-    now: deps.clock.wallNow(),
+    now,
     ledgerStatus: ledger.status,
     ...(effectiveAt !== undefined && { requestedEffectiveAt: effectiveAt }),
     ...(ledger.lockedThrough !== undefined && { lockedThrough: ledger.lockedThrough }),
